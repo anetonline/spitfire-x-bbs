@@ -564,7 +564,13 @@ class _HashingReader:
 def snapshot_entries(root):
     """Every path a pre-upgrade snapshot holds, as (relative name, lstat)."""
     entries = []
-    for directory, dirs, files in os.walk(str(root), followlinks=False):
+
+    def unreadable(error):
+        # os.walk skips what it cannot list; a snapshot must never do that.
+        raise RuntimeError('Cannot read ' + str(error.filename) + ' for the pre-upgrade snapshot (' +
+                           error.strerror + '). Fix its permissions, or make your own whole-board '
+                           'backup and rerun with --no-backup. No program files were changed.')
+    for directory, dirs, files in os.walk(str(root), followlinks=False, onerror=unreadable):
         here = Path(directory)
         base = here.relative_to(root)
         keep = []
@@ -600,6 +606,8 @@ def verify_snapshot(path, recorded):
                 for block in iter(lambda: stream.read(1024 * 1024), b''):
                     h.update(block)
                 found[member.name] = h.hexdigest()
+            elif member.islnk():
+                found[member.name] = 'link:' + member.linkname
             else:
                 found[member.name] = None
     require(found == recorded, 'The pre-upgrade snapshot did not verify. No program files were changed.')
@@ -641,11 +649,24 @@ def snapshot_board(root, installed_version):
                 for rel, info in entries:
                     path = root / rel
                     if stat.S_ISREG(info.st_mode):
-                        with os.fdopen(os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+                        try:
+                            stream = os.fdopen(os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW), 'rb')
+                        except OSError as error:
+                            raise RuntimeError('Cannot read ' + str(path) + ' for the pre-upgrade snapshot (' +
+                                               str(error.strerror) + '). Fix its permissions, or make your own '
+                                               'whole-board backup and rerun with --no-backup. '
+                                               'No program files were changed.')
+                        with stream:
                             member = tar.gettarinfo(arcname=rel, fileobj=stream)
-                            reader = _HashingReader(stream)
-                            tar.addfile(member, reader)
-                            recorded[rel] = reader.hash.hexdigest()
+                            if member.islnk():
+                                # A later path of an already stored file: tar keeps only the link,
+                                # so there is nothing to read. Its target's contents are hashed.
+                                tar.addfile(member)
+                                recorded[rel] = 'link:' + member.linkname
+                            else:
+                                reader = _HashingReader(stream)
+                                tar.addfile(member, reader)
+                                recorded[rel] = reader.hash.hexdigest()
                     elif stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
                         tar.add(str(path), arcname=rel, recursive=False)
                         recorded[rel] = None
@@ -710,7 +731,11 @@ def check_board(package, root):
     same = [row for row in files if row['old'] == row['new']]
     print('Program and help files: ' + str(len(replaced)) + ' to replace, ' + str(len(added)) + ' to add, ' +
           str(len(same)) + ' already current, ' + str(len(retired)) + ' to retire.')
-    entries = snapshot_entries(root)
+    try:
+        entries = snapshot_entries(root)
+    except RuntimeError as error:
+        problems.append(str(error))
+        entries = []
     needed = snapshot_bytes(entries)
     free = shutil.disk_usage(str(root)).free
     print('Pre-upgrade snapshot: up to ' + megabytes(needed) + ' into ' + str(root / SNAPSHOT_FOLDER) +

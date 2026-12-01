@@ -238,6 +238,51 @@ def main():
     check(len(snaps) == module.SNAPSHOT_KEEP and other.read_bytes() == b'mine', 'retention keeps newest three and ignores other files')
     check(not list((root / module.SNAPSHOT_FOLDER).glob('.partial-*')), 'no partial snapshot left behind')
 
+    # Hard-linked board files: later paths are stored as links, and the snapshot still verifies.
+    first = root / 'files/general/linked-a.bin'; second = root / 'files/general/linked-b.bin'
+    first.write_bytes(b'one stored copy'); first.chmod(0o600); os.link(str(first), str(second))
+    with quiet:
+        module.install(package, root, True, backup=True)
+    newest = sorted(p for p in (root / module.SNAPSHOT_FOLDER).iterdir() if module.SNAPSHOT_NAME.fullmatch(p.name))[-1]
+    with tarfile.open(str(newest)) as tar:
+        kinds = {m.name: m for m in tar}
+    check(sorted(kinds[n].islnk() for n in ('files/general/linked-a.bin', 'files/general/linked-b.bin')) == [False, True],
+          'hard-linked board files: one stored copy and one link member')
+    again = case / 'restored-hard-links'; again.mkdir(mode=0o700)
+    with tarfile.open(str(newest)) as tar:
+        tar.extractall(str(again))
+    a, b = again / 'files/general/linked-a.bin', again / 'files/general/linked-b.bin'
+    check(a.read_bytes() == b.read_bytes() == b'one stored copy' and a.stat().st_ino == b.stat().st_ino,
+          'restored hard links keep their contents and stay linked')
+    second.unlink(); first.unlink()
+
+    # Unreadable board data stops the update; it is never silently left out of the snapshot.
+    locked = root / 'files/general/locked'; locked.mkdir(mode=0o700); (locked / 'x').write_bytes(b'private'); (locked / 'x').chmod(0o600)
+    before = tree(root)
+    locked.chmod(0)
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check(not module.check_board(package, root) and 'NOT READY' in out.getvalue() and 'Cannot read' in out.getvalue(),
+                  '--check reports an unreadable folder as NOT READY')
+        with quiet:
+            check(refused(lambda: module.install(package, root, True, backup=True), 'Cannot read'),
+                  'unreadable folder stops the update with its path')
+    finally:
+        locked.chmod(0o700)
+    check(tree(root) == before and not list((root / module.SNAPSHOT_FOLDER).glob('.partial-*')),
+          'unreadable folder: no program change and no partial snapshot')
+    (locked / 'x').chmod(0)
+    try:
+        with quiet:
+            check(refused(lambda: module.install(package, root, True, backup=True), 'Cannot read'),
+                  'unreadable file stops the update with its path')
+    finally:
+        (locked / 'x').chmod(0o600)
+    check(tree(root) == before and not list((root / module.SNAPSHOT_FOLDER).glob('.partial-*')),
+          'unreadable file: no program change and no partial snapshot')
+    (locked / 'x').unlink(); locked.rmdir()
+
     # Not enough space: refused before any program change, no partial file.
     before = tree(root)
     full = mock.patch.object(module.shutil, 'disk_usage', return_value=shutil._ntuple_diskusage(1, 1, 0))
