@@ -304,10 +304,11 @@
           2. It refuses an older package than the one installed. Running
              the same version again repairs the program files.
           3. It writes a snapshot of the stopped board to backup/installer
-             and reads it back to verify it before changing anything. The
-             newest three snapshots are kept. The snapshot leaves out
-             other backups, the work folder and ClamAV definitions, which
-             download again.
+             and reads it back to verify it before changing anything. After
+             a successful update, only the newest three snapshots the
+             installer wrote are kept; anything else in that folder is
+             never touched. The snapshot leaves out other backups, the
+             work folder and ClamAV definitions, which download again.
           4. It replaces programs, web pages and unchanged stock help, and
              removes unchanged program files that the new release no
              longer ships. A program file you changed is kept.

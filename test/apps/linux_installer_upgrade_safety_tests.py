@@ -57,10 +57,23 @@ def main():
     quiet = contextlib.redirect_stdout(io.StringIO())
 
     # Version ordering follows the real release names.
-    order = ['0.9.9', '1.0.0a1', '1.0.0b4', '1.0.0b5', '1.0.0b9', '1.0.0b10', '1.0.0rc1', '1.0.0', '1.0.1b1', '1.1.0']
+    order = ['0.9.9', '1.0.0a1', '1.0.0b4', '1.0.0b5', '1.0.0b9', '1.0.0b10', '1.0.0b11-rc1', '1.0.0b11-rc2',
+             '1.0.0b11-rc3', '1.0.0b11', '1.0.0rc1', '1.0.0-rc2', '1.0.0', '1.0.1b1', '1.1.0']
     keys = [module.version_key(v) for v in order]
     check(all(k is not None for k in keys) and keys == sorted(keys), 'beta numbers compare numerically (b10 after b9)')
-    check(all(module.version_key(v) is None for v in ('test-r1', '1.0', '1.0.0beta1', '', None, '1.0.0b')), 'unrecognized versions are not compared')
+    check(all(module.version_key(v) is None for v in ('test-r1', '1.0', '1.0.0beta1', '', None, '1.0.0b', '1.0.0rc2-rc1', '1.0.0b11-rc',
+                                                   '1.0.0b11-rc2-rc3', 'b11-rc2', '1.0.0b11_rc2')),
+          'unrecognized versions are not compared')
+    check(module.version_key('1.0.0b11-rc2') < module.version_key('1.0.0b11') and
+          module.version_key('1.0.0b10') < module.version_key('1.0.0b11-rc1'), 'bN-rcM sorts below bN and above the previous beta')
+    check('Updating 1.0.0b11-rc3 to 1.0.0b11' in module.version_decision('1.0.0b11-rc3', '1.0.0b11'), 'release candidate updates to its release')
+    check('Updating 1.0.0b10 to 1.0.0b11-rc2' in module.version_decision('1.0.0b10', '1.0.0b11-rc2'), 'beta updates to the next candidate')
+    check(refused(lambda: module.version_decision('1.0.0b11-rc3', '1.0.0b11-rc2'), '--allow-downgrade'),
+          'older release candidate is refused as a downgrade')
+    check(refused(lambda: module.version_decision('1.0.0b11', '1.0.0b11-rc3'), '--allow-downgrade'),
+          'a candidate cannot replace its own release')
+    check('downgrade protection cannot check' in module.version_decision('custom-build', '1.0.0b10'),
+          'incomparable versions warn that downgrade protection is off')
     check('Updating 1.0.0b5 to 1.0.0b10' in module.version_decision('1.0.0b5', '1.0.0b10'), 'newer package updates')
     check('repaired' in module.version_decision('1.0.0b10', '1.0.0b10'), 'same version is reported as a repair')
     check(refused(lambda: module.version_decision('1.0.0b10', '1.0.0b5'), '--allow-downgrade'), 'older package refused with guidance')
@@ -229,14 +242,54 @@ def main():
         module.install(package, root, True, pending[0].name)
     check(tree(root) == before, 'explicit --rollback-update accepts and restores retirement entries')
 
-    # Retention keeps the newest three snapshots and nothing else is touched.
-    other = root / module.SNAPSHOT_FOLDER / 'my-notes.txt'; other.write_bytes(b'mine'); other.chmod(0o600)
+    # Retention keeps the newest three snapshots the installer wrote. Files that only look like
+    # snapshots (and sort as the oldest) are never counted and never deleted.
+    folder = root / module.SNAPSHOT_FOLDER
+    other = folder / 'my-notes.txt'; other.write_bytes(b'mine'); other.chmod(0o600)
+    plain = folder / 'pre-upgrade-0.0.1-20200101T000000Z.tar.gz'; plain.write_bytes(b'my own file'); plain.chmod(0o600)
+    unmarked = folder / 'pre-upgrade-0.0.2-20200102T000000Z.tar.gz'
+    with tarfile.open(str(unmarked), 'w:gz', format=tarfile.PAX_FORMAT) as t:
+        entry = tarfile.TarInfo('x'); entry.size = 4; t.addfile(entry, io.BytesIO(b'mine'))
+    unmarked.chmod(0o600)
+    alias = folder / 'pre-upgrade-0.0.3-20200103T000000Z.tar.gz'; alias.symlink_to(other)
+
+    def ours():
+        return sorted(q.name for q in folder.iterdir() if module.SNAPSHOT_NAME.fullmatch(q.name) and module.written_by_installer(q))
     for _ in range(4):
         with quiet:
             module.install(package, root, True, backup=True)
-    snaps = sorted(p.name for p in (root / module.SNAPSHOT_FOLDER).iterdir() if module.SNAPSHOT_NAME.fullmatch(p.name))
-    check(len(snaps) == module.SNAPSHOT_KEEP and other.read_bytes() == b'mine', 'retention keeps newest three and ignores other files')
-    check(not list((root / module.SNAPSHOT_FOLDER).glob('.partial-*')), 'no partial snapshot left behind')
+    check(len(ours()) == module.SNAPSHOT_KEEP and other.read_bytes() == b'mine', 'retention keeps newest three and ignores other files')
+    check(plain.read_bytes() == b'my own file' and unmarked.exists() and alias.is_symlink(),
+          'look-alike names (plain file, unmarked archive, link) are never deleted')
+    check(not module.written_by_installer(plain) and not module.written_by_installer(unmarked) and not module.written_by_installer(alias),
+          'only a private archive with the installer mark counts as ours')
+    check(not list(folder.glob('.partial-*')), 'no partial snapshot left behind')
+
+    # A failed update keeps every older snapshot; only a finished update prunes.
+    kept = ours()
+    names['bin/sfxweb'] = (b'program-b15', 'always', '0755'); payload('1.0.0b15')
+    before = tree(root, skip=('backup',))
+    real_replace = module.os.replace
+
+    def failing_again(src, dest):
+        if '/new/' in src and dest.endswith('/bin/sfxweb'):
+            raise OSError('injected failure after the snapshot')
+        return real_replace(src, dest)
+    module.os.replace = failing_again
+    try:
+        with quiet:
+            module.install(package, root, True, backup=True)
+        raise AssertionError('injected failure not reached')
+    except OSError:
+        pass
+    finally:
+        module.os.replace = real_replace
+    check(len(ours()) == module.SNAPSHOT_KEEP + 1 and set(kept) <= set(ours()), 'failed update keeps every older snapshot')
+    check(tree(root, skip=('backup',)) == before, 'failed update still rolls back completely')
+    with quiet:
+        module.install(package, root, True, backup=True)
+    check(len(ours()) == module.SNAPSHOT_KEEP and ours()[-1] > kept[-1], 'the next successful update prunes to the newest three')
+    check(plain.exists() and unmarked.exists() and alias.is_symlink(), 'pruning after success still spares look-alikes')
 
     # Hard-linked board files: later paths are stored as links, and the snapshot still verifies.
     first = root / 'files/general/linked-a.bin'; second = root / 'files/general/linked-b.bin'
@@ -274,6 +327,10 @@ def main():
           'unreadable folder: no program change and no partial snapshot')
     (locked / 'x').chmod(0)
     try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check(not module.check_board(package, root) and 'NOT READY' in out.getvalue() and 'Cannot read' in out.getvalue(),
+                  '--check reports an unreadable file inside a readable folder as NOT READY')
         with quiet:
             check(refused(lambda: module.install(package, root, True, backup=True), 'Cannot read'),
                   'unreadable file stops the update with its path')
@@ -282,6 +339,23 @@ def main():
     check(tree(root) == before and not list((root / module.SNAPSHOT_FOLDER).glob('.partial-*')),
           'unreadable file: no program change and no partial snapshot')
     (locked / 'x').unlink(); locked.rmdir()
+    # An unwritable snapshot folder is found by --check as well, not only by the real run.
+    before = tree(root)
+    folder.chmod(0o500)
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check(not module.check_board(package, root) and 'NOT READY' in out.getvalue() and 'Cannot write' in out.getvalue(),
+                  '--check reports an unwritable snapshot folder as NOT READY')
+        with quiet:
+            check(refused(lambda: module.install(package, root, True, backup=True), 'Cannot write'),
+                  'unwritable snapshot folder stops the update')
+    finally:
+        folder.chmod(0o700)
+    check(tree(root) == before, 'unwritable snapshot folder: nothing changed')
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        check(module.check_board(package, root) and 'Ready to update' in out.getvalue(), '--check agrees once everything is readable and writable')
 
     # Not enough space: refused before any program change, no partial file.
     before = tree(root)

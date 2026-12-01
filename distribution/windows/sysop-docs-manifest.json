@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "AB659CA953420D523C8150A81AA1ADBE879A17D3FE947FDA47217DA14011D22E"
+      "sha256": "ED4AB76B820D20596D225C4E5B32CC5B446DC43E492A10763BB474DEB6C54468"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -58,7 +58,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "23867E3379F555EC39EB17EF8519311FC7667F0B4D9B933B180E8A8C58B2705C"
+      "sha256": "805833022017189DB45609B06A7ABBE3AC2AFE6C38F20B7242AB8597E8743392"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",

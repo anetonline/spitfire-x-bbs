@@ -35,7 +35,9 @@ SNAPSHOT_NAME = re.compile(r'pre-upgrade-[0-9a-z.]+-[0-9]{8}T[0-9]{6}Z\.tar\.gz'
 # update transactions and re-downloadable ClamAV definitions.
 SNAPSHOT_SKIP_TOP = {'backup', 'work', '.sfx-runtime.lock'}
 SNAPSHOT_SKIP_PATHS = {'data/clamav'}
-VERSION_FORMAT = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)(?:(a|b|rc)([0-9]+))?')
+VERSION_FORMAT = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)(?:(a|b|rc)([0-9]+))?(?:-rc([0-9]+))?')
+# Written into every snapshot's archive header so pruning can prove it is ours.
+SNAPSHOT_MARK = 'SFX.installer-snapshot'
 
 
 # Exact predecessor artwork, frozen before the rc10 corrections. Both members
@@ -217,13 +219,19 @@ def installed_receipt(root):
 
 
 def version_key(text):
-    """Order 1.0.0a1 < 1.0.0b4 < 1.0.0b10 < 1.0.0rc1 < 1.0.0; None if unknown."""
+    """Order 1.0.0a1 < 1.0.0b10 < 1.0.0b11-rc2 < 1.0.0b11 < 1.0.0rc1 < 1.0.0; None if unknown."""
     match = VERSION_FORMAT.fullmatch(text) if isinstance(text, str) else None
     if match is None:
         return None
-    major, minor, patch, stage, number = match.groups()
+    major, minor, patch, stage, number, candidate = match.groups()
+    if stage == 'rc' and candidate is not None:
+        return None
+    if stage is None and candidate is not None:
+        stage, number, candidate = 'rc', candidate, None  # 1.0.0-rc2 means 1.0.0rc2
     rank = {'a': 0, 'b': 1, 'rc': 2, None: 3}[stage]
-    return (int(major), int(minor), int(patch), rank, int(number or 0))
+    # A -rcN suffix is a candidate for that pre-release, so it sorts below it.
+    return (int(major), int(minor), int(patch), rank, int(number or 0),
+            0 if candidate is not None else 1, int(candidate or 0))
 
 
 def version_decision(installed, offered, allow_downgrade=False):
@@ -232,7 +240,8 @@ def version_decision(installed, offered, allow_downgrade=False):
     if installed is None:
         return 'Installed version is not recorded; updating to ' + offered + '.'
     if old is None or new is None:
-        return 'Installed ' + str(installed) + '; package ' + offered + ' (versions not comparable).'
+        return ('Installed ' + str(installed) + '; package ' + offered + ' (versions not comparable, so '
+            'downgrade protection cannot check this update).')
     if new == old:
         return 'Version ' + offered + ' is already installed; program files will be repaired.'
     if new > old:
@@ -561,15 +570,19 @@ class _HashingReader:
         return block
 
 
+def cannot_read(path, reason):
+    return RuntimeError('Cannot read ' + str(path) + ' for the pre-upgrade snapshot (' + str(reason) +
+                        '). Fix its permissions, or make your own whole-board backup and rerun with '
+                        '--no-backup. No program files were changed.')
+
+
 def snapshot_entries(root):
     """Every path a pre-upgrade snapshot holds, as (relative name, lstat)."""
     entries = []
 
     def unreadable(error):
         # os.walk skips what it cannot list; a snapshot must never do that.
-        raise RuntimeError('Cannot read ' + str(error.filename) + ' for the pre-upgrade snapshot (' +
-                           error.strerror + '). Fix its permissions, or make your own whole-board '
-                           'backup and rerun with --no-backup. No program files were changed.')
+        raise cannot_read(error.filename, error.strerror)
     for directory, dirs, files in os.walk(str(root), followlinks=False, onerror=unreadable):
         here = Path(directory)
         base = here.relative_to(root)
@@ -585,6 +598,32 @@ def snapshot_entries(root):
             if name in dirs:
                 keep.append(name)
         dirs[:] = keep
+    return entries
+
+
+def snapshot_preflight(root):
+    """Everything the snapshot needs to succeed, checked without writing anything.
+
+    Listing a folder or reading a file's size does not prove the file can be
+    read, so every regular file is opened (not read) the way the snapshot will.
+    """
+    entries = snapshot_entries(root)
+    for rel, info in entries:
+        if stat.S_ISREG(info.st_mode):
+            try:
+                os.close(os.open(str(root / rel), os.O_RDONLY | os.O_NOFOLLOW))
+            except OSError as error:
+                raise cannot_read(root / rel, error.strerror)
+    folder = root / SNAPSHOT_FOLDER
+    target = folder
+    if not (folder.exists() or folder.is_symlink()):
+        target = root / 'backup'
+        if not (target.exists() or target.is_symlink()):
+            target = root
+    checked_path(target, directory=True)
+    require(os.access(str(target), os.W_OK | os.X_OK),
+            'Cannot write the pre-upgrade snapshot into ' + str(target) + '. Fix its permissions, or make '
+            'your own whole-board backup and rerun with --no-backup. No program files were changed.')
     return entries
 
 
@@ -613,14 +652,32 @@ def verify_snapshot(path, recorded):
     require(found == recorded, 'The pre-upgrade snapshot did not verify. No program files were changed.')
 
 
-def prune_snapshots(folder, keep):
-    """Keep only the newest verified installer snapshots; touch nothing else."""
-    names = sorted((name for name in os.listdir(str(folder)) if SNAPSHOT_NAME.fullmatch(name)),
-                   key=lambda name: name[-23:-7])
-    for name in names[:-keep]:
-        path = folder / name
+def written_by_installer(path):
+    """True only for a private regular file whose archive header carries our mark."""
+    try:
         checked_path(path)
-        path.unlink()
+        with tarfile.open(str(path), 'r:gz') as tar:
+            return tar.pax_headers.get(SNAPSHOT_MARK) == '1'
+    except (OSError, RuntimeError, EOFError, tarfile.TarError):
+        return False
+
+
+def prune_snapshots(folder, keep):
+    """Remove the oldest snapshots this installer wrote. Every other file stays.
+
+    A file is only ever removed after its own header proves the installer
+    wrote it, so a look-alike name, link or archive of yours is never touched.
+    """
+    ours = []
+    for name in sorted(os.listdir(str(folder)), key=lambda name: name[-23:-7]):
+        if not SNAPSHOT_NAME.fullmatch(name):
+            continue
+        if written_by_installer(folder / name):
+            ours.append(name)
+        else:
+            print('Keeping ' + name + ': it was not written by this installer.')
+    for name in ours[:-keep]:
+        (folder / name).unlink()
         print('Removed older installer snapshot: ' + name)
     flush_folder(folder)
 
@@ -628,7 +685,7 @@ def prune_snapshots(folder, keep):
 def snapshot_board(root, installed_version):
     """Write and verify a restorable .tar.gz of the stopped board."""
     folder = root / SNAPSHOT_FOLDER
-    entries = snapshot_entries(root)
+    entries = snapshot_preflight(root)
     needed = snapshot_bytes(entries)
     make_folders(folder, root)
     free = shutil.disk_usage(str(folder)).free
@@ -645,17 +702,15 @@ def snapshot_board(root, installed_version):
     try:
         fd = os.open(str(partial), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, 'wb') as raw:
-            with tarfile.open(fileobj=raw, mode='w:gz', format=tarfile.PAX_FORMAT) as tar:
+            with tarfile.open(fileobj=raw, mode='w:gz', format=tarfile.PAX_FORMAT,
+                              pax_headers={SNAPSHOT_MARK: '1', 'SFX.from-version': label}) as tar:
                 for rel, info in entries:
                     path = root / rel
                     if stat.S_ISREG(info.st_mode):
                         try:
                             stream = os.fdopen(os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW), 'rb')
                         except OSError as error:
-                            raise RuntimeError('Cannot read ' + str(path) + ' for the pre-upgrade snapshot (' +
-                                               str(error.strerror) + '). Fix its permissions, or make your own '
-                                               'whole-board backup and rerun with --no-backup. '
-                                               'No program files were changed.')
+                            raise cannot_read(path, error.strerror)
                         with stream:
                             member = tar.gettarinfo(arcname=rel, fileobj=stream)
                             if member.islnk():
@@ -680,7 +735,6 @@ def snapshot_board(root, installed_version):
         if partial.exists():
             partial.unlink()
         raise
-    prune_snapshots(folder, SNAPSHOT_KEEP)
     return final
 
 
@@ -732,8 +786,8 @@ def check_board(package, root):
     print('Program and help files: ' + str(len(replaced)) + ' to replace, ' + str(len(added)) + ' to add, ' +
           str(len(same)) + ' already current, ' + str(len(retired)) + ' to retire.')
     try:
-        entries = snapshot_entries(root)
-    except RuntimeError as error:
+        entries = snapshot_preflight(root)
+    except (OSError, RuntimeError) as error:
         problems.append(str(error))
         entries = []
     needed = snapshot_bytes(entries)
@@ -812,6 +866,7 @@ def install(package, root, upgrade=False, recover=None, backup=False, allow_down
         if ftn.exists() or ftn.is_symlink():
             checked_path(ftn, directory=True)
         plan = build_plan(package, root, manifest, manifest_file, upgrade)
+        snapshot = None
         if upgrade and backup:
             # Taken under the exclusive lock, before any program file moves.
             snapshot = snapshot_board(root, receipt.get('version') if receipt else None)
@@ -856,6 +911,12 @@ def install(package, root, upgrade=False, recover=None, backup=False, allow_down
             raise
         require(stage.resolve() == stage and stage.parent == root, 'Update folder moved.')
         shutil.rmtree(str(stage)); flush_folder(root)
+        if snapshot is not None:
+            # Only now that the update is complete may older snapshots go.
+            try:
+                prune_snapshots(root / SNAPSHOT_FOLDER, SNAPSHOT_KEEP)
+            except (OSError, RuntimeError) as error:
+                print('Could not remove older installer snapshots (the update itself succeeded): ' + str(error))
         return root
     finally:
         os.close(lock_fd)
