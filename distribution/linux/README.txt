@@ -258,10 +258,15 @@
 
         5.1 - Before you start
 
+             These steps require a package containing the new --check and
+        snapshot installer (PR #24 or a later release). The public 1.0.0b11
+        installer does not support --check. Replace VERSION below with the
+        version of that package; use its installer from staging.
+
              Download the new single .tar.gz and compare its checksum with
         the SHA-256 published with the release:
 
-            sha256sum spitfire-x-1.0.0b11-linux-x86_64.tar.gz
+            sha256sum spitfire-x-VERSION-linux-x86_64.tar.gz
 
              The installer takes its own verified snapshot of the board
         (see 5.3), but a second copy costs little. In the Control Panel,
@@ -286,8 +291,8 @@
         inside your board. Ask the new installer what it would do. --check
         reads your board and changes nothing:
 
-            tar -xzf spitfire-x-1.0.0b11-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b11-linux-x86_64
+            tar -xzf spitfire-x-VERSION-linux-x86_64.tar.gz
+            cd spitfire-x-VERSION-linux-x86_64
             python3 install.py --prefix "$HOME/sfx" --check
 
              The report shows the installed and new versions, how many
@@ -343,22 +348,39 @@
 
         5.6 - Undoing an update
 
-             To return to the board exactly as it was before an update,
-        restore its snapshot. Stop the BBS and management as in 5.2, set
-        the updated board aside, and extract the snapshot into a new
-        private folder at the original path:
+             To return to the board as it was before an update, stop the
+        BBS and management as in 5.2. Select the exact snapshot file name
+        printed by the upgrade, replacing SNAPSHOT below (for example,
+        pre-upgrade-1.0.0b11-20261201T180912Z.tar.gz). Choose an unused
+        set-aside path; an existing file, directory or link is refused.
+        Run this entire block together. The subshell stops on any failure,
+        checks the selected archive before moving the board, and restores
+        that same archive from the renamed board:
 
-            mv "$HOME/sfx" "$HOME/sfx-after-update"
-            mkdir -m 700 "$HOME/sfx"
-            tar -xpzf "$HOME/sfx-after-update/backup/installer/SNAPSHOT" \
-                -C "$HOME/sfx"
+            (
+                set -eu
+                board="$HOME/sfx"
+                aside="$HOME/sfx-after-update"
+                snapshot='SNAPSHOT'
+                test ! -e "$aside"
+                test ! -L "$aside"
+                test -f "$board/backup/installer/$snapshot"
+                gzip -t "$board/backup/installer/$snapshot"
+                tar -tzf "$board/backup/installer/$snapshot" > /dev/null
+                mv -T "$board" "$aside"
+                mkdir -m 700 "$board"
+                tar -xpzf "$aside/backup/installer/$snapshot" -C "$board"
+                mv -T "$aside/backup" "$board/backup"
+                if test -d "$aside/data/clamav"; then
+                    cp -a "$aside/data/clamav" "$board/data/"
+                fi
+            )
 
-             Replace SNAPSHOT with the file name, for example
-        pre-upgrade-1.0.0b5-20261201T180912Z.tar.gz. Then bring back your
-        backups and ClamAV definitions, which the snapshot leaves out:
-
-            mv "$HOME/sfx-after-update/backup" "$HOME/sfx/backup"
-            cp -a "$HOME/sfx-after-update/data/clamav" "$HOME/sfx/data/"
+             If a check fails, leave the board stopped and correct the
+        selected snapshot or choose another unused set-aside path before
+        trying again. The archive checks validate gzip integrity and tar
+        readability. Backups and any ClamAV definitions are brought back
+        separately because the snapshot leaves them out.
 
              Run the launcher and follow any preparation it requests. The
         snapshot holds the board as it was when you updated; messages,

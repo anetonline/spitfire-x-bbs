@@ -601,6 +601,17 @@ def snapshot_entries(root):
     return entries
 
 
+def snapshot_storage(root):
+    """Existing destination ancestor on the filesystem that will hold the snapshot."""
+    folder = root / SNAPSHOT_FOLDER
+    target = folder
+    if not (folder.exists() or folder.is_symlink()):
+        target = root / 'backup'
+        if not (target.exists() or target.is_symlink()):
+            target = root
+    return target
+
+
 def snapshot_preflight(root):
     """Everything the snapshot needs to succeed, checked without writing anything.
 
@@ -614,12 +625,7 @@ def snapshot_preflight(root):
                 os.close(os.open(str(root / rel), os.O_RDONLY | os.O_NOFOLLOW))
             except OSError as error:
                 raise cannot_read(root / rel, error.strerror)
-    folder = root / SNAPSHOT_FOLDER
-    target = folder
-    if not (folder.exists() or folder.is_symlink()):
-        target = root / 'backup'
-        if not (target.exists() or target.is_symlink()):
-            target = root
+    target = snapshot_storage(root)
     checked_path(target, directory=True)
     require(os.access(str(target), os.W_OK | os.X_OK),
             'Cannot write the pre-upgrade snapshot into ' + str(target) + '. Fix its permissions, or make '
@@ -787,15 +793,14 @@ def check_board(package, root):
           str(len(same)) + ' already current, ' + str(len(retired)) + ' to retire.')
     try:
         entries = snapshot_preflight(root)
+        needed = snapshot_bytes(entries)
+        free = shutil.disk_usage(str(snapshot_storage(root))).free
+        print('Pre-upgrade snapshot: up to ' + megabytes(needed) + ' into ' + str(root / SNAPSHOT_FOLDER) +
+              ' (' + megabytes(free) + ' free).')
+        if free <= needed + 64 * 1024 * 1024:
+            problems.append('Not enough free space for the pre-upgrade snapshot.')
     except (OSError, RuntimeError) as error:
         problems.append(str(error))
-        entries = []
-    needed = snapshot_bytes(entries)
-    free = shutil.disk_usage(str(root)).free
-    print('Pre-upgrade snapshot: up to ' + megabytes(needed) + ' into ' + str(root / SNAPSHOT_FOLDER) +
-          ' (' + megabytes(free) + ' free).')
-    if free <= needed + 64 * 1024 * 1024:
-        problems.append('Not enough free space for the pre-upgrade snapshot.')
     for problem in problems:
         print('NOT READY: ' + problem)
     if not problems:

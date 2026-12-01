@@ -27,6 +27,7 @@ jobs:
           python3 -B test/apps/linux_installer_tests.py distribution/linux/install.py "$scratch/board"
           python3 -B test/apps/linux_installer_upgrade_safety_tests.py distribution/linux/install.py "$scratch/upgrade-safety"
           python3 -B test/apps/linux_installer_cli_tests.py distribution/linux/install.py
+          python3 -B test/apps/linux_installer_restore_docs_tests.py
           python3 -B test/apps/sysop_docs_manifest_tests.py
       - name: Configure
         run: cmake --preset linux-gcc

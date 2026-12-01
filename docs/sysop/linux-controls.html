@@ -197,14 +197,15 @@ python3 install.py</code></pre>
 
 <h2 id="update">Upgrade an existing lowercase board</h2>
 <p>Every lowercase board from 1.0.0b1 onward updates in place with the new package's installer. Go straight from your version to the newest; you do not need the betas in between. Use the same owner account and installation folder. Older uppercase boards and backups are not converted.</p>
+<p>These steps require a package containing the new <code>--check</code> and snapshot installer (PR #24 or a later release). The public 1.0.0b11 installer does not support <code>--check</code>. Replace <code>VERSION</code> below with the version of that package and use its installer from staging.</p>
 <ol>
 <li><strong>Check the download.</strong> Compare <code>sha256sum</code> of the new <code>.tar.gz</code> with the SHA-256 published with the release. The installer takes its own snapshot, but a verified backup from <a href="maintenance-recovery.html#backups">Backup &amp; Restore</a> is a sensible second copy.</li>
 <li><strong>Stop the BBS.</strong> Choose <strong>Stop BBS</strong> and wait for callers and maintenance to finish. Closing the browser does not close management. Run the installed command with your actual folder:
 <pre><code>"$HOME/sfx/spitfire-x" --stop-management</code></pre>
 The command refuses a running BBS, callers or active work. For a service-managed board it prints the exact administrator stop command.</li>
 <li><strong>Check.</strong> Extract the new package into a separate staging folder and ask its installer what it would do. <code>--check</code> changes nothing:
-<pre><code>tar -xzf spitfire-x-1.0.0b11-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b11-linux-x86_64
+<pre><code>tar -xzf spitfire-x-VERSION-linux-x86_64.tar.gz
+cd spitfire-x-VERSION-linux-x86_64
 python3 install.py --prefix "$HOME/sfx" --check</code></pre>
 It reports the installed and new versions, files to replace, add or retire, the snapshot size and free space, and ends with <strong>Ready to update</strong> or a <strong>NOT READY</strong> reason.</li>
 <li><strong>Update.</strong> From the same staging folder:
@@ -219,12 +220,26 @@ It reports the installed and new versions, files to replace, add or retire, the 
 <pre><code>python3 install.py --prefix "$HOME/sfx" --rollback-update .sfx-update-<var>id</var></code></pre>
 
 <h3 id="update-undo">Undo an update</h3>
-<p>To return to the board exactly as it was before an update, stop the BBS and management, set the updated board aside and extract its snapshot into a new private folder at the original path. Then bring back the backups and ClamAV definitions that snapshots leave out:</p>
-<pre><code>mv "$HOME/sfx" "$HOME/sfx-after-update"
-mkdir -m 700 "$HOME/sfx"
-tar -xpzf "$HOME/sfx-after-update/backup/installer/pre-upgrade-<var>version-time</var>.tar.gz" -C "$HOME/sfx"
-mv "$HOME/sfx-after-update/backup" "$HOME/sfx/backup"
-cp -a "$HOME/sfx-after-update/data/clamav" "$HOME/sfx/data/"</code></pre>
+<p>Stop the BBS and management first. Select the exact snapshot file name printed by the upgrade and replace <code>SNAPSHOT</code> below. Choose an unused set-aside path: an existing file, directory or link is refused. Run the entire block together; the subshell stops on any failure. It checks gzip integrity and tar readability before moving the board, then restores that same selected archive:</p>
+<pre><code>(
+    set -eu
+    board="$HOME/sfx"
+    aside="$HOME/sfx-after-update"
+    snapshot='SNAPSHOT'
+    test ! -e "$aside"
+    test ! -L "$aside"
+    test -f "$board/backup/installer/$snapshot"
+    gzip -t "$board/backup/installer/$snapshot"
+    tar -tzf "$board/backup/installer/$snapshot" &gt; /dev/null
+    mv -T "$board" "$aside"
+    mkdir -m 700 "$board"
+    tar -xpzf "$aside/backup/installer/$snapshot" -C "$board"
+    mv -T "$aside/backup" "$board/backup"
+    if test -d "$aside/data/clamav"; then
+        cp -a "$aside/data/clamav" "$board/data/"
+    fi
+)</code></pre>
+<p>If a check fails, leave the board stopped and correct the snapshot selection or choose another unused set-aside path before trying again. Backups and any ClamAV definitions are brought back separately because snapshots leave them out.</p>
 <p>Run the launcher and follow any preparation it requests. Messages, callers and uploads that arrived after the update exist only in the set-aside folder; keep it until you are sure you no longer need it.</p>
 
 <p>These update controls apply only to an existing <code>linux-lowercase-v1</code> board. They do not import or convert the old uppercase layout.</p>

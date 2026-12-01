@@ -364,6 +364,47 @@ def main():
         check(refused(lambda: module.install(package, root, True, backup=True), '--no-backup'), 'low disk space refused with guidance')
     check(tree(root) == before, 'low disk space changes nothing')
 
+    # Destination filesystem, not the board's filesystem, determines readiness.
+    roomy = shutil._ntuple_diskusage(10**12, 0, 10**12)
+    empty = shutil._ntuple_diskusage(10**12, 10**12, 0)
+    folder = root / module.SNAPSHOT_FOLDER
+    before = tree(root)
+    with mock.patch.object(module.shutil, 'disk_usage',
+                           side_effect=lambda path: empty if Path(path) == folder else roomy), quiet:
+        check(not module.check_board(package, root), '--check refuses a full backup filesystem even when the board has space')
+        check(refused(lambda: module.install(package, root, True, backup=True), '--no-backup'),
+              'upgrade agrees with --check on a full backup filesystem')
+    check(tree(root) == before, 'full backup filesystem: check and upgrade change nothing')
+    with mock.patch.object(module.shutil, 'disk_usage',
+                           side_effect=lambda path: roomy if Path(path) == folder else empty), quiet:
+        check(module.check_board(package, root), '--check uses backup free space even when the board filesystem is full')
+
+    # Missing destination directories inherit the nearest existing ancestor's filesystem.
+    saved_backup = case / 'saved-backup'
+    (root / 'backup').rename(saved_backup)
+    try:
+        for target in (root, root / 'backup'):
+            if target != root:
+                target.mkdir(mode=0o700)
+            before = tree(root)
+            with mock.patch.object(module.shutil, 'disk_usage', return_value=roomy) as usage, quiet:
+                check(module.check_board(package, root), '--check accepts missing snapshot directories')
+                check(usage.call_args_list == [mock.call(str(target))],
+                      '--check probes the existing snapshot ancestor: ' + target.name)
+            check(tree(root) == before, '--check creates no missing snapshot directories')
+        (root / 'backup').rmdir()
+        (root / 'backup').mkdir(mode=0o700)
+        (root / module.SNAPSHOT_FOLDER).symlink_to(case / 'missing-volume')
+        before = tree(root)
+        with quiet:
+            check(not module.check_board(package, root), '--check reports a dangling backup link as not ready')
+        check(tree(root) == before, 'invalid snapshot destination: --check changes nothing')
+        (root / module.SNAPSHOT_FOLDER).unlink()
+        (root / 'backup').rmdir()
+    finally:
+        saved_backup.rename(root / 'backup')
+    before = tree(root)
+
     # A snapshot that cannot be verified stops the update.
     with mock.patch.object(module, 'verify_snapshot', side_effect=RuntimeError('The pre-upgrade snapshot did not verify.')), quiet:
         check(refused(lambda: module.install(package, root, True, backup=True), 'did not verify'), 'unverified snapshot stops the update')
