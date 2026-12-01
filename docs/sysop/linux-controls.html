@@ -196,14 +196,36 @@ python3 install.py</code></pre>
 <p><strong>Test</strong> previews without saving. <strong>Clear</strong> removes the assignment, not the file; <strong>Save Changes</strong> saves the assignments. If saving is uncertain, use <strong>Reload Assignments</strong> to check saved values before further edits; do not blindly save again. Closing an editor with unsaved changes asks in-page whether to discard them or Cancel. Live playback pauses during editing and previews; old events are not replayed.</p>
 
 <h2 id="update">Upgrade an existing lowercase board</h2>
-<p>These steps support a current lowercase installation, including an existing Pop!_OS board. Keep a usable whole-board backup and use the same owner account and installation folder. Choose <strong>Stop BBS</strong> and wait for callers and maintenance to finish. Closing the browser does not close management. Run the installed command using your actual folder:</p>
+<p>Every lowercase board from 1.0.0b1 onward updates in place with the new package's installer. Go straight from your version to the newest; you do not need the betas in between. Use the same owner account and installation folder. Older uppercase boards and backups are not converted.</p>
+<ol>
+<li><strong>Check the download.</strong> Compare <code>sha256sum</code> of the new <code>.tar.gz</code> with the SHA-256 published with the release. The installer takes its own snapshot, but a verified backup from <a href="maintenance-recovery.html#backups">Backup &amp; Restore</a> is a sensible second copy.</li>
+<li><strong>Stop the BBS.</strong> Choose <strong>Stop BBS</strong> and wait for callers and maintenance to finish. Closing the browser does not close management. Run the installed command with your actual folder:
 <pre><code>"$HOME/sfx/spitfire-x" --stop-management</code></pre>
-<p>The command refuses a running BBS, callers or active work and verifies that the installation lock is released. For a service-managed board it prints the exact administrator stop command. Once management has stopped, extract the new single TAR into a separate staging folder. From that new package, upgrade the EXISTING board:</p>
-<pre><code>tar -xzf spitfire-x-1.0.0b2-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b2-linux-x86_64
-python3 install.py --prefix "$HOME/sfx" --upgrade</code></pre>
-<p>Substitute the real existing folder. Programs, web files and unchanged stock help are refreshed; board data, caller accounts, settings, messages, files, menus, artwork and Door/BotGate choices remain. Do not use a new empty folder or repeat initial BBS setup to update an established board. Preserve any retained transaction and follow the actual recovery result rather than deleting work to force an update.</p>
-<p>After success, run the printed launcher command on the Linux desktop, check the version and saved settings, then deliberately <strong>Start BBS</strong>. The <a href="#ssh-access">separate SSH route</a> can reopen the same existing controls remotely.</p>
+The command refuses a running BBS, callers or active work. For a service-managed board it prints the exact administrator stop command.</li>
+<li><strong>Check.</strong> Extract the new package into a separate staging folder and ask its installer what it would do. <code>--check</code> changes nothing:
+<pre><code>tar -xzf spitfire-x-1.0.0b11-linux-x86_64.tar.gz
+cd spitfire-x-1.0.0b11-linux-x86_64
+python3 install.py --prefix "$HOME/sfx" --check</code></pre>
+It reports the installed and new versions, files to replace, add or retire, the snapshot size and free space, and ends with <strong>Ready to update</strong> or a <strong>NOT READY</strong> reason.</li>
+<li><strong>Update.</strong> From the same staging folder:
+<pre><code>python3 install.py --prefix "$HOME/sfx" --upgrade</code></pre></li>
+<li><strong>Start.</strong> Run the printed launcher command on the Linux desktop, check the version and saved settings, then deliberately <strong>Start BBS</strong>. The <a href="#ssh-access">separate SSH route</a> can reopen the same controls remotely.</li>
+</ol>
+<p>The update stops at the first problem, in this order. It verifies every package file against its checksum. It refuses a package older than the installed board; running the same version again repairs program files. It writes a snapshot of the stopped board to <code>backup/installer</code> and reads it back to verify it before changing anything, keeping the newest three. It then replaces programs, web files and unchanged stock help, and removes unchanged program files the new release no longer ships. A program file you changed is kept. If any step fails, every file is put back.</p>
+<p>Board data, caller accounts, settings, messages, files, menus, artwork, Door/BotGate choices and edited guides remain. Do not use a new empty folder or repeat initial BBS setup to update an established board. <code>--no-backup</code> skips the snapshot; use it only with your own verified whole-board backup. <code>--allow-downgrade</code> permits an older package; restoring the snapshot is the safer way back.</p>
+
+<h3 id="update-incomplete">If an update stops partway</h3>
+<p>If the installer reports that an earlier update is incomplete, it kept a <code>.sfx-update-…</code> folder inside the board with the original files. Do not delete it. Undo that update with its exact name (shown by <code>ls -a "$HOME/sfx"</code>), fix the reported problem, then update again:</p>
+<pre><code>python3 install.py --prefix "$HOME/sfx" --rollback-update .sfx-update-<var>id</var></code></pre>
+
+<h3 id="update-undo">Undo an update</h3>
+<p>To return to the board exactly as it was before an update, stop the BBS and management, set the updated board aside and extract its snapshot into a new private folder at the original path. Then bring back the backups and ClamAV definitions that snapshots leave out:</p>
+<pre><code>mv "$HOME/sfx" "$HOME/sfx-after-update"
+mkdir -m 700 "$HOME/sfx"
+tar -xpzf "$HOME/sfx-after-update/backup/installer/pre-upgrade-<var>version-time</var>.tar.gz" -C "$HOME/sfx"
+mv "$HOME/sfx-after-update/backup" "$HOME/sfx/backup"
+cp -a "$HOME/sfx-after-update/data/clamav" "$HOME/sfx/data/"</code></pre>
+<p>Run the launcher and follow any preparation it requests. Messages, callers and uploads that arrived after the update exist only in the set-aside folder; keep it until you are sure you no longer need it.</p>
 
 <p>These update controls apply only to an existing <code>linux-lowercase-v1</code> board. They do not import or convert the old uppercase layout.</p>
 <p>Linux updates refresh unchanged supplied files under <code>docs</code> and add missing guides. Edited or unrecognized copies are preserved. Keep a backup of your edits and compare preserved guides with the matching new package, since your copy may describe an older version.</p>

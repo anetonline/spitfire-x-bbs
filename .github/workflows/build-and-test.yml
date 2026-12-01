@@ -25,6 +25,7 @@ jobs:
         run: |
           scratch="$(mktemp -d "$RUNNER_TEMP/sfx-installer.XXXXXX")"
           python3 -B test/apps/linux_installer_tests.py distribution/linux/install.py "$scratch/board"
+          python3 -B test/apps/linux_installer_upgrade_safety_tests.py distribution/linux/install.py "$scratch/upgrade-safety"
           python3 -B test/apps/linux_installer_cli_tests.py distribution/linux/install.py
       - name: Configure
         run: cmake --preset linux-gcc

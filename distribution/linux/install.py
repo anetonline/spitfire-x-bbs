@@ -11,6 +11,8 @@ import shutil
 import shlex
 import stat
 import sys
+import tarfile
+import time
 import uuid
 
 
@@ -22,6 +24,18 @@ OWNED_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate', 'config', 'd
                'files', 'ftn', 'logs', 'backup', 'work', 'node', 'management', 'games', 'service'}
 ROOT_FILES = {'spitfire-x', 'prepare-sfx', 'readme.txt'}
 PAYLOAD_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate'}
+# Program roots whose unmodified stock files may be retired when a newer
+# package no longer ships them. Board content and help are never retired.
+RETIRABLE_ROOTS = {'bin', 'web'}
+# Installer snapshots live beside, never inside, the managed backup pools.
+SNAPSHOT_FOLDER = 'backup/installer'
+SNAPSHOT_KEEP = 3
+SNAPSHOT_NAME = re.compile(r'pre-upgrade-[0-9a-z.]+-[0-9]{8}T[0-9]{6}Z\.tar\.gz')
+# Never copied into a snapshot: other backups, scratch space, live locks,
+# update transactions and re-downloadable ClamAV definitions.
+SNAPSHOT_SKIP_TOP = {'backup', 'work', '.sfx-runtime.lock'}
+SNAPSHOT_SKIP_PATHS = {'data/clamav'}
+VERSION_FORMAT = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)(?:(a|b|rc)([0-9]+))?')
 
 
 # Exact predecessor artwork, frozen before the rc10 corrections. Both members
@@ -186,11 +200,48 @@ def receipt_file(path):
         require(payload_path(name).parts[0] == 'docs' and valid_hash(value) and name.casefold() not in seen,
                 'Invalid installed documentation inventory.')
         seen.add(name.casefold())
+    # Receipts written before b11 have no program inventory; that only means
+    # nothing can be retired on this update.
+    programs = saved.get('program_files', {})
+    require(isinstance(programs, dict), 'Invalid installed program inventory.')
+    seen = set()
+    for name, value in programs.items():
+        require(payload_path(name).parts[0] in RETIRABLE_ROOTS and valid_hash(value) and
+                name.casefold() not in seen, 'Invalid installed program inventory.')
+        seen.add(name.casefold())
     return saved
 
 
 def installed_receipt(root):
     return receipt_file(root / '.sfx-installed.json')
+
+
+def version_key(text):
+    """Order 1.0.0a1 < 1.0.0b4 < 1.0.0b10 < 1.0.0rc1 < 1.0.0; None if unknown."""
+    match = VERSION_FORMAT.fullmatch(text) if isinstance(text, str) else None
+    if match is None:
+        return None
+    major, minor, patch, stage, number = match.groups()
+    rank = {'a': 0, 'b': 1, 'rc': 2, None: 3}[stage]
+    return (int(major), int(minor), int(patch), rank, int(number or 0))
+
+
+def version_decision(installed, offered, allow_downgrade=False):
+    """Return a one-line note for the sysop, or refuse a downgrade."""
+    old, new = version_key(installed), version_key(offered)
+    if installed is None:
+        return 'Installed version is not recorded; updating to ' + offered + '.'
+    if old is None or new is None:
+        return 'Installed ' + str(installed) + '; package ' + offered + ' (versions not comparable).'
+    if new == old:
+        return 'Version ' + offered + ' is already installed; program files will be repaired.'
+    if new > old:
+        return 'Updating ' + installed + ' to ' + offered + '.'
+    require(allow_downgrade,
+            'This package (' + offered + ') is older than the installed board (' + installed + '). '
+            'Older programs may not understand newer board data. Use the matching or a newer '
+            'package, or restore your pre-upgrade snapshot. To force it anyway, add --allow-downgrade.')
+    return 'Downgrading ' + installed + ' to ' + offered + ' (--allow-downgrade).'
 
 
 def previous_stock_docs(package, root):
@@ -269,8 +320,11 @@ def read_journal(root, stage):
     for row in plan['files']:
         require(isinstance(row, dict) and set(row) == {'path', 'old', 'new'}, 'Invalid update journal entry.')
         name = row.get('path')
-        relative(name) if name == '.sfx-installed.json' else payload_path(name)
-        require(name.casefold() not in seen and valid_hash(row.get('new')) and
+        rel = relative(name) if name == '.sfx-installed.json' else payload_path(name)
+        # new=None retires an unmodified stock program file; only updates may.
+        retired = (row.get('new') is None and not plan['fresh_install'] and
+                   rel.parts[0] in RETIRABLE_ROOTS and len(rel.parts) > 1 and valid_hash(row.get('old')))
+        require(name.casefold() not in seen and (retired or valid_hash(row.get('new'))) and
                 (row.get('old') is None or valid_hash(row['old'])) and
                 (not plan['fresh_install'] or row['old'] is None or
                  (name == LAYOUT_MARKER and row['old'] == hashlib.sha256(LAYOUT_BYTES).hexdigest())),
@@ -429,7 +483,249 @@ def rollback(root, stage):
     flush_folder(root)
 
 
-def install(package, root, upgrade=False, recover=None):
+def build_plan(package, root, manifest, manifest_file, upgrade):
+    """Decide every file change. Reads the board; changes nothing."""
+    plan = []
+    receipt = installed_receipt(root) if upgrade else None
+    stock_docs = previous_stock_docs(package, root) if upgrade else {}
+    refresh_menus = stock_menu_refresh(root) if upgrade else set()
+    for row in manifest['files']:
+        rel = relative(row['path'])
+        source = package / 'payload' / rel
+        ansi_speed_seed = row['path'] == ANSI_SPEED_CONFIG
+        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not ansi_speed_seed:
+            continue
+        target = root / rel
+        checked_target(root, rel)
+        if ansi_speed_seed and target.exists():
+            continue
+        if rel.parts[0] == 'docs':
+            installed_hash = digest(target) if target.exists() else None
+            if upgrade and installed_hash is not None and installed_hash not in (stock_docs.get(row['path']), row['sha256']):
+                print('Keeping edited or unrecognized documentation: ' + row['path'])
+                continue
+            # A preserved edit never becomes its own stock baseline.
+            stock_docs[row['path']] = row['sha256']
+        plan.append(dict(path=row['path'], source=source,
+                         old=digest(target) if not ansi_speed_seed and target.exists() else None,
+                         new=row['sha256'], mode=0o700 if int(row['mode'], 8) & 0o111 else 0o600))
+    require(refresh_menus <= {x['path'] for x in plan}, 'Package is missing a complete stock menu pair.')
+    require(any(x['path'] == 'bin/sfxweb' for x in plan) and any(x['path'] == 'spitfire-x' for x in plan), 'Package is missing its normal entry points.')
+    program_files = {row['path']: row['sha256'] for row in manifest['files']
+                     if row['policy'] == 'always' and relative(row['path']).parts[0] in RETIRABLE_ROOTS}
+    retired = retired_program_files(root, receipt, manifest) if receipt else []
+    marker = json.dumps(dict(format=1, layout_schema=LAYOUT_SCHEMA, version=manifest['version'],
+                             package_sha256=digest(manifest_file), stock_docs=stock_docs,
+                             program_files=program_files), indent=2).encode('utf-8') + b'\n'
+    marker_path = root / '.sfx-installed.json'
+    if marker_path.exists() or marker_path.is_symlink():
+        checked_path(marker_path)
+    plan.append(dict(path='.sfx-installed.json', data=marker, old=digest(marker_path) if marker_path.exists() else None,
+                     new=hashlib.sha256(marker).hexdigest(), mode=0o600))
+    # Retire first, so an old file can never block a new folder of that name.
+    return retired + plan
+
+
+def retired_program_files(root, receipt, manifest):
+    """Stock bin/ and web/ files the previous package installed and this one dropped."""
+    shipped = {row['path'].casefold() for row in manifest['files']}
+    retired = []
+    for name, value in sorted(receipt.get('program_files', {}).items()):
+        if name.casefold() in shipped:
+            continue
+        rel = relative(name)
+        target = root / rel
+        if not target.exists() and not target.is_symlink():
+            continue
+        try:
+            checked_target(root, rel)
+            unchanged = digest(target) == value
+        except (OSError, RuntimeError):
+            unchanged = False
+        if not unchanged:
+            print('Keeping changed program file that this package no longer ships: ' + name)
+            continue
+        print('Retiring program file that this package no longer ships: ' + name)
+        retired.append(dict(path=name, old=value, new=None))
+    return retired
+
+
+class _HashingReader:
+    def __init__(self, stream):
+        self.stream = stream
+        self.hash = hashlib.sha256()
+
+    def read(self, size=-1):
+        block = self.stream.read(size)
+        self.hash.update(block)
+        return block
+
+
+def snapshot_entries(root):
+    """Every path a pre-upgrade snapshot holds, as (relative name, lstat)."""
+    entries = []
+    for directory, dirs, files in os.walk(str(root), followlinks=False):
+        here = Path(directory)
+        base = here.relative_to(root)
+        keep = []
+        for name in sorted(dirs + files):
+            rel = (base / name).as_posix()
+            if here == root and (name in SNAPSHOT_SKIP_TOP or name.startswith('.sfx-update-')):
+                continue
+            if rel in SNAPSHOT_SKIP_PATHS:
+                continue
+            info = os.lstat(str(here / name))
+            entries.append((rel, info))
+            if name in dirs:
+                keep.append(name)
+        dirs[:] = keep
+    return entries
+
+
+def snapshot_bytes(entries):
+    return sum(info.st_size for _, info in entries if stat.S_ISREG(info.st_mode))
+
+
+def megabytes(value):
+    return '{:,.1f} MB'.format(value / (1024 * 1024))
+
+
+def verify_snapshot(path, recorded):
+    found = {}
+    with tarfile.open(str(path), 'r:gz') as tar:
+        for member in tar:
+            if member.isfile():
+                h = hashlib.sha256()
+                stream = tar.extractfile(member)
+                for block in iter(lambda: stream.read(1024 * 1024), b''):
+                    h.update(block)
+                found[member.name] = h.hexdigest()
+            else:
+                found[member.name] = None
+    require(found == recorded, 'The pre-upgrade snapshot did not verify. No program files were changed.')
+
+
+def prune_snapshots(folder, keep):
+    """Keep only the newest verified installer snapshots; touch nothing else."""
+    names = sorted((name for name in os.listdir(str(folder)) if SNAPSHOT_NAME.fullmatch(name)),
+                   key=lambda name: name[-23:-7])
+    for name in names[:-keep]:
+        path = folder / name
+        checked_path(path)
+        path.unlink()
+        print('Removed older installer snapshot: ' + name)
+    flush_folder(folder)
+
+
+def snapshot_board(root, installed_version):
+    """Write and verify a restorable .tar.gz of the stopped board."""
+    folder = root / SNAPSHOT_FOLDER
+    entries = snapshot_entries(root)
+    needed = snapshot_bytes(entries)
+    make_folders(folder, root)
+    free = shutil.disk_usage(str(folder)).free
+    require(free > needed + 64 * 1024 * 1024,
+            'Not enough free space for the pre-upgrade snapshot: it needs up to ' + megabytes(needed) +
+            ' and ' + megabytes(free) + ' is free. Free some space, or make your own whole-board '
+            'backup and rerun with --no-backup. No program files were changed.')
+    label = re.sub(r'[^0-9a-z.]', '', str(installed_version or 'unknown').lower()) or 'unknown'
+    final = folder / ('pre-upgrade-' + label + '-' + time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '.tar.gz')
+    require(not final.exists() and not final.is_symlink(), 'A snapshot with this name already exists; retry in a moment.')
+    partial = folder / ('.partial-' + uuid.uuid4().hex)
+    recorded = {}
+    print('Creating pre-upgrade snapshot (' + megabytes(needed) + ' before compression)...')
+    try:
+        fd = os.open(str(partial), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as raw:
+            with tarfile.open(fileobj=raw, mode='w:gz', format=tarfile.PAX_FORMAT) as tar:
+                for rel, info in entries:
+                    path = root / rel
+                    if stat.S_ISREG(info.st_mode):
+                        with os.fdopen(os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+                            member = tar.gettarinfo(arcname=rel, fileobj=stream)
+                            reader = _HashingReader(stream)
+                            tar.addfile(member, reader)
+                            recorded[rel] = reader.hash.hexdigest()
+                    elif stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                        tar.add(str(path), arcname=rel, recursive=False)
+                        recorded[rel] = None
+                    # Sockets and FIFOs are runtime-only and are not copied.
+            raw.flush()
+            os.fsync(raw.fileno())
+        verify_snapshot(partial, recorded)
+        os.replace(str(partial), str(final))
+        flush_folder(folder)
+    except BaseException:
+        if partial.exists():
+            partial.unlink()
+        raise
+    prune_snapshots(folder, SNAPSHOT_KEEP)
+    return final
+
+
+def management_running(root):
+    """True when SFX management holds the board's ownership lock."""
+    lock = root / '.sfx-runtime.lock'
+    if not lock.exists():
+        return False
+    fd = os.open(str(lock), os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def check_board(package, root):
+    """Read-only report of what --upgrade would do. Returns True when ready."""
+    require(sys.platform == 'linux' and os.getuid() == os.geteuid() != 0,
+            'Run this installer as your normal Linux account, without sudo.')
+    root = Path(os.path.abspath(os.path.expanduser(str(root))))
+    package = Path(package).resolve()
+    manifest_file, manifest = package_manifest(package)
+    print('Package: Spitfire-X ' + manifest['version'] + ' (every file checksum verified)')
+    print('Board:   ' + str(root))
+    require(root.is_dir() and not root.is_symlink(), 'No existing SFX installation was found at ' + str(root) + '.')
+    layout_preflight(root, True, None, manifest['files'])
+    receipt = installed_receipt(root)
+    installed = receipt.get('version') if receipt else None
+    print('Installed version: ' + str(installed or 'not recorded'))
+    problems = []
+    try:
+        print(version_decision(installed, manifest['version']))
+    except RuntimeError as error:
+        problems.append(str(error))
+    if management_running(root):
+        problems.append('SFX management is running. Stop the BBS, then run ' +
+                        shlex.join([str(root / 'spitfire-x'), '--stop-management']) + ' before updating.')
+    plan = build_plan(package, root, manifest, manifest_file, True)
+    files = [row for row in plan if row['path'] != '.sfx-installed.json']
+    retired = [row for row in files if row['new'] is None]
+    added = [row for row in files if row['old'] is None]
+    replaced = [row for row in files if row['old'] is not None and row['new'] is not None and row['old'] != row['new']]
+    same = [row for row in files if row['old'] == row['new']]
+    print('Program and help files: ' + str(len(replaced)) + ' to replace, ' + str(len(added)) + ' to add, ' +
+          str(len(same)) + ' already current, ' + str(len(retired)) + ' to retire.')
+    entries = snapshot_entries(root)
+    needed = snapshot_bytes(entries)
+    free = shutil.disk_usage(str(root)).free
+    print('Pre-upgrade snapshot: up to ' + megabytes(needed) + ' into ' + str(root / SNAPSHOT_FOLDER) +
+          ' (' + megabytes(free) + ' free).')
+    if free <= needed + 64 * 1024 * 1024:
+        problems.append('Not enough free space for the pre-upgrade snapshot.')
+    for problem in problems:
+        print('NOT READY: ' + problem)
+    if not problems:
+        print('Ready to update. Run the same command with --upgrade instead of --check.')
+    print('No files were changed.')
+    return not problems
+
+
+def install(package, root, upgrade=False, recover=None, backup=False, allow_downgrade=False):
     require(sys.platform == 'linux' and os.getuid() == os.geteuid() != 0,
             'Run this installer as your normal Linux account, without sudo.')
     root = Path(os.path.abspath(os.path.expanduser(str(root))))
@@ -482,43 +778,19 @@ def install(package, root, upgrade=False, recover=None):
         if recover is not None:
             rollback(root, stage_to_recover)
             return root
-        plan = []
-        stock_docs = previous_stock_docs(package, root) if upgrade else {}
-        refresh_menus = stock_menu_refresh(root) if upgrade else set()
-        for row in manifest['files']:
-            rel = relative(row['path'])
-            source = package / 'payload' / rel
-            ansi_speed_seed = row['path'] == ANSI_SPEED_CONFIG
-            if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not ansi_speed_seed:
-                continue
-            target = root / rel
-            checked_target(root, rel)
-            if ansi_speed_seed and target.exists():
-                continue
-            if rel.parts[0] == 'docs':
-                installed_hash = digest(target) if target.exists() else None
-                if upgrade and installed_hash is not None and installed_hash not in (stock_docs.get(row['path']), row['sha256']):
-                    print('Keeping edited or unrecognized documentation: ' + row['path'])
-                    continue
-                # A preserved edit never becomes its own stock baseline.
-                stock_docs[row['path']] = row['sha256']
-            plan.append(dict(path=row['path'], source=source,
-                             old=digest(target) if not ansi_speed_seed and target.exists() else None,
-                             new=row['sha256'], mode=0o700 if int(row['mode'], 8) & 0o111 else 0o600))
-        require(refresh_menus <= {x['path'] for x in plan}, 'Package is missing a complete stock menu pair.')
-        require(any(x['path'] == 'bin/sfxweb' for x in plan) and any(x['path'] == 'spitfire-x' for x in plan), 'Package is missing its normal entry points.')
+        if upgrade:
+            receipt = installed_receipt(root)
+            print(version_decision(receipt.get('version') if receipt else None, manifest['version'], allow_downgrade))
         # ftn is an owned data role, not a packaged seed file. Provision it
         # through explicit install/update; never chmod or follow an old role.
         ftn = root / 'ftn'
         if ftn.exists() or ftn.is_symlink():
             checked_path(ftn, directory=True)
-        marker = json.dumps(dict(format=1, layout_schema=LAYOUT_SCHEMA, version=manifest['version'],
-                                 package_sha256=digest(manifest_file), stock_docs=stock_docs), indent=2).encode('utf-8') + b'\n'
-        marker_path = root / '.sfx-installed.json'
-        if marker_path.exists() or marker_path.is_symlink():
-            checked_path(marker_path)
-        plan.append(dict(path='.sfx-installed.json', data=marker, old=digest(marker_path) if marker_path.exists() else None,
-                         new=hashlib.sha256(marker).hexdigest(), mode=0o600))
+        plan = build_plan(package, root, manifest, manifest_file, upgrade)
+        if upgrade and backup:
+            # Taken under the exclusive lock, before any program file moves.
+            snapshot = snapshot_board(root, receipt.get('version') if receipt else None)
+            print('Pre-upgrade snapshot verified: ' + str(snapshot))
         stage = root / ('.sfx-update-' + uuid.uuid4().hex)
         stage.mkdir(mode=0o700)
         write_new(stage / 'journal.json', json.dumps(dict(root=str(root), layout_schema=LAYOUT_SCHEMA,
@@ -526,6 +798,9 @@ def install(package, root, upgrade=False, recover=None):
         flush_folder(stage)
         for row in plan:
             rel = relative(row['path'])
+            if row['new'] is None:
+                make_folders(stage / 'old' / rel.parent, root)
+                continue
             for folder in (stage / 'new' / rel.parent, stage / 'old' / rel.parent, root / rel.parent):
                 make_folders(folder, root)
             data = row['data'] if 'data' in row else row['source'].read_bytes()
@@ -540,10 +815,15 @@ def install(package, root, upgrade=False, recover=None):
                     os.replace(str(target), str(stage / 'old' / rel))
                 else:
                     require(not target.exists() and not target.is_symlink(), 'A destination appeared during update.')
-                os.replace(str(stage / 'new' / rel), str(target))
+                if row['new'] is not None:
+                    os.replace(str(stage / 'new' / rel), str(target))
                 flush_folder(target.parent)
             for row in plan:
-                require(digest(root / relative(row['path'])) == row['new'], 'Installed checksum verification failed.')
+                target = root / relative(row['path'])
+                if row['new'] is None:
+                    require(not target.exists() and not target.is_symlink(), 'A retired program file reappeared.')
+                else:
+                    require(digest(target) == row['new'], 'Installed checksum verification failed.')
             make_folders(ftn, root)
             flush_folder(root)
         except Exception:
@@ -590,14 +870,27 @@ def main():
     parser = argparse.ArgumentParser(description='Install Spitfire-X as your normal Linux account.')
     parser.add_argument('--prefix', help='Full SFX folder; omit to choose interactively (default: ~/sfx)')
     parser.add_argument('--upgrade', action='store_true', help='Update program files; keep existing board data and fresh-install seeds')
+    parser.add_argument('--check', action='store_true', help='Report what --upgrade would do for an existing board; change nothing')
+    parser.add_argument('--no-backup', action='store_true', help='Skip the automatic pre-upgrade snapshot (only if you have your own backup)')
+    parser.add_argument('--allow-downgrade', action='store_true', help='Permit installing an older package over a newer board')
     parser.add_argument('--rollback-update', metavar='FOLDER', help='Restore a retained incomplete update in the chosen SFX folder')
     args = parser.parse_args()
+    if args.check and (args.upgrade or args.rollback_update is not None):
+        parser.error('--check cannot be combined with --upgrade or --rollback-update')
+    if (args.no_backup or args.allow_downgrade) and not args.upgrade:
+        parser.error('--no-backup and --allow-downgrade apply only to --upgrade')
     try:
-        prefix = choose_prefix(args.prefix, args.upgrade or args.rollback_update is not None)
+        prefix = choose_prefix(args.prefix, args.upgrade or args.check or args.rollback_update is not None)
         if prefix is None:
             return 0
-        root = install(Path(__file__).resolve().parent, prefix, args.upgrade, args.rollback_update)
-        print('Update rolled back.' if args.rollback_update else 'Spitfire-X installed in ' + str(root))
+        if args.check:
+            return 0 if check_board(Path(__file__).resolve().parent, prefix) else 1
+        if args.upgrade and args.no_backup:
+            print('Skipping the pre-upgrade snapshot (--no-backup). Make sure you have your own whole-board backup.')
+        root = install(Path(__file__).resolve().parent, prefix, args.upgrade, args.rollback_update,
+                       backup=args.upgrade and not args.no_backup, allow_downgrade=args.allow_downgrade)
+        print('Update rolled back.' if args.rollback_update else
+              ('Spitfire-X updated in ' if args.upgrade else 'Spitfire-X installed in ') + str(root))
         if (root / 'spitfire-x').is_file():
             print('Next: open your SFX Control Panel on the Linux desktop.')
             print('Run this exact command in a terminal on that desktop:')
@@ -605,6 +898,10 @@ def main():
             print('It opens the local controls in your desktop browser.')
             print('For a new board, finish Set Up Your BBS and choose Create My BBS.')
             print('For an existing board, keep your saved setup and review your settings.')
+            if args.upgrade and not args.no_backup:
+                print('If anything looks wrong, the pre-upgrade snapshot is in:')
+                print('  ' + str(root / SNAPSHOT_FOLDER))
+                print('See "Undoing an update" in readme.txt for how to restore it.')
             print('Choose Start BBS when ready. Installing or opening the controls does not start it.')
             print('Using SSH from another computer? Follow the separate SSH access steps in:')
             print('  ' + str(root / 'readme.txt'))

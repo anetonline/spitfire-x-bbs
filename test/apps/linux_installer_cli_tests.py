@@ -50,6 +50,34 @@ def main():
             contextlib.redirect_stdout(io.StringIO()):
         check(module.main() == 0, 'explicit-prefix main succeeds')
         check(install.call_args.args[1:] == (Path('/tmp/explicit'), True, None), 'upgrade arguments preserved')
+        check(install.call_args.kwargs == dict(backup=True, allow_downgrade=False), 'upgrade takes a snapshot by default')
+    with mock.patch.object(module, 'install', return_value=Path('/nonexistent/sfx-test')) as install, \
+            mock.patch.object(sys, 'argv', [str(source), '--prefix', '/tmp/explicit', '--upgrade', '--no-backup',
+                                            '--allow-downgrade']), \
+            contextlib.redirect_stdout(io.StringIO()) as out:
+        check(module.main() == 0 and install.call_args.kwargs == dict(backup=False, allow_downgrade=True),
+              '--no-backup and --allow-downgrade reach the installer')
+        check('own whole-board backup' in out.getvalue(), '--no-backup warns about needing another backup')
+    with mock.patch.object(module, 'install', return_value=Path('/nonexistent/sfx-test')), \
+            mock.patch.object(sys, 'argv', [str(source), '--prefix', '/tmp/explicit']), \
+            contextlib.redirect_stdout(io.StringIO()):
+        check(module.main() == 0 and module.install.call_args.kwargs == dict(backup=False, allow_downgrade=False),
+              'fresh install takes no snapshot')
+    for ready, code in ((True, 0), (False, 1)):
+        with mock.patch.object(module, 'check_board', return_value=ready) as checker, \
+                mock.patch.object(module, 'install') as install, \
+                mock.patch.object(sys, 'argv', [str(source), '--prefix', '/tmp/explicit', '--check']):
+            check(module.main() == code and checker.called and not install.called,
+                  '--check only reports, exit ' + str(code))
+    for bad in (['--check', '--upgrade'], ['--no-backup'], ['--allow-downgrade'], ['--check', '--rollback-update', 'x']):
+        with mock.patch.object(module, 'install') as install, \
+                mock.patch.object(sys, 'argv', [str(source), '--prefix', '/tmp/explicit'] + bad), \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                module.main()
+                raise AssertionError('accepted ' + ' '.join(bad))
+            except SystemExit as error:
+                check(error.code == 2 and not install.called, 'refused option combination: ' + ' '.join(bad))
     print('PASS ' + str(len(checks)) + ' installer prompt/CLI checks')
 
 
