@@ -1105,7 +1105,7 @@ def main():
                         help='Restore a pre-upgrade snapshot from the board backup folder')
     parser.add_argument('--set-aside', metavar='FOLDER', help='Unused sibling folder for the board contents before restore')
     args = parser.parse_args()
-    if args.restore_snapshot is not None and (args.upgrade or args.check or args.rollback_update is not None or args.restore_snapshot is not None):
+    if args.restore_snapshot is not None and (args.upgrade or args.check or args.rollback_update is not None):
         parser.error('--restore-snapshot cannot be combined with --upgrade, --check or --rollback-update')
     if args.set_aside is not None and args.restore_snapshot is None:
         parser.error('--set-aside applies only to --restore-snapshot')
