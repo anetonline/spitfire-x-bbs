@@ -137,6 +137,14 @@ int main(int argc,char** argv){try {
                     "JPEG XL cache transfer has exact framing and output length");
             }
         }
+        Fixture queued("9\x1b[=1;0-n8\x1b[<0;4c", true);
+        WireStream queued_wire(queued);
+        app::StreamCallerTerminal fallback_terminal(queued_wire);
+        fallback_terminal.set_text_style(app::TerminalTextStyle::ogsf_ansi);
+        check(!fallback_terminal.supports_jxl() && fallback_terminal.supports_sixel(),
+            "SIXEL remains available after a JXL decline with queued keys");
+        check(fallback_terminal.take_buffered_input(2).bytes == std::vector<std::uint8_t>{'9','8'},
+            "chained graphics probes preserve queued keys in order");
         Fixture plain("",false);
         WireStream wire(plain);
         app::StreamCallerTerminal terminal(wire);

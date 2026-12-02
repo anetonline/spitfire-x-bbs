@@ -535,7 +535,7 @@ InteractiveStreamReadResult StreamCallerTerminal::take_buffered_input(std::size_
 
 std::optional<std::string> StreamCallerTerminal::query_terminal_report(
     std::string_view command, std::string_view marker, std::string_view terminator) {
-    if (pending_offset_ != pending_.size() || write_all(command) != TerminalOutcome::completed) return {};
+    if (write_all(command) != TerminalOutcome::completed) return {};
     using namespace std::chrono_literals;
     const auto deadline = std::chrono::steady_clock::now() + 350ms;
     std::string reply;
@@ -557,7 +557,9 @@ std::optional<std::string> StreamCallerTerminal::query_terminal_report(
         reply.erase(pos);
         break;
     }
-    wipe_pending(false);
+    // A previous probe may already have queued keys. Keep them ahead of
+    // any new keys so a JXL decline can still fall through to SIXEL.
+    if (pending_offset_ == pending_.size()) wipe_pending(false);
     pending_.insert(pending_.end(), reply.begin(), reply.end());
     return response;
 }
@@ -565,7 +567,6 @@ std::optional<std::string> StreamCallerTerminal::query_terminal_report(
 bool StreamCallerTerminal::supports_jxl() {
     if (text_style_ != TerminalTextStyle::ogsf_ansi) return false;
     if (jxl_supported_) return *jxl_supported_;
-    if (pending_offset_ != pending_.size()) return false;
     const auto reply = query_terminal_report("\x1b_SyncTERM:Q;JXL\x1b\\", "\x1b[=1;", "-n");
     jxl_supported_ = reply && *reply == "1";
     return *jxl_supported_;
@@ -575,7 +576,6 @@ bool StreamCallerTerminal::supports_sixel() {
     if (text_style_!=TerminalTextStyle::ogsf_ansi) return false;
     if (sixel_supported_) return *sixel_supported_;
     sixel_supported_=false;
-    if (pending_offset_!=pending_.size()) return false;
     // Ordinary keystrokes collected by a probe remain in the input queue.
     const auto has_sixel=[](const std::string& values) {
         const auto first=values.find(';');
