@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 import re
 import sys
+import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 README = 'distribution/windows/README.txt'
@@ -38,6 +40,29 @@ def main():
                                        'Unbound: ' + ', '.join(sorted(set(required) - set(bound))) +
                                        '; listed but missing: ' + ', '.join(sorted(set(bound) - set(required))))
     print('PASS', len(bound), 'bundled documentation files match the Windows manifest')
+
+    # Setup includes the generator from a standalone cmake -P invocation.
+    # Do not set cmake_minimum_required here: that would mask missing policy
+    # setup in the production include (notably CMP0057 for IN_LIST).
+    with tempfile.TemporaryDirectory(prefix='sfx-setup-docs-') as folder:
+        output = Path(folder)
+        wrapper = output / 'generate.cmake'
+        wrapper.write_text(
+            'set(STOCK_MENU_ROOT [==[' + (ROOT / 'distribution').as_posix() + ']==])\n'
+            'set(OUTPUT_DIRECTORY [==[' + output.as_posix() + ']==])\n'
+            'file(WRITE "${OUTPUT_DIRECTORY}/payload.rc" "")\n'
+            'set(STARTER_DOC_FILES 0)\n'
+            'include([==[' + (ROOT / 'cmake/GenerateSysopDocs.cmake').as_posix() + ']==])\n',
+            encoding='utf-8')
+        generated = subprocess.run(['cmake', '-P', str(wrapper)], capture_output=True, text=True)
+        assert generated.returncode == 0, generated.stdout + generated.stderr
+        inventory = (output / 'sysop_docs_payload.inc').read_text(encoding='utf-8')
+        for row in manifest['files']:
+            if row['path'].startswith('docs/sysop/'):
+                destination = 'Docs/Sysop/' + row['path'][len('docs/sysop/'):]
+                assert 'L"' + destination + '"' in inventory, destination
+                assert row['sha256'].upper() in inventory, row['path']
+        print('PASS standalone Setup documentation generator and embedded Wiki inventory')
 
 
 if __name__ == '__main__':

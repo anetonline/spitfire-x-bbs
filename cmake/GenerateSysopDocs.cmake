@@ -1,3 +1,6 @@
+# This include also runs under cmake -P, outside the project's policy scope.
+cmake_policy(PUSH)
+cmake_policy(SET CMP0057 NEW)
 # Only the reviewed starter manifest can enter the shipping documentation payload.
 get_filename_component(SYSOP_PROJECT "${STOCK_MENU_ROOT}" DIRECTORY)
 set(SYSOP_MANIFEST "${SYSOP_PROJECT}/distribution/windows/sysop-docs-manifest.json")
@@ -107,3 +110,5 @@ string(APPEND SYSOP_ROWS "${STARTER_DOC_ROWS}")
 math(EXPR SYSOP_FILES "${SYSOP_FILES} + ${STARTER_DOC_FILES}")
 file(WRITE "${OUTPUT_DIRECTORY}/sysop_docs_payload.inc"
     "struct SysopDocAsset { int resource_id; const wchar_t* filename; const char* sha256; };\nconstexpr std::array<SysopDocAsset,${SYSOP_FILES}> sysop_doc_assets{{\n${SYSOP_ROWS}}};\n")
+
+cmake_policy(POP)
