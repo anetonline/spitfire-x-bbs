@@ -1,4 +1,5 @@
 #include "sfx/application/classic_information.hpp"
+#include "sfx/application/login_inactivity_stream.hpp"
 #include "sfx/application/local_control_protocol.hpp"
 #include "sfx/application/terminal_stream.hpp"
 #include "../../src/apps/runtime/caller_runtime_helpers.hpp"
@@ -145,6 +146,21 @@ int main(int argc,char** argv){try {
             "SIXEL remains available after a JXL decline with queued keys");
         check(fallback_terminal.take_buffered_input(2).bytes == std::vector<std::uint8_t>{'9','8'},
             "chained graphics probes preserve queued keys in order");
+        struct QuietLoginWire final : app::IInteractiveSessionByteStream {
+            unsigned polls{};
+            app::InteractiveStreamReadResult read_some(std::size_t) override {
+                if (++polls <= 2) return {app::InteractiveStreamOutcome::timed_out,{}};
+                return {app::InteractiveStreamOutcome::completed,{'Y'}};
+            }
+            app::InteractiveStreamWriteResult write_some(std::string_view bytes) override {
+                return {app::InteractiveStreamOutcome::completed,bytes.size()};
+            }
+        } quiet;
+        app::LoginInactivityStream login(quiet,60,[]{return 1000;});
+        check(login.read_escape_tail(1).outcome == app::InteractiveStreamOutcome::timed_out &&
+            quiet.polls == 1, "login probe returns at the transport poll boundary");
+        check(login.read_some(1).bytes == std::vector<std::uint8_t>{'Y'} && quiet.polls == 3,
+            "normal login reads still wait through transport polls");
         Fixture plain("",false);
         WireStream wire(plain);
         app::StreamCallerTerminal terminal(wire);
