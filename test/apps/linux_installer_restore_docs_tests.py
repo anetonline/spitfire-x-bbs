@@ -28,7 +28,7 @@ def seed_board(home, installer, mount):
     board.mkdir(mode=0o700)
     (board / 'backup').mkdir(mode=0o700)
     if mount:
-        subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=16m,mode=0700',
+        subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=96m,mode=0700',
                         'tmpfs', str(board / 'backup')], check=True)
     return board
 
@@ -39,12 +39,12 @@ def snapshot_contents(board, installer, definitions):
     marker.write_bytes(installer['LAYOUT_BYTES'])
     marker.chmod(0o600)
     (marker.parent / 'sfx.conf').write_text('fixture settings')
-    (board / 'data').mkdir()
+    (board / 'data').mkdir(mode=0o700)
     (board / 'data/board.txt').write_text('original board')
     os.link(board / 'data/board.txt', board / 'data/linked.txt')
     (board / 'data/look.txt').symlink_to('board.txt')
     if definitions:
-        (board / 'data/clamav').mkdir()
+        (board / 'data/clamav').mkdir(mode=0o700)
         (board / 'data/clamav/main.cvd').write_text('definitions')
     (board / 'backup/managed.txt').write_text('keep backups')
     snapshot = installer['snapshot_board'](board, '1.0.0b12')
