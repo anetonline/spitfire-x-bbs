@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <sodium.h>
+#include <lib/jxl/enc_fast_lossless.h>
 
 #define WUFFS_IMPLEMENTATION
 #define WUFFS_CONFIG__MODULES
@@ -31,6 +33,7 @@ namespace {
 constexpr unsigned canvas_limit = 1024;
 constexpr std::string_view end_image{"\x1b\\"};
 constexpr std::size_t maximum_raster_source_bytes = 2U * 1024U * 1024U;
+constexpr std::size_t maximum_jpeg_source_bytes = 16U * 1024U * 1024U;
 constexpr std::size_t maximum_jxl_source_bytes = 512U * 1024U;
 constexpr std::string_view jxl_store{"\x1b_SyncTERM:C;S;"};
 constexpr std::string_view jxl_draw{"\x1b_SyncTERM:C;DrawJXL;"};
@@ -123,6 +126,21 @@ void emit_run(std::string& out, char value, unsigned copies) {
 }
 
 using Rgb = std::array<std::uint8_t, 3>;
+
+struct ImageSize {
+    unsigned width{}, height{};
+};
+
+ImageSize fit_canvas(unsigned columns, unsigned rows) {
+    return {std::clamp(columns, 40U, 80U) * 7U, (std::clamp(rows, 12U, 25U) - 3U) * 12U};
+}
+
+std::mutex raster_decoder_mutex;
+
+struct ResizedRaster {
+    ImageSize size;
+    std::vector<Rgb> pixels;
+};
 
 std::vector<Rgb> resize_rgb(const std::vector<std::uint8_t>& pixels,
     unsigned width, unsigned height, unsigned w, unsigned h) {
@@ -287,7 +305,7 @@ IndexedImage choose_palette(const std::vector<Rgb>& pixels) {
     return result;
 }
 
-std::string encode_raster(std::string_view bytes, ImageFormat format, unsigned max_width, unsigned max_height) {
+ResizedRaster decode_and_fit(std::string_view bytes, ImageFormat format, ImageSize canvas) {
     std::unique_ptr<wuffs_base__image_decoder, decltype(&std::free)> decoder(allocate_decoder(format), std::free);
     if (!decoder) return {};
     auto input = wuffs_base__ptr_u8__reader(
@@ -296,10 +314,13 @@ std::string encode_raster(std::string_view bytes, ImageFormat format, unsigned m
     if (wuffs_base__image_decoder__decode_image_config(decoder.get(), &image, &input).repr) return {};
     const unsigned width = image.pixcfg.width();
     const unsigned height = image.pixcfg.height();
-    if (!width || !height || width > 4096 || height > 4096 ||
-        width * height > 8U * 1024U * 1024U) return {};
+    const bool jpeg = format == ImageFormat::jpeg;
+    const unsigned max_dimension = jpeg ? 8192U : 4096U;
+    const unsigned max_pixels = (jpeg ? 32U : 8U) * 1024U * 1024U;
+    if (!width || !height || width > max_dimension || height > max_dimension ||
+        width * height > max_pixels) return {};
     const auto work_size = wuffs_base__image_decoder__workbuf_len(decoder.get()).max_incl;
-    if (work_size > 96U * 1024U * 1024U) return {};
+    if (work_size > (jpeg ? 192U : 96U) * 1024U * 1024U) return {};
     wuffs_base__pixel_config config{};
     config.set(WUFFS_BASE__PIXEL_FORMAT__RGB, WUFFS_BASE__PIXEL_SUBSAMPLING__NONE, width, height);
     std::vector<std::uint8_t> pixels(width * height * 3U), work(static_cast<std::size_t>(work_size));
@@ -312,13 +333,22 @@ std::string encode_raster(std::string_view bytes, ImageFormat format, unsigned m
             blend, wuffs_base__make_slice_u8(work.data(), work.size()), nullptr).repr)
         return {};
 
-    unsigned w = std::min(width, max_width);
+    unsigned w = std::min(width, canvas.width);
     unsigned h = std::max(1U, height * w / width);
-    if (h > max_height) {
-        h = max_height;
+    if (h > canvas.height) {
+        h = canvas.height;
         w = std::max(1U, width * h / height);
     }
-    const auto [palette, indexed] = choose_palette(resize_rgb(pixels, width, height, w, h));
+    return {{w, h}, resize_rgb(pixels, width, height, w, h)};
+}
+
+std::string encode_raster(std::string_view bytes, ImageFormat format, ImageSize canvas) {
+    // Limit simultaneous large JPEG decodes across both image transports.
+    const std::lock_guard<std::mutex> lock(raster_decoder_mutex);
+    const auto raster = decode_and_fit(bytes, format, canvas);
+    if (raster.pixels.empty()) return {};
+    const auto [w, h] = raster.size;
+    const auto [palette, indexed] = choose_palette(raster.pixels);
 
     std::string out = "\x1bP7;0q\"1;1;" + std::to_string(w) + ";" + std::to_string(h);
     for (std::size_t index = 0; index < palette.size(); ++index) {
@@ -358,24 +388,127 @@ std::string encode_raster(std::string_view bytes, ImageFormat format, unsigned m
     return out;
 }
 
-std::string cached_raster(std::string_view source, ImageFormat format, unsigned width, unsigned height) {
+std::string cached_raster(std::string_view source, ImageFormat format, ImageSize canvas) {
     struct Cache {
         std::mutex mutex;
         std::string source, image;
         unsigned width{}, height{};
     };
     static Cache cache;
-    {
-        const std::lock_guard<std::mutex> lock(cache.mutex);
-        if (cache.width==width && cache.height==height && cache.source==source) return cache.image;
-    }
-    auto image=encode_raster(source,format,width,height);
     const std::lock_guard<std::mutex> lock(cache.mutex);
+    if (cache.width==canvas.width && cache.height==canvas.height && cache.source==source) return cache.image;
+    auto image=encode_raster(source,format,canvas);
     cache.source=source;
     cache.image=image;
-    cache.width=width;
-    cache.height=height;
+    cache.width=canvas.width;
+    cache.height=canvas.height;
     return image;
+}
+using Digest = std::array<unsigned char, crypto_hash_sha256_BYTES>;
+
+Digest digest_of(std::string_view bytes) {
+    Digest result{};
+    crypto_hash_sha256(result.data(), reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size());
+    return result;
+}
+
+void update_digest(crypto_hash_sha256_state& state, std::string_view bytes) {
+    crypto_hash_sha256_update(&state, reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size());
+}
+
+Digest jpeg_cache_key(std::string_view source, ImageSize canvas) {
+    crypto_hash_sha256_state state{};
+    crypto_hash_sha256_init(&state);
+    update_digest(state, std::to_string(canvas.width) + "x" + std::to_string(canvas.height) + ":");
+    update_digest(state, source);
+    Digest result{};
+    crypto_hash_sha256_final(&state, result.data());
+    return result;
+}
+
+std::string encode_jpeg_as_jxl(std::string_view source, ImageSize canvas) {
+    ResizedRaster raster;
+    {
+        const std::lock_guard<std::mutex> lock(raster_decoder_mutex);
+        raster = decode_and_fit(source, ImageFormat::jpeg, canvas);
+    }
+    if (raster.pixels.empty()) return {};
+    static_assert(sizeof(Rgb) == 3);
+    unsigned char* output = nullptr;
+    const auto [width, height] = raster.size;
+    const auto bytes = JxlFastLosslessEncode(raster.pixels.front().data(), width, width * sizeof(Rgb),
+        height, 3, 8, false, 2, &output, nullptr, nullptr);
+    const std::unique_ptr<unsigned char, decltype(&std::free)> encoded(output, std::free);
+    if (!encoded || bytes > maximum_jxl_source_bytes) return {};
+    const std::string_view image(reinterpret_cast<const char*>(encoded.get()), bytes);
+    return valid_jxl_display(image) ? std::string(image) : std::string{};
+}
+
+std::filesystem::path jpeg_cache_slot(const std::filesystem::path& directory, const Digest& key) {
+    std::error_code ec;
+    if (!directory.is_absolute() || !std::filesystem::is_directory(std::filesystem::symlink_status(directory, ec)))
+        return {};
+    const auto parent = std::filesystem::canonical(directory.parent_path(), ec);
+    if (ec) return {};
+    const auto actual = std::filesystem::canonical(directory, ec);
+    if (ec || actual != parent / directory.filename()) return {};
+    // A one-byte slot index keeps the work cache bounded to 256 files per board.
+    return actual / ("sfx-jxl-v1-" + std::to_string(key.front()) + ".cache");
+}
+
+std::string read_jpeg_cache(const std::filesystem::path& path, const Digest& expected_key) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec))) return {};
+    const auto size = std::filesystem::file_size(path, ec);
+    constexpr auto header_size = 2 * crypto_hash_sha256_BYTES;
+    if (ec || size <= header_size || size > header_size + maximum_jxl_source_bytes) return {};
+    std::ifstream in(path, std::ios::binary);
+    Digest key{}, digest{};
+    std::string image(static_cast<std::size_t>(size - header_size), '\0');
+    if (!in.read(reinterpret_cast<char*>(key.data()), key.size()) || key != expected_key ||
+        !in.read(reinterpret_cast<char*>(digest.data()), digest.size()) ||
+        !in.read(image.data(), static_cast<std::streamsize>(image.size())) ||
+        in.peek() != std::char_traits<char>::eof() || !valid_jxl_display(image) ||
+        digest_of(image) != digest) return {};
+    return image;
+}
+
+void write_jpeg_cache(const std::filesystem::path& path, const Digest& key, std::string_view image) {
+    auto pending = path;
+    pending += "." + std::to_string(randombytes_random()) + ".tmp";
+    if (image.empty()) return;
+    const auto digest = digest_of(image);
+    std::ofstream out(pending, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(key.data()), key.size());
+    out.write(reinterpret_cast<const char*>(digest.data()), digest.size());
+    out.write(image.data(), static_cast<std::streamsize>(image.size()));
+    out.close();
+    std::error_code ec;
+    if (out) std::filesystem::rename(pending, path, ec);
+    if (!out || ec) std::filesystem::remove(pending, ec);
+}
+
+std::string cached_jpeg_as_jxl(std::string_view source, ImageSize canvas,
+    const std::filesystem::path& directory) {
+    // Concurrent callers share a completed encode. An unavailable cache never
+    // prevents an otherwise valid image from being sent.
+    static std::mutex mutex;
+    const auto key = jpeg_cache_key(source, canvas);
+    const std::lock_guard<std::mutex> lock(mutex);
+    const auto slot = jpeg_cache_slot(directory, key);
+    if (!slot.empty()) {
+        if (auto image = read_jpeg_cache(slot, key); !image.empty()) return image;
+    }
+    auto image = encode_jpeg_as_jxl(source, canvas);
+    if (!slot.empty()) write_jpeg_cache(slot, key, image);
+    return image;
+}
+
+BulletinImage make_jxl_program(TrustedDisplayAssetReadResult asset) {
+    BulletinImage result{asset.modified_utc_100ns, {}};
+    result.program.output_byte_count = jxl_display_output_size(asset.bytes.size());
+    result.program.operations.push_back({TerminalDisplayOperationKind::jxl_image, std::move(asset.bytes)});
+    return result;
 }
 } // namespace
 
@@ -438,25 +571,45 @@ std::string jxl_display_transfer(std::string_view bytes) {
 std::optional<BulletinImage> read_jxl_display(ITrustedDisplayAssetReader& reader,
     std::string_view leaf, ICallerTerminal* terminal) {
     if (!is_jxl_display_name(leaf)) return {};
-    auto asset = reader.read_asset(leaf, maximum_jxl_source_bytes);
+    auto asset = terminal ? reader.read_asset(leaf, maximum_jxl_source_bytes) :
+        reader.read_asset_prefix(leaf, maximum_jxl_source_bytes, 13);
     if (asset.code != TrustedDisplayAssetReadCode::available || !valid_jxl_display(asset.bytes)) return {};
-    BulletinImage result{asset.modified_utc_100ns,{}};
-    if (terminal == nullptr) return result;
+    if (terminal == nullptr) return BulletinImage{asset.modified_utc_100ns, {}};
     if (!terminal->supports_jxl()) return {};
-    result.program.output_byte_count = jxl_display_output_size(asset.bytes.size());
-    result.program.operations.push_back({TerminalDisplayOperationKind::jxl_image, std::move(asset.bytes)});
-    return result;
+    return make_jxl_program(std::move(asset));
 }
 
 std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reader,
-    unsigned number, ICallerTerminal& terminal) {
+    unsigned number, ICallerTerminal& terminal, unsigned columns, unsigned rows,
+    const std::filesystem::path& cache_directory) {
     if (number < 1 || number > 99) return {};
-    return read_jxl_display(reader, "bullet" + std::to_string(number) + ".jxl", &terminal);
+    const auto base = "bullet" + std::to_string(number);
+    if (auto supplied = read_jxl_display(reader, base + ".jxl", &terminal)) return supplied;
+    for (const auto extension : {".jpg", ".jpeg"}) {
+        const auto leaf = base + extension;
+        const auto header = reader.read_asset_prefix(leaf, maximum_jpeg_source_bytes, 2);
+        if (header.code != TrustedDisplayAssetReadCode::available || !matches_format(header.bytes, ImageFormat::jpeg))
+            continue;
+        if (!terminal.supports_jxl()) return {};
+        auto asset = reader.read_asset(leaf, maximum_jpeg_source_bytes);
+        if (asset.code != TrustedDisplayAssetReadCode::available || !matches_format(asset.bytes, ImageFormat::jpeg))
+            continue;
+        try {
+            auto jxl = cached_jpeg_as_jxl(asset.bytes, fit_canvas(columns, rows), cache_directory);
+            if (jxl.empty()) continue;
+            asset.bytes = std::move(jxl);
+            return make_jxl_program(std::move(asset));
+        } catch (const std::bad_alloc&) {
+            return {};
+        }
+    }
+    return {};
 }
 
 std::size_t bulletin_image_source_limit(std::string_view filename) noexcept {
     if (is_jxl_display_name(filename)) return maximum_jxl_source_bytes;
     const auto* extension = bulletin_image_extension(filename);
+    if (extension && extension->format == ImageFormat::jpeg) return maximum_jpeg_source_bytes;
     return extension && extension->format != ImageFormat::sixel
         ? maximum_raster_source_bytes : kMaximumTrustedDisplaySourceBytes;
 }
@@ -516,13 +669,14 @@ std::optional<BulletinImage> read_bulletin_image(ITrustedDisplayAssetReader& rea
     }
     for (const auto& extension : image_extensions) {
         const auto leaf = base + std::string(extension.suffix);
-        auto asset=reader.read_asset(leaf,bulletin_image_source_limit(leaf));
+        const auto limit = bulletin_image_source_limit(leaf);
+        auto asset = prepare || extension.format == ImageFormat::sixel ? reader.read_asset(leaf, limit) :
+            reader.read_asset_prefix(leaf, limit, 8);
         if (asset.code!=TrustedDisplayAssetReadCode::available || !matches_format(asset.bytes, extension.format)) continue;
         BulletinImage result{asset.modified_utc_100ns,{}};
         if (!prepare) return result;
         auto image = extension.format == ImageFormat::sixel ? std::move(asset.bytes) :
-            cached_raster(asset.bytes, extension.format, std::clamp(columns,40U,80U)*7U,
-                (std::clamp(rows,12U,25U)-3U)*12U);
+            cached_raster(asset.bytes, extension.format, fit_canvas(columns, rows));
         if (!valid_sixel_image(image)) continue;
         result.program.output_byte_count=image.size();
         result.program.operations.push_back({TerminalDisplayOperationKind::sixel_image,

@@ -8,6 +8,8 @@ namespace sfx::platform::linux_host {
 class LinuxTrustedDisplayAssetReader final:public application::ITrustedDisplayAssetReader {
 public:
     static std::unique_ptr<LinuxTrustedDisplayAssetReader> open(std::filesystem::path);
+    application::TrustedDisplayAssetReadResult read_asset_prefix(
+        std::string_view logical_identity, std::size_t maximum_bytes, std::size_t prefix_bytes) override;
     application::TrustedDisplayAssetReadResult read_asset(std::string_view,std::size_t) override;
 private:
     LinuxTrustedDisplayAssetReader(std::filesystem::path root,FileDescriptor directory)

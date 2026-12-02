@@ -212,7 +212,7 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
             const bool has_image=current->graphics==GraphicsMode::ansi && ports.bulletin_image &&
                 ports.bulletin_image(choice->value,current->columns,current->rows,false).has_value();
             if (has_image && ports.bulletin_jxl) {
-                auto image = ports.bulletin_jxl(choice->value);
+                auto image = ports.bulletin_jxl(choice->value,current->columns,current->rows);
                 if (image && prepare_acknowledged_display(image->program,current->graphics,std::uint8_t{7},true)) {
                     if (!ports.display(image->program)) return BulletinOutcome::failed;
                     feedback.clear();

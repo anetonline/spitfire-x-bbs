@@ -344,6 +344,11 @@ application::TrustedDisplayAssetReadResult
 Win32TrustedDisplayAssetReader::read_asset(
     const std::string_view logical_identity,
     const std::size_t maximum_bytes) {
+    return read_asset_prefix(logical_identity, maximum_bytes, maximum_bytes);
+}
+
+application::TrustedDisplayAssetReadResult Win32TrustedDisplayAssetReader::read_asset_prefix(
+    std::string_view logical_identity, std::size_t maximum_bytes, std::size_t prefix_bytes) {
     using application::TrustedDisplayAssetReadCode;
     if (invalidated_.load(std::memory_order_acquire)) {
         return {TrustedDisplayAssetReadCode::unavailable, {}, {}, {}};
@@ -433,7 +438,7 @@ Win32TrustedDisplayAssetReader::read_asset(
                 canonical_root_, candidate);
         }
 
-        std::string bytes(static_cast<std::size_t>(size.QuadPart), '\0');
+        std::string bytes(std::min(static_cast<std::size_t>(size.QuadPart), prefix_bytes), '\0');
         std::size_t offset = 0;
         while (offset < bytes.size()) {
             const std::size_t remaining = bytes.size() - offset;

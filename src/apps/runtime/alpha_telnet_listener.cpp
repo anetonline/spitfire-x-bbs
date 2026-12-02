@@ -1485,9 +1485,9 @@ public:
                 return reader ? read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
             };
             ports.supports_sixel=[&]{return terminal.supports_sixel();};
-            ports.bulletin_jxl=[&](unsigned number){
+            ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
-                return reader ? read_bulletin_jxl(*reader,number,terminal) : std::nullopt;
+                return reader ? read_bulletin_jxl(*reader,number,terminal,columns,rows,owner.database_path.parent_path().parent_path()/"Work") : std::nullopt;
             };
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));

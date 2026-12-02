@@ -121,7 +121,7 @@ int main(int argc,char** argv){try {
             f.reader.files["bullet4.jxl"] = {jxl, 5};
             const auto entry = app::read_bulletin_image(f.reader,4,80,24,false);
             check(entry && entry->modified == 5 && f.output.empty(), "JXL listing never probes terminal");
-            const auto selected = app::read_bulletin_jxl(f.reader,4,terminal);
+            const auto selected = app::read_bulletin_jxl(f.reader,4,terminal,80,24,{});
             check(selected.has_value() == supported && terminal.supports_jxl() == supported,
                 "only affirmative JXL report enables images and the result is cached");
             const auto probe = f.output.find("\x1b_SyncTERM:Q;JXL\x1b\\");

@@ -2,6 +2,8 @@
 
 #include "sfx/application/display.hpp"
 
+#include <filesystem>
+
 namespace sfx::application {
 
 struct BulletinImage {
@@ -17,7 +19,8 @@ std::string jxl_display_transfer(std::string_view bytes);
 std::optional<BulletinImage> read_jxl_display(ITrustedDisplayAssetReader& reader,
     std::string_view leaf, ICallerTerminal* terminal);
 std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reader,
-    unsigned number, ICallerTerminal& terminal);
+    unsigned number, ICallerTerminal& terminal, unsigned columns, unsigned rows,
+    const std::filesystem::path& cache_directory);
 std::size_t bulletin_image_source_limit(std::string_view filename) noexcept;
 bool valid_sixel_image(std::string_view bytes) noexcept;
 std::optional<BulletinImage> read_bulletin_image(ITrustedDisplayAssetReader& reader,
