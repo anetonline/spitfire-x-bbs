@@ -204,8 +204,8 @@ python3 install.py</code></pre>
 <pre><code>"$HOME/sfx/spitfire-x" --stop-management</code></pre>
 The command refuses a running BBS, callers or active work. For a service-managed board it prints the exact administrator stop command.</li>
 <li><strong>Check.</strong> Extract the new package into a separate staging folder and ask its installer what it would do. <code>--check</code> changes nothing:
-<pre><code>tar -xzf spitfire-x-1.0.0b13-rc4-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b13-rc4-linux-x86_64
+<pre><code>tar -xzf spitfire-x-1.0.0b13-linux-x86_64.tar.gz
+cd spitfire-x-1.0.0b13-linux-x86_64
 python3 install.py --prefix "$HOME/sfx" --check</code></pre>
 It reports the installed and new versions, files to replace, add or retire, the snapshot size and free space, and ends with <strong>Ready to update</strong> or a <strong>NOT READY</strong> reason.</li>
 <li><strong>Update.</strong> From the same staging folder:
@@ -242,7 +242,7 @@ It reports the installed and new versions, files to replace, add or retire, the 
 <p>Core Restore reviews and replaces the selected <code>config</code>/<code>data</code>/<code>display</code>/<code>doors</code>/<code>logs</code>/<code>botgate</code>/<code>ftn</code> core, retaining previous state. Live file-library contents and durable intake stay separate. Standard archive member names remain canonical; the verified Linux layout maps them to lowercase live paths. Final confirmation ends browser sessions: reopen through the launcher and read the result. Use preparation only if SFX asks. The BBS stays stopped.</p>
 <p><strong>Recover FTN History...</strong> is a separate stopped-board action in Backup &amp; Restore. Keep the management app and browser open. SFX verifies the board and queued files, then offers <strong>Review FTN History Recovery...</strong> with UTC seconds, pending-file counts, separate held counts and the one-copy confirmation. Use it only for the reported history hold; it does not replace Core Restore or Prepare Copied Files. Read the <a href="maintenance-recovery.html#ftn-history">full sequence and committed-report retry instructions</a>.</p>
 <p><strong>Inspect File Contents...</strong> offers only areas included in that restore point, with none selected automatically. Select wanted areas and request their preview. Check every current destination and the missing, identical and conflict counts. The separate final <strong>Restore Missing Files</strong> confirmation creates only missing files. Identical files remain and conflicts are skipped; existing files are not replaced or deleted. Core settings and catalog identities stay unchanged. Read the finished counts.</p>
-<p>The verified pre-restore safety backup records the current SFX version. In this build, that is <strong>1.0.0b2</strong>; read the actual operation result before treating recovery as complete.</p>
+<p>The verified pre-restore safety backup records the installed SFX version. Check the operation result to confirm recovery completed.</p>
 <p>Selection and final confirmation are separate five-minute steps. Cancel in the final dialog declines the restore and leaves the preview open; <strong>Cancel Maintenance</strong> cancels the pending operation. If a reply is uncertain, read actual status before retrying. Keep failed or uncertain work for review; do not remove ownership markers, required archives or retained partial files to clear a hold.</p>
 <p>Use File Manager Inspect/Reconcile or the offered preparation before serving restored files. Existing bytes alone do not mean a file is cataloged and ready. <strong>Prepare Copied Files...</strong> matches file records to copied or restored files; missing or changed files stay unresolved. Keep failed work and logs, and check the actual result before another attempt.</p>
 <h2 id="help">Find help and version details</h2>
