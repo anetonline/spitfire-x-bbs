@@ -350,7 +350,7 @@ Win32TrustedDisplayAssetReader::read_asset(
     }
     // These two fixed stock leaves contain hyphens. Do not widen the ordinary
     // include/macro filename grammar or permit arbitrary paths here.
-    if ((!application::valid_trusted_display_filename(logical_identity) && !application::is_bulletin_image_name(logical_identity) &&
+    if ((!application::valid_trusted_display_filename(logical_identity) && !application::is_bulletin_image_name(logical_identity) && !application::is_jxl_display_name(logical_identity) &&
             logical_identity != "bg-prelog.ans" && logical_identity != "chat-emote.txt") ||
         maximum_bytes == 0U ||
         maximum_bytes > application::bulletin_image_source_limit(logical_identity)) {

@@ -204,8 +204,8 @@ python3 install.py</code></pre>
 <pre><code>"$HOME/sfx/spitfire-x" --stop-management</code></pre>
 The command refuses a running BBS, callers or active work. For a service-managed board it prints the exact administrator stop command.</li>
 <li><strong>Check.</strong> Extract the new package into a separate staging folder and ask its installer what it would do. <code>--check</code> changes nothing:
-<pre><code>tar -xzf spitfire-x-1.0.0b13-rc1-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b13-rc1-linux-x86_64
+<pre><code>tar -xzf spitfire-x-1.0.0b13-rc2-linux-x86_64.tar.gz
+cd spitfire-x-1.0.0b13-rc2-linux-x86_64
 python3 install.py --prefix "$HOME/sfx" --check</code></pre>
 It reports the installed and new versions, files to replace, add or retire, the snapshot size and free space, and ends with <strong>Ready to update</strong> or a <strong>NOT READY</strong> reason.</li>
 <li><strong>Update.</strong> From the same staging folder:

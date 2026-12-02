@@ -10,6 +10,14 @@ struct BulletinImage {
 };
 
 bool is_bulletin_image_name(std::string_view filename) noexcept;
+bool is_jxl_display_name(std::string_view filename) noexcept;
+bool valid_jxl_display(std::string_view bytes) noexcept;
+std::size_t jxl_display_output_size(std::size_t source_bytes) noexcept;
+std::string jxl_display_transfer(std::string_view bytes);
+std::optional<BulletinImage> read_jxl_display(ITrustedDisplayAssetReader& reader,
+    std::string_view leaf, ICallerTerminal* terminal);
+std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reader,
+    unsigned number, ICallerTerminal& terminal);
 std::size_t bulletin_image_source_limit(std::string_view filename) noexcept;
 bool valid_sixel_image(std::string_view bytes) noexcept;
 std::optional<BulletinImage> read_bulletin_image(ITrustedDisplayAssetReader& reader,

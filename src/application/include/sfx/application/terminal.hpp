@@ -77,7 +77,8 @@ enum class TerminalDisplayOperationKind : std::uint8_t {
     paging_enabled,
     abort_disabled,
     abort_enabled,
-    sixel_image
+    sixel_image,
+    jxl_image
 };
 
 struct TerminalDisplayOperation {
@@ -176,6 +177,7 @@ public:
 
     virtual TerminalOutcome set_text_style(TerminalTextStyle style) = 0;
     virtual TerminalOutcome clear_screen() = 0;
+    virtual bool supports_jxl() { return false; }
 
     virtual TerminalInputResult read_visible(const TerminalInputRequest& request) = 0;
     virtual TerminalInputResult read_secret(const TerminalInputRequest& request) = 0;

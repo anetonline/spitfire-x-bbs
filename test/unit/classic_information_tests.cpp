@@ -102,6 +102,46 @@ int main(int argc,char** argv){try {
         check(terminal.take_buffered_input(1).bytes==std::vector<std::uint8_t>{'9'},
             "capability check preserves caller keys");
     }
+    {
+        // The first bytes are used only for SFX content detection. The live
+        // package checks transfer a complete JPEG XL image to the client.
+        const std::string jxl = "\xff\x0a" "RC2 image";
+        check(app::is_jxl_display_name("BuLlEt4.JXL") && app::is_jxl_display_name("WELCOME99.jxl") &&
+            app::is_jxl_display_name("all.jxl") && app::is_jxl_display_name("goodbye.jxl"),
+            "approved still image slots are case insensitive");
+        check(!app::is_jxl_display_name("../bullet4.jxl") && !app::is_jxl_display_name("bullet01.jxl") &&
+            !app::is_jxl_display_name("welcome100.jxl") && !app::is_jxl_display_name("main.jxl"),
+            "JXL is limited to approved leaves");
+        for (bool supported : {false,true}) {
+            Fixture f(supported ? "9\x1b[=1;1-n" : "7\x1b[=1;0-n", true);
+            WireStream wire(f);
+            app::StreamCallerTerminal terminal(wire);
+            terminal.set_text_style(app::TerminalTextStyle::ogsf_ansi);
+            f.reader.files["bullet4.jxl"] = {jxl, 5};
+            const auto entry = app::read_bulletin_image(f.reader,4,80,24,false);
+            check(entry && entry->modified == 5 && f.output.empty(), "JXL listing never probes terminal");
+            const auto selected = app::read_bulletin_jxl(f.reader,4,terminal);
+            check(selected.has_value() == supported && terminal.supports_jxl() == supported,
+                "only affirmative JXL report enables images and the result is cached");
+            const auto probe = f.output.find("\x1b_SyncTERM:Q;JXL\x1b\\");
+            check(probe == 0 && f.output.find("SyncTERM:Q;JXL", 4) == std::string::npos,
+                "exactly one JXL probe");
+            check(terminal.take_buffered_input(1).bytes == std::vector<std::uint8_t>{
+                static_cast<std::uint8_t>(supported ? '9' : '7')}, "JXL report preserves keystrokes");
+            if (selected) {
+                check(terminal.present_display({"test.jxl",&selected->program}) == app::TerminalOutcome::completed,
+                    "terminal accepts bounded typed JXL image");
+                const auto transfer = app::jxl_display_transfer(jxl);
+                check(transfer.size() == selected->program.output_byte_count && f.output.find(transfer) != std::string::npos &&
+                    transfer.find("\x1b_SyncTERM:C;DrawJXL;sfx-display-") != std::string::npos,
+                    "JPEG XL cache transfer has exact framing and output length");
+            }
+        }
+        Fixture plain("",false);
+        WireStream wire(plain);
+        app::StreamCallerTerminal terminal(wire);
+        check(!terminal.supports_jxl() && plain.output.empty(),"plain callers receive no graphics probe");
+    }
     if(argc==2 && std::string(argv[1])=="--boards-frame") {
         Fixture sample("",true);Terminal terminal;terminal.keys={'Q'};
         const auto result=app::run_other_board_session(sample.ports,terminal,[](std::int64_t){

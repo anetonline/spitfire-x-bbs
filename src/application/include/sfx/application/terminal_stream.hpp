@@ -111,6 +111,7 @@ public:
     // Only the pending logical CRLF delimiter may be consumed; never flush IO.
     BinaryInputPrefix take_binary_input_prefix();
     bool supports_sixel();
+    bool supports_jxl() override;
     InteractiveStreamReadResult take_buffered_input(std::size_t maximum);
 
 private:
@@ -162,6 +163,8 @@ private:
     TerminalOutcome system_style(bool caller_color = false);
     TerminalOutcome write_system_text(std::string_view text);
     TerminalOutcome write_all(std::string_view bytes);
+    std::optional<std::string> query_terminal_report(std::string_view command,
+        std::string_view marker, std::string_view terminator);
     void wipe_pending(bool reset_newline_state = true) noexcept;
 
     IInteractiveSessionByteStream& stream_;
@@ -170,6 +173,7 @@ private:
     std::vector<std::uint8_t> pending_;
     std::size_t pending_offset_{0};
     std::optional<bool> sixel_supported_;
+    std::optional<bool> jxl_supported_;
     bool discard_one_lf_after_cr_{false};
 };
 

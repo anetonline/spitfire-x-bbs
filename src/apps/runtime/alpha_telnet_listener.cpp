@@ -1472,6 +1472,8 @@ public:
             ports.chat=[&](MenuAction action)->std::optional<ChatExit>{return chat.menu_action(action);};
             ports.login_file_scan=[&]{return files.login_scan();};
             ports.artwork=[&](const TrustedDisplaySelectionRequest& request) {
+                if (request.identity == TrustedDisplayIdentity::goodbye)
+                    return alpha_displays.select_for_terminal(request, terminal);
                 const auto reader=open_native_display_reader(
                     owner.database_path.parent_path().parent_path()/"Display");
                 if(!reader) return TrustedDisplaySelectionResult{TrustedDisplaySelectionCode::unavailable,std::nullopt};
@@ -1483,6 +1485,10 @@ public:
                 return reader ? read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
             };
             ports.supports_sixel=[&]{return terminal.supports_sixel();};
+            ports.bulletin_jxl=[&](unsigned number){
+                const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
+                return reader ? read_bulletin_jxl(*reader,number,terminal) : std::nullopt;
+            };
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));
                 return refresh() && terminal.present_display({"menu.artwork",&program,{true,height}})==TerminalOutcome::completed;

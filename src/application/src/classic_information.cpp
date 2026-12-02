@@ -211,6 +211,14 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
         if(choice->kind==MenuInputKind::number && choice->value>=1 && choice->value<=99) {
             const bool has_image=current->graphics==GraphicsMode::ansi && ports.bulletin_image &&
                 ports.bulletin_image(choice->value,current->columns,current->rows,false).has_value();
+            if (has_image && ports.bulletin_jxl) {
+                auto image = ports.bulletin_jxl(choice->value);
+                if (image && prepare_acknowledged_display(image->program,current->graphics,std::uint8_t{7},true)) {
+                    if (!ports.display(image->program)) return BulletinOutcome::failed;
+                    feedback.clear();
+                    continue;
+                }
+            }
             if(has_image && ports.supports_sixel && ports.supports_sixel()) {
                 auto image=ports.bulletin_image(choice->value,current->columns,current->rows,true);
                 if(image && prepare_acknowledged_display(image->program,current->graphics,std::uint8_t{7},true)) {
@@ -223,7 +231,7 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
             if(selected.available() && prepare_acknowledged_display(selected.program->terminal_program,current->graphics,std::uint8_t{7},true)) {
                 if(!ports.display(selected.program->terminal_program)) return BulletinOutcome::failed;
                 feedback.clear();
-            } else if(has_image) feedback="This image bulletin needs a SIXEL-capable terminal and a readable image.";
+            } else if(has_image) feedback="This image bulletin needs a compatible graphics terminal and a readable image.";
             else feedback="Bulletin "+std::to_string(choice->value)+" is unavailable at this time.";
         } else feedback="Choose a bulletin number, L, N, or Enter.";
     }

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include <sodium.h>
 
 #define WUFFS_IMPLEMENTATION
 #define WUFFS_CONFIG__MODULES
@@ -30,6 +31,13 @@ namespace {
 constexpr unsigned canvas_limit = 1024;
 constexpr std::string_view end_image{"\x1b\\"};
 constexpr std::size_t maximum_raster_source_bytes = 2U * 1024U * 1024U;
+constexpr std::size_t maximum_jxl_source_bytes = 512U * 1024U;
+constexpr std::string_view jxl_store{"\x1b_SyncTERM:C;S;"};
+constexpr std::string_view jxl_draw{"\x1b_SyncTERM:C;DrawJXL;"};
+constexpr std::string_view jxl_cache_prefix{"sfx-display-"};
+constexpr std::string_view jxl_suffix{".jxl"};
+// Leave two text rows below the image for the normal acknowledgement.
+constexpr std::string_view jxl_prompt_position{"\x1b[999;1H\x1b[2A"};
 
 enum class ImageFormat { sixel, jpeg, png, gif };
 
@@ -375,7 +383,79 @@ bool is_bulletin_image_name(std::string_view filename) noexcept {
     return bulletin_image_extension(filename) != nullptr;
 }
 
+bool is_jxl_display_name(std::string_view filename) noexcept {
+    if (filename.size() <= jxl_suffix.size() ||
+        !same_ascii(filename.substr(filename.size() - jxl_suffix.size()), jxl_suffix)) return false;
+    const auto base = filename.substr(0, filename.size() - jxl_suffix.size());
+    if (same_ascii(base, "goodbye") || same_ascii(base, "all")) return true;
+    for (const auto prefix : {std::string_view("bullet"), std::string_view("welcome")}) {
+        if (base.size() <= prefix.size() || !same_ascii(base.substr(0, prefix.size()), prefix)) continue;
+        const auto digits = base.substr(prefix.size());
+        return digits.size() <= 2 && digits.front() != '0' &&
+            std::all_of(digits.begin(), digits.end(), digit);
+    }
+    return false;
+}
+
+bool valid_jxl_display(std::string_view bytes) noexcept {
+    constexpr std::string_view container{"\0\0\0\x0cJXL \r\n\x87\n", 12};
+    return bytes.size() <= maximum_jxl_source_bytes &&
+        ((bytes.size() > 2 && bytes.substr(0, 2) == "\xff\x0a") ||
+         (bytes.size() > container.size() && bytes.substr(0, container.size()) == container));
+}
+
+std::size_t jxl_display_output_size(std::size_t source_bytes) noexcept {
+    const auto name_bytes = jxl_cache_prefix.size() + 2 * crypto_hash_sha256_BYTES + jxl_suffix.size();
+    return jxl_store.size() + 2 * name_bytes + 1 + 4 * ((source_bytes + 2) / 3) +
+        2 * end_image.size() + jxl_draw.size() + jxl_prompt_position.size();
+}
+
+std::string jxl_display_transfer(std::string_view bytes) {
+    if (!valid_jxl_display(bytes)) return {};
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    std::array<unsigned char, crypto_hash_sha256_BYTES> digest{};
+    crypto_hash_sha256(digest.data(), data, bytes.size());
+    std::array<char, 2 * crypto_hash_sha256_BYTES + 1> hex{};
+    sodium_bin2hex(hex.data(), hex.size(), digest.data(), digest.size());
+    const auto name = std::string(jxl_cache_prefix) + hex.data() + std::string(jxl_suffix);
+    std::string output(jxl_store);
+    output += name;
+    output += ';';
+    const auto offset = output.size();
+    const auto encoded = sodium_base64_ENCODED_LEN(bytes.size(), sodium_base64_VARIANT_ORIGINAL);
+    output.reserve(jxl_display_output_size(bytes.size()));
+    output.resize(offset + encoded);
+    sodium_bin2base64(output.data() + offset, encoded, data, bytes.size(), sodium_base64_VARIANT_ORIGINAL);
+    output.pop_back();
+    output += end_image;
+    output += jxl_draw;
+    output += name;
+    output += end_image;
+    output += jxl_prompt_position;
+    return output;
+}
+
+std::optional<BulletinImage> read_jxl_display(ITrustedDisplayAssetReader& reader,
+    std::string_view leaf, ICallerTerminal* terminal) {
+    if (!is_jxl_display_name(leaf)) return {};
+    auto asset = reader.read_asset(leaf, maximum_jxl_source_bytes);
+    if (asset.code != TrustedDisplayAssetReadCode::available || !valid_jxl_display(asset.bytes)) return {};
+    BulletinImage result{asset.modified_utc_100ns,{}};
+    if (terminal == nullptr) return result;
+    if (!terminal->supports_jxl()) return {};
+    result.program.output_byte_count = jxl_display_output_size(asset.bytes.size());
+    result.program.operations.push_back({TerminalDisplayOperationKind::jxl_image, std::move(asset.bytes)});
+    return result;
+}
+
+std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reader,
+    unsigned number, ICallerTerminal& terminal) {
+    if (number < 1 || number > 99) return {};
+    return read_jxl_display(reader, "bullet" + std::to_string(number) + ".jxl", &terminal);
+}
+
 std::size_t bulletin_image_source_limit(std::string_view filename) noexcept {
+    if (is_jxl_display_name(filename)) return maximum_jxl_source_bytes;
     const auto* extension = bulletin_image_extension(filename);
     return extension && extension->format != ImageFormat::sixel
         ? maximum_raster_source_bytes : kMaximumTrustedDisplaySourceBytes;
@@ -431,6 +511,9 @@ std::optional<BulletinImage> read_bulletin_image(ITrustedDisplayAssetReader& rea
     unsigned number, unsigned columns, unsigned rows, bool prepare) {
     if (number<1 || number>99) return {};
     const auto base="bullet"+std::to_string(number);
+    if (!prepare) {
+        if (auto jxl = read_jxl_display(reader, base + ".jxl", nullptr)) return jxl;
+    }
     for (const auto& extension : image_extensions) {
         const auto leaf = base + std::string(extension.suffix);
         auto asset=reader.read_asset(leaf,bulletin_image_source_limit(leaf));

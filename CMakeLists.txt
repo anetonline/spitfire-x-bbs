@@ -216,7 +216,7 @@ add_library(sfx::application ALIAS sfx_application)
 target_include_directories(sfx_application PUBLIC src/application/include)
 target_include_directories(sfx_application SYSTEM PRIVATE third_party/wuffs)
 target_link_libraries(sfx_application PUBLIC sfx::core)
-target_link_libraries(sfx_application PRIVATE Threads::Threads)
+target_link_libraries(sfx_application PRIVATE Threads::Threads sfx::libsodium)
 sfx_configure_portable_target(sfx_application)
 
 add_library(sfx_portable_credential_codec STATIC src/platform/common/src/portable_credential_codec.cpp)

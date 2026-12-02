@@ -536,8 +536,8 @@ private:
         const std::string& terminal_identity,
         const std::optional<std::uint16_t> security_level = std::nullopt,
         const AccountRecord* const account = nullptr) {
-        const TrustedDisplaySelectionResult selected = dependencies_.displays.select(
-            {identity, graphics, security_level, display_context(account)});
+        const TrustedDisplaySelectionResult selected = dependencies_.displays.select_for_terminal(
+            {identity, graphics, security_level, display_context(account)}, dependencies_.terminal);
         if (!selected.available()) return std::nullopt;
         if (!selected.program.has_value() ||
             selected.program->identity != identity ||

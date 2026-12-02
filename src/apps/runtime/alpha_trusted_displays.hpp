@@ -1,5 +1,6 @@
 #pragma once
 #include "sfx/application/display.hpp"
+#include "sfx/application/bulletin_image.hpp"
 #include <filesystem>
 #include <memory>
 #ifdef _WIN32
@@ -23,6 +24,18 @@ public:
     explicit AlphaTrustedDisplays(std::filesystem::path root):root_(std::move(root)) {}
     application::TrustedDisplaySelectionResult select(
         const application::TrustedDisplaySelectionRequest& request) override {
+        return select_impl(request, nullptr);
+    }
+    application::TrustedDisplaySelectionResult select_for_terminal(
+        const application::TrustedDisplaySelectionRequest& request,
+        application::ICallerTerminal& terminal) override {
+        return select_impl(request, &terminal);
+    }
+    bool ansi_selected() const noexcept { return ansi_selected_; }
+
+private:
+    application::TrustedDisplaySelectionResult select_impl(
+        const application::TrustedDisplaySelectionRequest& request, application::ICallerTerminal* terminal) {
         if (request.identity == application::TrustedDisplayIdentity::welcome1 &&
             request.graphics == application::GraphicsMode::ansi) {
             ansi_selected_ = true;
@@ -36,11 +49,29 @@ public:
 #endif
             if(!reader) return {TrustedDisplaySelectionCode::unavailable,{}};
             TrustedDisplaySelector selector(*reader);
+            const auto choose_jxl = [&](std::string leaf) -> TrustedDisplaySelectionResult {
+                if (terminal == nullptr || request.graphics != GraphicsMode::ansi) return {};
+                auto image = read_jxl_display(*reader, leaf, terminal);
+                if (!image) return {};
+                const auto source_bytes = image->program.operations.front().bytes.size();
+                return {TrustedDisplaySelectionCode::available, RenderedTrustedDisplayProgram{
+                    request.identity, request.graphics, std::move(leaf), false,
+                    std::move(image->program), source_bytes, 0, image->modified}};
+            };
             if(request.identity!=TrustedDisplayIdentity::welcome1) {
-                auto selected=selector.select(request);
+                auto selected = request.identity == TrustedDisplayIdentity::all ? choose_jxl("ALL.JXL") :
+                    request.identity == TrustedDisplayIdentity::goodbye ? choose_jxl("GOODBYE.JXL") :
+                    TrustedDisplaySelectionResult{};
+                const bool jxl = selected.available();
+                if (jxl && request.identity == TrustedDisplayIdentity::goodbye) {
+                    auto& program = selected.program->terminal_program;
+                    program.operations.insert(program.operations.begin(), {TerminalDisplayOperationKind::clear_screen,{}});
+                    program.output_byte_count += 7U;
+                }
+                if (!jxl) selected = selector.select(request);
                 if(selected.available() && (request.identity==TrustedDisplayIdentity::all ||
                     request.identity==TrustedDisplayIdentity::newuser) &&
-                    !prepare_acknowledged_display(selected.program->terminal_program,request.graphics))
+                    !prepare_acknowledged_display(selected.program->terminal_program,request.graphics,std::nullopt,jxl))
                     return {TrustedDisplaySelectionCode::invalid,{}};
                 return selected;
             }
@@ -49,13 +80,15 @@ public:
             std::optional<RenderedTrustedDisplayProgram> combined;
             for(unsigned number=1;number<=99;++number) {
                 auto part=request;part.welcome_number=static_cast<std::uint8_t>(number);
-                auto selected=selector.select(part);
+                auto selected = choose_jxl("WELCOME" + std::to_string(number) + ".JXL");
+                const bool jxl = selected.available();
+                if (!jxl) selected = selector.select(part);
                 if(!selected.available()) continue;
                 auto& next=*selected.program;
                 // Every welcome is a separate, acknowledged screen. Plain mode
                 // scroll-clears without ANSI; authored ANSI remains untouched.
                 auto& program=next.terminal_program;
-                if(!prepare_acknowledged_display(program,request.graphics)) continue;
+                if(!prepare_acknowledged_display(program,request.graphics,std::nullopt,jxl)) continue;
                 if(!valid_rendered_trusted_display_program(next)) continue;
                 if(!combined) {combined=std::move(next);combined->selected_logical_asset=request.graphics==GraphicsMode::ansi?"WELCOME1.ANS":"WELCOME1.ASC";continue;}
                 if(next.aggregate_source_bytes>kMaximumTrustedDisplayAggregateSourceBytes-combined->aggregate_source_bytes ||
@@ -77,9 +110,6 @@ public:
         } catch(...) {return {TrustedDisplaySelectionCode::unavailable,{}};}
     }
 
-    bool ansi_selected() const noexcept { return ansi_selected_; }
-
-private:
     std::filesystem::path root_;
     bool ansi_selected_{false};
 };

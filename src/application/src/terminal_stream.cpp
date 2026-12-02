@@ -1,5 +1,6 @@
 #include "sfx/application/terminal_stream.hpp"
 #include "sfx/application/menu.hpp"
+#include "sfx/application/bulletin_image.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -532,49 +533,58 @@ InteractiveStreamReadResult StreamCallerTerminal::take_buffered_input(std::size_
     return result;
 }
 
+std::optional<std::string> StreamCallerTerminal::query_terminal_report(
+    std::string_view command, std::string_view marker, std::string_view terminator) {
+    if (pending_offset_ != pending_.size() || write_all(command) != TerminalOutcome::completed) return {};
+    using namespace std::chrono_literals;
+    const auto deadline = std::chrono::steady_clock::now() + 350ms;
+    std::string reply;
+    std::optional<std::string> response;
+    while (reply.size() < 64 && std::chrono::steady_clock::now() < deadline) {
+        const auto input = stream_.read_escape_tail(1);
+        if (input.outcome == InteractiveStreamOutcome::timed_out) continue;
+        if (input.outcome != InteractiveStreamOutcome::completed || input.bytes.size() != 1) break;
+        reply += static_cast<char>(input.bytes.front());
+        if (reply.size() < terminator.size() || reply.compare(reply.size() - terminator.size(),
+            terminator.size(), terminator) != 0) continue;
+        const auto pos = reply.rfind(marker);
+        if (pos == std::string::npos) continue;
+        const auto values = std::string_view(reply).substr(pos + marker.size(),
+            reply.size() - pos - marker.size() - terminator.size());
+        if (values.empty() || !std::all_of(values.begin(), values.end(),
+            [](char c) { return (c >= '0' && c <= '9') || c == ';'; })) continue;
+        response = std::string(values);
+        reply.erase(pos);
+        break;
+    }
+    wipe_pending(false);
+    pending_.insert(pending_.end(), reply.begin(), reply.end());
+    return response;
+}
+
+bool StreamCallerTerminal::supports_jxl() {
+    if (text_style_ != TerminalTextStyle::ogsf_ansi) return false;
+    if (jxl_supported_) return *jxl_supported_;
+    if (pending_offset_ != pending_.size()) return false;
+    const auto reply = query_terminal_report("\x1b_SyncTERM:Q;JXL\x1b\\", "\x1b[=1;", "-n");
+    jxl_supported_ = reply && *reply == "1";
+    return *jxl_supported_;
+}
+
 bool StreamCallerTerminal::supports_sixel() {
     if (text_style_!=TerminalTextStyle::ogsf_ansi) return false;
     if (sixel_supported_) return *sixel_supported_;
     sixel_supported_=false;
     if (pending_offset_!=pending_.size()) return false;
-
-    using namespace std::chrono_literals;
-    // Keep ordinary keystrokes in the terminal's input queue. Only remove
-    // the response matching the query sent on this connection.
-    const auto query=[&](std::string_view command,std::string_view marker)->std::optional<std::string> {
-        if(write_all(command)!=TerminalOutcome::completed) return {};
-        const auto deadline=std::chrono::steady_clock::now()+350ms;
-        std::string reply;
-        std::optional<std::string> response;
-        while(reply.size()<64 && std::chrono::steady_clock::now()<deadline) {
-            const auto input=stream_.read_escape_tail(1);
-            if(input.outcome==InteractiveStreamOutcome::timed_out) continue;
-            if(input.outcome!=InteractiveStreamOutcome::completed || input.bytes.size()!=1) break;
-            const char ch=static_cast<char>(input.bytes.front());
-            reply+=ch;
-            if(ch!='c') continue;
-            const auto pos=reply.rfind(marker);
-            if(pos==std::string::npos) continue;
-            const auto values=std::string_view(reply).substr(pos+marker.size(),
-                reply.size()-pos-marker.size()-1);
-            if(values.empty() || !std::all_of(values.begin(),values.end(),
-                [](char c){return (c>='0' && c<='9') || c==';';})) continue;
-            response=std::string(values);
-            reply.erase(pos);
-            break;
-        }
-        if(pending_offset_==pending_.size()) wipe_pending(false);
-        pending_.insert(pending_.end(),reply.begin(),reply.end());
-        return response;
-    };
+    // Ordinary keystrokes collected by a probe remain in the input queue.
     const auto has_sixel=[](const std::string& values) {
         const auto first=values.find(';');
         return first!=std::string::npos && (";"+values.substr(first+1)+";").find(";4;")!=std::string::npos;
     };
-    if(const auto cterm_reply=query("\x1b[<c","\x1b[<")) {
+    if(const auto cterm_reply=query_terminal_report("\x1b[<c","\x1b[<","c")) {
         sixel_supported_=has_sixel(*cterm_reply);
     } else if(pending_offset_==pending_.size()) {
-        if(const auto primary_reply=query("\x1b[c","\x1b[?"))
+        if(const auto primary_reply=query_terminal_report("\x1b[c","\x1b[?","c"))
             sixel_supported_=has_sixel(*primary_reply);
     }
     return *sixel_supported_;
@@ -668,6 +678,17 @@ TerminalOutcome StreamCallerTerminal::present_display(
                     outcome = write_display(operation.bytes);
                     if(!prompt_sgr.empty()) rendition.apply(operation.bytes);
                     break;
+                case TerminalDisplayOperationKind::jxl_image: {
+                    if (text_style_ != TerminalTextStyle::ogsf_ansi || !jxl_supported_.value_or(false))
+                        return TerminalOutcome::output_failure;
+                    const auto transfer = jxl_display_transfer(operation.bytes);
+                    if (transfer.empty()) return TerminalOutcome::output_failure;
+                    output_started = true;
+                    // Keep the store and draw control strings intact. The
+                    // stream still owns disconnect and output deadlines.
+                    outcome = write_all(transfer);
+                    break;
+                }
                 case TerminalDisplayOperationKind::sixel_image: {
                     if (text_style_!=TerminalTextStyle::ogsf_ansi || !sixel_supported_.value_or(false))
                         return TerminalOutcome::output_failure;

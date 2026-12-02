@@ -1,4 +1,5 @@
 #include "sfx/application/display.hpp"
+#include "sfx/application/bulletin_image.hpp"
 #include "sfx/application/menu.hpp"
 
 #include <algorithm>
@@ -1331,7 +1332,8 @@ bool valid_trusted_display_selection_request(
 bool valid_rendered_trusted_display_program(
     const RenderedTrustedDisplayProgram& program) noexcept {
     if (program.graphics != GraphicsMode::ascii && program.graphics != GraphicsMode::ansi) return false;
-    if (!valid_trusted_display_filename(program.selected_logical_asset) ||
+    const bool jxl = is_jxl_display_name(program.selected_logical_asset);
+    if ((!jxl && !valid_trusted_display_filename(program.selected_logical_asset)) ||
         program.aggregate_source_bytes == 0 ||
         program.aggregate_source_bytes >
             kMaximumTrustedDisplayAggregateSourceBytes ||
@@ -1344,6 +1346,14 @@ bool valid_rendered_trusted_display_program(
     const auto& selected = program.selected_logical_asset;
     const auto base = std::string_view(selected).substr(0, selected.size() - 4U);
     const auto extension = std::string_view(selected).substr(base.size());
+    if (jxl) {
+        if (extension != ".JXL" || program.graphics != GraphicsMode::ansi ||
+            program.exact_security_match || program.resolved_include_count != 0 ||
+            program.door_asset_number != 0) return false;
+        if (program.identity == TrustedDisplayIdentity::welcome1) return base.substr(0, 7) == "WELCOME";
+        return (program.identity == TrustedDisplayIdentity::all && base == "ALL") ||
+            (program.identity == TrustedDisplayIdentity::goodbye && base == "GOODBYE");
+    }
     if ((extension != ".ASC" && extension != ".ANS" && extension != ".MSG") ||
         (program.graphics == GraphicsMode::ascii && extension == ".ANS") ||
         (extension == ".MSG" && (program.identity == TrustedDisplayIdentity::door_bulletin_generated ||

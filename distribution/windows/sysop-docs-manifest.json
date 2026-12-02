@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "F81FE1D8EB482E285784ABA0E827661E8D76705B359FF86D2E7A5DFD2E27C22C"
+      "sha256": "EF80DA6AA201C6EA8AA200174C53DADD5219CF57536F192446D56D568DBF6EA8"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -22,7 +22,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "B5EE89030D5B547B6D5615CE37994F286D83F805FC9B3B95DF234CFA09E79E34"
+      "sha256": "F37FCB80F743585B2022C53D4A3A584B0EAF1EB7A69B1924DB1022C297372618"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -58,7 +58,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "84081D7E1D696018EF6AB4FFAB5371FDCFBF984737B8104AA10B9A88EE2D2EE0"
+      "sha256": "30553F1DF8884CC65F3CBB55FBF68B49045599BFA8649AD781595C7C9556C8FC"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",

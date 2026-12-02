@@ -166,6 +166,8 @@ public:
     virtual ~ITrustedDisplaySelectionPort() = default;
     virtual TrustedDisplaySelectionResult select(
         const TrustedDisplaySelectionRequest& request) = 0;
+    virtual TrustedDisplaySelectionResult select_for_terminal(
+        const TrustedDisplaySelectionRequest& request, ICallerTerminal&) { return select(request); }
 };
 
 enum class TrustedDisplayAssetReadCode : std::uint8_t {
