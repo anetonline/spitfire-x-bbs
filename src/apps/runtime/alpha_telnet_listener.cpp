@@ -1486,8 +1486,10 @@ public:
             };
             ports.supports_sixel=[&]{return terminal.supports_sixel();};
             ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
-                const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
-                return reader ? read_bulletin_jxl(*reader,number,terminal,columns,rows,owner.database_path.parent_path().parent_path()/"Work") : std::nullopt;
+                const auto board = owner.database_path.parent_path().parent_path();
+                const auto reader=open_native_display_reader(board/"Display");
+                return reader ? read_bulletin_jxl(*reader,number,terminal,columns,rows,
+                    board/"Work",board/"Config"/"jxl.ini") : std::nullopt;
             };
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));

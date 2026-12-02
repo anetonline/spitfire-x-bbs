@@ -6,4 +6,6 @@
 namespace sfx::stock_config {
 inline constexpr std::array<std::uint8_t, @SFX_STOCK_ANSI_SPEED_SIZE@> ansi_speed_bytes{{@SFX_STOCK_ANSI_SPEED_BYTES@}};
 inline constexpr char ansi_speed_sha256[] = "@SFX_STOCK_ANSI_SPEED_HASH@";
+inline constexpr std::array<std::uint8_t, @SFX_STOCK_JXL_SIZE@> jxl_bytes{{@SFX_STOCK_JXL_BYTES@}};
+inline constexpr char jxl_sha256[] = "@SFX_STOCK_JXL_HASH@";
 }

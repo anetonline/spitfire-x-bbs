@@ -3693,7 +3693,8 @@
     "Bin/ClamAV/*": "Use the qualified ClamAV version and original source/license inputs described by distribution/linux/THIRD_PARTY.txt; preserve required upstream relative names.",
     "Doors/* and Docs/Doors/*": "Matching standalone component sources/instructions/notices are retained in FullSource ComponentSource and DoorSource; build programs from those sources and retain required runtime-relative assets. Apply only the exact listed installed aliases and the two admitted integration guide overrides.",
     "config/linux-layout.v1": "distribution/linux/linux-layout.v1; exact marker, fresh-only policy",
-    "config/ansi-speed.ini": "distribution/Config/ansi-speed.ini; private stock template, installed only when missing"
+    "config/ansi-speed.ini": "distribution/Config/ansi-speed.ini; private stock template, installed only when missing",
+    "config/jxl.ini": "distribution/Config/jxl.ini; private stock template, installed only when missing"
   },
   "rules": [
     "All SFX-owned installed target components are lowercase ASCII. Only exact rows with a case_exception retain required vendor, IANA or game-relative spelling.",

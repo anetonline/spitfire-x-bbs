@@ -20,7 +20,7 @@ import uuid
 
 LAYOUT_SCHEMA = 'linux-lowercase-v1'
 LAYOUT_MARKER = 'config/linux-layout.v1'
-ANSI_SPEED_CONFIG = 'config/ansi-speed.ini'
+STOCK_DISPLAY_CONFIGS = {'config/ansi-speed.ini', 'config/jxl.ini'}
 LAYOUT_BYTES = b'SFX-LINUX-LAYOUT-1\nlinux-lowercase-v1\n'
 OWNED_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate', 'config', 'data',
                'files', 'ftn', 'logs', 'backup', 'work', 'node', 'management', 'games', 'service'}
@@ -181,7 +181,7 @@ def valid_hash(value):
 def payload_path(name):
     rel = relative(name)
     require((rel.parts[0] in PAYLOAD_ROOTS and len(rel.parts) > 1) or
-            (name in ROOT_FILES) or name in (LAYOUT_MARKER, ANSI_SPEED_CONFIG), 'Invalid package destination: ' + name)
+            (name in ROOT_FILES) or name == LAYOUT_MARKER or name in STOCK_DISPLAY_CONFIGS, 'Invalid package destination: ' + name)
     # These two upstream trees contain required original vendor/IANA spellings.
     # Integrated first-party help (including Door help) has lowercase aliases.
     vendor = name.startswith('bin/tzdata/') or name.startswith('docs/thirdparty/clamav/')
@@ -438,8 +438,8 @@ def package_manifest(package):
                 'Invalid package entry.')
         require(rel.parts[0] not in ('display', 'doors', 'botgate') or row['policy'] == 'fresh',
                 'Board content may only be installed fresh.')
-        require(row['path'] != ANSI_SPEED_CONFIG or (row['policy'] == 'fresh' and row['mode'] == '0600'),
-                'ANSI playback settings must be private and may only be seeded when missing.')
+        require(row['path'] not in STOCK_DISPLAY_CONFIGS or (row['policy'] == 'fresh' and row['mode'] == '0600'),
+                'Display settings must be private and may only be seeded when missing.')
         seen.add(row['path'].casefold())
         by_name[row['path']] = row
         source = package / 'payload' / rel
@@ -503,12 +503,12 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
     for row in manifest['files']:
         rel = relative(row['path'])
         source = package / 'payload' / rel
-        ansi_speed_seed = row['path'] == ANSI_SPEED_CONFIG
-        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not ansi_speed_seed:
+        display_config_seed = row['path'] in STOCK_DISPLAY_CONFIGS
+        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not display_config_seed:
             continue
         target = root / rel
         checked_target(root, rel)
-        if ansi_speed_seed and target.exists():
+        if display_config_seed and target.exists():
             continue
         if rel.parts[0] == 'docs':
             installed_hash = digest(target) if target.exists() else None
@@ -518,7 +518,7 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
             # A preserved edit never becomes its own stock baseline.
             stock_docs[row['path']] = row['sha256']
         plan.append(dict(path=row['path'], source=source,
-                         old=digest(target) if not ansi_speed_seed and target.exists() else None,
+                         old=digest(target) if not display_config_seed and target.exists() else None,
                          new=row['sha256'], mode=0o700 if int(row['mode'], 8) & 0o111 else 0o600))
     require(refresh_menus <= {x['path'] for x in plan}, 'Package is missing a complete stock menu pair.')
     require(any(x['path'] == 'bin/sfxweb' for x in plan) and any(x['path'] == 'spitfire-x' for x in plan), 'Package is missing its normal entry points.')

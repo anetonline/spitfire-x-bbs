@@ -5,6 +5,7 @@
 #include "sfx_stock_ansi_speed.hpp"
 #include <algorithm>
 #include <charconv>
+#include <initializer_list>
 #include "sfx/platform/linux/bbs_time_zone_provider.hpp"
 #include "sfx/platform/linux/portable_key_store.hpp"
 #include "sfx/platform/linux/file_intake.hpp"
@@ -29,7 +30,7 @@ bool same_directory(int pinned, const std::filesystem::path& path) {
     return fstat(pinned,&before)==0 && fstat(current.get(),&now)==0 &&
         before.st_dev==now.st_dev && before.st_ino==now.st_ino;
 }
-bool directory_has_entries(int directory, std::string_view ignored = {}, std::string_view other_ignored = {}) {
+bool directory_has_entries(int directory, std::initializer_list<std::string_view> ignored = {}) {
     // A separate open description avoids sharing directory iteration offsets.
     const int descriptor = openat(directory,".",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (descriptor<0) throw std::runtime_error("installation_state_scan_failed");
@@ -39,18 +40,18 @@ bool directory_has_entries(int directory, std::string_view ignored = {}, std::st
     errno=0;
     while (const auto* entry=readdir(stream)) {
         const std::string_view name(entry->d_name);
-        if (name!="." && name!=".." && name!=ignored && name!=other_ignored) { found=true; break; }
+        if (name!="." && name!=".." && std::find(ignored.begin(), ignored.end(), name) == ignored.end()) { found=true; break; }
     }
     const int error=errno;
     closedir(stream);
     if (error) throw std::runtime_error("installation_state_scan_failed");
     return found;
 }
-bool has_stock_ansi_speed_settings(int directory) {
+template <std::size_t N>
+bool has_stock_settings(int directory, std::string_view leaf, const std::array<std::uint8_t, N>& stock) {
     try {
-        const auto content = host::read_private_file(directory, "ansi-speed.ini", stock_config::ansi_speed_bytes.size());
-        return std::equal(content.begin(), content.end(), stock_config::ansi_speed_bytes.begin(),
-                          stock_config::ansi_speed_bytes.end());
+        const auto content = host::read_private_file(directory, leaf, stock.size());
+        return std::equal(content.begin(), content.end(), stock.begin(), stock.end());
     } catch (const std::exception&) {
         return false;
     }
@@ -110,8 +111,12 @@ bool LinuxRuntimeStore::persistent_state() const {
     // These are persistent data roots, not installation payload roots. Unknown
     // or interrupted state is conservatively retained for explicit recovery.
     // The verified layout marker and exact stock template are installer content.
-    const std::string_view ansi_seed = has_stock_ansi_speed_settings(config_directory_.get()) ? "ansi-speed.ini" : "";
-    return directory_has_entries(config_directory_.get(), "linux-layout.v1", ansi_seed) ||
+    const int config = config_directory_.get();
+    const std::string_view ansi_seed = has_stock_settings(config, "ansi-speed.ini", stock_config::ansi_speed_bytes) ?
+        "ansi-speed.ini" : "";
+    const std::string_view jxl_seed = has_stock_settings(config, "jxl.ini", stock_config::jxl_bytes) ?
+        "jxl.ini" : "";
+    return directory_has_entries(config, {"linux-layout.v1", ansi_seed, jxl_seed}) ||
         directory_has_entries(data_directory_.get());
 }
 

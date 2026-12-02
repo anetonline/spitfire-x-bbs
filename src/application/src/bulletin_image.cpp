@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -136,6 +137,61 @@ ImageSize fit_canvas(unsigned columns, unsigned rows) {
 }
 
 std::mutex raster_decoder_mutex;
+
+constexpr unsigned default_jxl_height_percent = 84;
+constexpr unsigned jxl_prompt_rows = 4;
+
+std::string_view trim_ini(std::string_view text) noexcept {
+    constexpr std::string_view whitespace = " \t\r";
+    const auto first = text.find_first_not_of(whitespace);
+    return first == text.npos ? std::string_view{} :
+        text.substr(first, text.find_last_not_of(whitespace) - first + 1);
+}
+
+unsigned jxl_height_percent(const std::filesystem::path& configuration) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(configuration, error)))
+        return default_jxl_height_percent;
+    std::ifstream file(configuration, std::ios::binary);
+    std::array<char, 4097> buffer{};
+    file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+    if (!file.eof() || file.bad()) return default_jxl_height_percent;
+    std::string_view text(buffer.data(), static_cast<std::size_t>(file.gcount()));
+    if (text.find('\0') != text.npos) return default_jxl_height_percent;
+    if (text.substr(0, 3) == "\xef\xbb\xbf") text.remove_prefix(3);
+    bool in_jxl_section = false;
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        auto line = text.substr(0, end);
+        text = end == text.npos ? std::string_view{} : text.substr(end + 1);
+        line = trim_ini(line.substr(0, line.find_first_of(";#")));
+        if (line.empty()) continue;
+        if (line.front() == '[') {
+            in_jxl_section = same_ascii(line, "[JXL]");
+            continue;
+        }
+        const auto separator = line.find('=');
+        if (!in_jxl_section || separator == line.npos ||
+            !same_ascii(trim_ini(line.substr(0, separator)), "MaxHeightPercent")) continue;
+        const auto value = trim_ini(line.substr(separator + 1));
+        if (value.empty()) return default_jxl_height_percent;
+        unsigned percent{};
+        const auto end_value = value.data() + value.size();
+        const auto parsed = std::from_chars(value.data(), end_value, percent);
+        return parsed.ec == std::errc{} && parsed.ptr == end_value && percent >= 1 && percent <= 100 ?
+            percent : default_jxl_height_percent;
+    }
+    return default_jxl_height_percent;
+}
+
+ImageSize jxl_fit_canvas(unsigned columns, unsigned rows, unsigned height_percent) {
+    // Match the supported terminal range and leave room for the continue prompt.
+    // SyncTERM's standard 80-column font is 16 pixels tall per text row.
+    const auto terminal_rows = std::clamp(rows, 12U, 25U);
+    const auto requested_rows = std::max(1U, terminal_rows * height_percent / 100U);
+    return {fit_canvas(columns, rows).width,
+        std::min(requested_rows, terminal_rows - jxl_prompt_rows) * 16U};
+}
 
 struct ResizedRaster {
     ImageSize size;
@@ -581,7 +637,7 @@ std::optional<BulletinImage> read_jxl_display(ITrustedDisplayAssetReader& reader
 
 std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reader,
     unsigned number, ICallerTerminal& terminal, unsigned columns, unsigned rows,
-    const std::filesystem::path& cache_directory) {
+    const std::filesystem::path& cache_directory, const std::filesystem::path& configuration) {
     if (number < 1 || number > 99) return {};
     const auto base = "bullet" + std::to_string(number);
     if (auto supplied = read_jxl_display(reader, base + ".jxl", &terminal)) return supplied;
@@ -595,7 +651,8 @@ std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reade
         if (asset.code != TrustedDisplayAssetReadCode::available || !matches_format(asset.bytes, ImageFormat::jpeg))
             continue;
         try {
-            auto jxl = cached_jpeg_as_jxl(asset.bytes, fit_canvas(columns, rows), cache_directory);
+            const auto canvas = jxl_fit_canvas(columns, rows, jxl_height_percent(configuration));
+            auto jxl = cached_jpeg_as_jxl(asset.bytes, canvas, cache_directory);
             if (jxl.empty()) continue;
             asset.bytes = std::move(jxl);
             return make_jxl_program(std::move(asset));

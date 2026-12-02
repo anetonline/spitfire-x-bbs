@@ -550,7 +550,8 @@ public:
         ports.supports_sixel=[&]{return terminal.supports_sixel();};
         ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
             const auto reader=open_native_display_reader(root/"display");
-            return reader ? app::read_bulletin_jxl(*reader,number,terminal,columns,rows,root/"work") : std::nullopt;
+            return reader ? app::read_bulletin_jxl(*reader,number,terminal,columns,rows,
+                root/"work",root/"config"/"jxl.ini") : std::nullopt;
         };
         ports.display=[&](const auto& program){
             const auto rows=assignment->snapshot().terminal_rows;
