@@ -735,7 +735,7 @@ void create_door_configuration_page(State& s){
     d.telnet_terminal=edit(basic,L"Terminal type",12,756,494,IDC_DOOR_TELNET_TERMINAL,127);
     d.telnet_timeout=edit(basic,L"Connect timeout (seconds, 1-120; default 10)",12,812,494,IDC_DOOR_TELNET_TIMEOUT,3,true);
     button(basic,L"Use Telnet Options",12,884,240,IDC_DOOR_TELNET_APPLY);
-    label_d(basic,L"Remote Telnet is unencrypted. No SFX password is sent automatically. Ctrl-X is unavailable in BINARY mode.",12,938,494,70);
+    label_d(basic,L"Remote Telnet is unencrypted. Callers use Ctrl-X for the gateway menu and T before remote file transfers.",12,938,494,70);
     d.telnet_controls.assign(d.controls[static_cast<unsigned>(basic)].begin()+telnet_begin,d.controls[static_cast<unsigned>(basic)].end());
     const auto after_advanced_begin=tab_begin();
     button(basic,L"Save Changes",12,1192,150,IDC_DOOR_SAVE);d.delete_current=button(basic,L"Delete Door",174,1192,150,IDC_DOOR_DELETE_CURRENT);d.back_settings=button(basic,L"Back to Door List",336,1192,170,IDC_DOOR_CANCEL);

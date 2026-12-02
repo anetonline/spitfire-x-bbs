@@ -1,12 +1,12 @@
-BUILDING SPITFIRE-X BBS 1.0.0b11
+BUILDING SPITFIRE-X BBS 1.0.0b12
 
 Start with a fresh extraction of SFX-1.0.0b7-Full-Source.zip from:
   https://github.com/xbit44/spitfire-x-bbs/releases/tag/v1.0.0b7
 Verify its SHA-256 against the b7 release checksums. Overlay the contents of
-the v1.0.0b11 source tag on SourceSnapshot, keeping all companion folders
+the v1.0.0b12 source tag on SourceSnapshot, keeping all companion folders
 and pinned inputs from the full archive. With a local Git clone:
-  git archive --format=tar -o b11-source.tar v1.0.0b11
-  tar -xf b11-source.tar -C /path/to/SourceSnapshot
+  git archive --format=tar -o b12-source.tar v1.0.0b12
+  tar -xf b12-source.tar -C /path/to/SourceSnapshot
 Use that SourceSnapshot for the commands below. The optional NetMail Center
 program builds with the netmailcenter CMake target on both platforms. See
 doors/netmailcenter/README.txt for its artwork and installation steps.
@@ -195,7 +195,7 @@ DoorSource has separately identified Windows/Linux source variants and original
 licenses. Their program versions and external CA asset revision are recorded
 separately. Read the actual source manifests and build notes for each variant.
 
-Use the v1.0.0b11 tagged source overlaid on the b7 Full-Source archive as described above.
+Use the v1.0.0b12 tagged source overlaid on the b7 Full-Source archive as described above.
 
 The commands above are rebuild instructions. Actual delivered build origin
 and bounded source amendments are recorded in BUILD_INFO.json and

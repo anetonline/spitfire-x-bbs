@@ -76,7 +76,8 @@ enum class TerminalDisplayOperationKind : std::uint8_t {
     paging_disabled,
     paging_enabled,
     abort_disabled,
-    abort_enabled
+    abort_enabled,
+    sixel_image
 };
 
 struct TerminalDisplayOperation {

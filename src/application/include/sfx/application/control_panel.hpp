@@ -104,7 +104,7 @@ public:
     std::size_t cursor_column() const noexcept {return column_<kControlPanelTerminalColumns?column_:kControlPanelTerminalColumns-1;}
 
 private:
-    enum class ParseState : std::uint8_t { text, escape, control_sequence, music };
+    enum class ParseState : std::uint8_t { text, escape, control_sequence, music, device_string, device_string_end };
 
     void put(std::uint8_t character) noexcept;
     void newline() noexcept;

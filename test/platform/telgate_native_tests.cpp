@@ -46,16 +46,19 @@ struct Caller {
 };
 }
 int main(){WSADATA w{};if(WSAStartup(MAKEWORD(2,2),&w))return 1;int code{};try{
-    for(bool binary:{false,true}){Peer peer(binary,false);Caller caller;if(binary)for(unsigned b=0;b<256;++b)caller.input+=char(b);else caller.input="Q\r\n";
+    for(bool binary:{false,true}){Peer peer(binary,false);Caller caller;std::string payload;if(binary)for(unsigned b=0;b<256;++b)payload+=char(b);else payload="Q\r\n";
+        caller.input=(binary?bytes({24})+"T":std::string{})+payload;
         const auto result=runtime::run_alpha_telnet({"127.0.0.1",peer.port,"ansi",2},caller.ports(),{});peer.join();
-        check(result.end==app::RloginEnd::remote_closed&&peer.ok&&peer.received==caller.input,"native independent peer receives exact NVT or all256 binary bytes");check(caller.keyboard==1&&runtime::alpha_rlogin_live_sockets()==0,"actual keyboard activity and closed outbound socket");}
+        check(result.end==app::RloginEnd::remote_closed&&peer.ok&&peer.received==payload,"native independent peer receives exact NVT or all256 binary bytes");check(caller.keyboard==1&&runtime::alpha_rlogin_live_sockets()==0,"actual keyboard activity and closed outbound socket");}
     for(auto reason:{app::RloginEnd::shutdown,app::RloginEnd::operator_terminated,app::RloginEnd::calling_time,app::RloginEnd::inactivity}){
         Peer peer(false,true);Caller caller;caller.input=bytes({24})+"P";caller.stop_reason=reason;
         const auto result=runtime::run_alpha_telnet({"localhost",peer.port,"ansi",2},caller.ports(),{});peer.join();
         check(result.end==reason&&caller.shown.find("Local node")!=std::string::npos&&GetTickCount64()-caller.start<2000,"native supervision remains active during local menu");check(runtime::alpha_rlogin_live_sockets()==0,"cancel closes only owned outbound socket");}
-    {Peer first(true,false),second(true,false);Caller a,b;for(unsigned n=0;n<256;++n){a.input+=char(n);b.input+=char(255-n);}app::RloginBridgeResult ra,rb;
+    {Peer first(true,false),second(true,false);Caller a,b;std::string first_payload,second_payload;
+        for(unsigned n=0;n<256;++n){first_payload+=char(n);second_payload+=char(255-n);}
+        a.input=bytes({24})+"T"+first_payload;b.input=bytes({24})+"T"+second_payload;app::RloginBridgeResult ra,rb;
         std::thread x([&]{ra=runtime::run_alpha_telnet({"127.0.0.1",first.port},a.ports(),{});});std::thread y([&]{rb=runtime::run_alpha_telnet({"127.0.0.1",second.port},b.ports(),{});});x.join();y.join();first.join();second.join();
-        check(ra.end==app::RloginEnd::remote_closed&&rb.end==app::RloginEnd::remote_closed&&first.received==a.input&&second.received==b.input,"two native sessions remain independent");}
+        check(ra.end==app::RloginEnd::remote_closed&&rb.end==app::RloginEnd::remote_closed&&first.received==first_payload&&second.received==second_payload,"two native sessions remain independent");}
     {Peer peer(false,false);Caller caller;caller.input="Q";const auto result=runtime::run_alpha_telnet({"127.0.0.1",peer.port},caller.ports(),{},std::vector<std::uint8_t>{24,24,'D'});peer.join();check(result.end==app::RloginEnd::remote_closed&&peer.received==bytes({24,'D','Q'})&&caller.keyboard==1,"doubled connect-prefix escape is literal; cached input does not reset AFK twice");}
     {Caller caller;const auto result=runtime::run_alpha_telnet({"127.0.0.1",1,"ansi",1},caller.ports(),{},std::vector<std::uint8_t>{24,'D'});check(result.end==app::RloginEnd::gateway_escape,"connect-prefix cancellation before remote connection");}
     runtime::close_alpha_rlogin_process();check(runtime::alpha_rlogin_live_sockets()==0,"all sockets released");std::cout<<"PASS "<<checks<<" native Telgate checks\n";

@@ -110,6 +110,8 @@ public:
     // Move already-decoded protocol bytes into exclusive receive ownership.
     // Only the pending logical CRLF delimiter may be consumed; never flush IO.
     BinaryInputPrefix take_binary_input_prefix();
+    bool supports_sixel();
+    InteractiveStreamReadResult take_buffered_input(std::size_t maximum);
 
 private:
     enum class PagingPromptKind : std::uint8_t { automatic, forced };
@@ -167,6 +169,7 @@ private:
     TerminalTextStyle text_style_{TerminalTextStyle::plain};
     std::vector<std::uint8_t> pending_;
     std::size_t pending_offset_{0};
+    std::optional<bool> sixel_supported_;
     bool discard_one_lf_after_cr_{false};
 };
 

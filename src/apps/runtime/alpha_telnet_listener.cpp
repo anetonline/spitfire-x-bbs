@@ -1478,6 +1478,11 @@ public:
                 TrustedDisplaySelector selector(*reader);return selector.select(request);
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
+            ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
+                const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
+                return reader ? read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
+            };
+            ports.supports_sixel=[&]{return terminal.supports_sixel();};
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));
                 return refresh() && terminal.present_display({"menu.artwork",&program,{true,height}})==TerminalOutcome::completed;

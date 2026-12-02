@@ -108,6 +108,71 @@ int main(int argc, char** argv) {
         request.graphics=app::GraphicsMode::ansi;
         request.context.name="Caller";
         {
+            using Op = app::TerminalDisplayOperationKind;
+            Reader msg;
+            app::TrustedDisplaySelector msg_selector(msg);
+            auto req = request;
+            msg.files["MAIN10.MSG"] = sauce("\x01L\x01H\x01rRed \x01+\x01Ggreen\x01- red"
+                "\x01N\x01>\x01[\x01]Text @ALIAS@\x01P\x01Zignored");
+            msg.files["MAIN.MSG"] = "generic msg";
+            msg.files["MAIN.ASC"] = "plain companion";
+            auto selected = msg_selector.select(req);
+            require(text(selected) == "Red green redText @ALIAS@", "MSG preserves literal text and ends at Ctrl-A Z");
+            require(selected.program->selected_logical_asset == "MAIN10.MSG" && selected.program->exact_security_match,
+                "MSG exact security variant precedes the ASC fallback");
+            const auto count = [&](Op kind, std::string_view bytes = {}) {
+                std::size_t found = 0;
+                for (const auto& op : selected.program->terminal_program.operations) {
+                    if (op.kind == kind && op.bytes == bytes) ++found;
+                }
+                return found;
+            };
+            require(count(Op::ansi_sequence, "\x1b[0;1;31;40m") == 2 &&
+                count(Op::ansi_sequence, "\x1b[0;1;32;40m") == 1,
+                "MSG colors preserve intensity and restore saved attributes");
+            require(count(Op::clear_screen) == 1 && count(Op::ansi_sequence, "\x1b[K") == 1 &&
+                count(Op::pause) == 1 && count(Op::paging_newline) == 1,
+                "MSG controls use the bounded display pipeline");
+            msg.files["MAIN.ANS"] = "preferred ansi";
+            require(text(msg_selector.select(req)) == "preferred ansi", "ANSI companion still takes priority");
+            req.graphics = app::GraphicsMode::ascii;
+            require(text(msg_selector.select(req)) == "plain companion", "plain companion stays first for ASCII");
+            msg.files.erase("MAIN.ASC");
+            selected = msg_selector.select(req);
+            require(text(selected) == "Red green redText @ALIAS@", "MSG can serve plain callers");
+            auto forged = *selected.program;
+            forged.terminal_program.operations.push_back({Op::ansi_sequence, "\x1b[0m"});
+            forged.terminal_program.output_byte_count += 4;
+            require(!app::valid_rendered_trusted_display_program(forged), "ASCII MSG cannot emit ANSI controls");
+            msg.files["MAIN10.MSG"] = "\x01/@nopause@First\x01/\x01/\x12\x1c Second";
+            selected = msg_selector.select(req);
+            require(text(selected) == "First\xb3\xc0 Second" &&
+                count(Op::paging_newline) == 1 && count(Op::paging_disabled) == 1,
+                "MSG conditional newline, NOPAUSE and safe CP437 stand-ins");
+            req.graphics = app::GraphicsMode::ansi;
+            msg.files.erase("MAIN.ANS");
+            req.context.columns = "80";
+            msg.files["MAIN10.MSG"] = std::string(80, 'X') + "\x01N\x01/" +
+                std::string(79, 'Y') + "\x01/Z";
+            msg.playback_rates["MAIN10.MSG"] = 19200;
+            selected = msg_selector.select(req);
+            require(text(selected) == std::string(80, 'X') + std::string(79, 'Y') + "Z" &&
+                count(Op::paging_newline) == 1,
+                "MSG conditional newline skips an already full row and advances a partial row");
+            for (const auto& op : selected.program->terminal_program.operations) {
+                require(op.playback_bps == 19200, "MSG operations inherit the selected file playback rate");
+            }
+            for (const auto* blocked : {"\x01! hidden", "\x01\"outside", "@IFSEC=SYSOP@ hidden", "@SHOW:SYSOP@ hidden",
+                    "@SYSONLY@ hidden", "text\x1b[2J", "incomplete\x01"}) {
+                msg.files["MAIN10.MSG"] = blocked;
+                require(text(msg_selector.select(req)) == "generic msg", "invalid MSG falls through without emitting content");
+            }
+            require(app::valid_trusted_display_filename("BuLLeT4.MsG") &&
+                !app::valid_trusted_display_filename("../bullet4.msg") &&
+                !app::valid_trusted_display_filename("NUL.msg") && !app::valid_include_filename("bullet4.msg"),
+                "MSG is admitted as a confined display leaf only");
+        }
+        {
             Reader paced;
             paced.files = {{"MAIN.ANS","A@INCLUDE:PART.ANS@B@INCLUDE:PLAIN.ASC@C"},
                            {"PART.ANS","P"}, {"PLAIN.ASC","X"}};

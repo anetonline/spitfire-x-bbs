@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b11",
+  "version": "1.0.0b12",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [

@@ -1,6 +1,6 @@
 SPITFIRE-X BBS WINDOWS SOFTWARE CREDITS AND SOURCE
 
-This is the 1.0.0b11 Windows beta. The Windows programs are
+This is the 1.0.0b12 Windows beta. The Windows programs are
 unsigned. Check the supplied archive SHA-256 before running Setup.
 
 Original SFX source is under the MIT license in SFX-LICENSE.txt beside this
@@ -49,3 +49,6 @@ using the SFX names SFXDOOR and SFXEXEC. Preserve their original notices.
 Door-specific credits and guides are in Docs/Doors and the Door's own
 program folder. NewsWire-X RSS uses its separate config/cacert.pem trust
 file. The original DOS games are not redistributed here.
+
+Bulletin JPEG, PNG, and GIF decoding uses Google Wuffs under its MIT license.
+Pinned source, copyright and license are in third_party/wuffs in the matching source snapshot.

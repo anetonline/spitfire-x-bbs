@@ -20,10 +20,14 @@ public:
     ~MenuDelimiterStream(){if(decoder_.take_pending_delimiter_lf())terminal_.finish_editor_key(true);}
     application::InteractiveStreamReadResult read_some(std::size_t maximum)override{
         decoder_.adopt_pending_delimiter_lf(terminal_.take_pending_delimiter_lf());
+        auto buffered=terminal_.take_buffered_input(maximum);
+        if (!buffered.bytes.empty()) return buffered;
         return stream_.read_some(maximum);
     }
     application::InteractiveStreamReadResult read_escape_tail(std::size_t maximum)override{
         decoder_.adopt_pending_delimiter_lf(terminal_.take_pending_delimiter_lf());
+        auto buffered=terminal_.take_buffered_input(maximum);
+        if (!buffered.bytes.empty()) return buffered;
         return stream_.read_escape_tail(maximum);
     }
     application::InteractiveStreamOutcome poll_output() override { return stream_.poll_output(); }

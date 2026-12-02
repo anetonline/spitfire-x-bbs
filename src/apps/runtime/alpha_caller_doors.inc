@@ -49,11 +49,15 @@ DoorSessionPorts doors{owner.storage,ports,message_actor,{}};
                         const auto qwk=owner.storage.qwk_policy({true,{}});if(!qwk||!qwk.value)return door_end(RloginEnd::handshake_failed);identity.board_qwk_id=qwk.value->board_id;
                     }
                     if(!telgate&&!target.quiet){
-                        if(!write_all(stream,(ready->graphics==GraphicsMode::ansi?menu_text_sgr(7):std::string{})+(active_menu_door?"\r\nRemote Door: Ctrl-] then D returns to the launching menu; Ctrl-] twice sends Ctrl-].\r\n":"\r\nRemote Door: Ctrl-] then D returns to this Door Menu; Ctrl-] twice sends Ctrl-].\r\n")))return {};
+                        if(!write_all(stream,(ready->graphics==GraphicsMode::ansi?menu_text_sgr(7):std::string{})+
+                            "\r\nPress Ctrl-X for the RLogin Gate menu.\r\n"))return {};
                         if(target.pause&&terminal.pause({"door.rlogin.connect"})!=TerminalOutcome::completed)return door_end(RloginEnd::gateway_escape);
                     }
                     if(!telgate&&target.banner&&!target.quiet&&!write_all(stream,(ready->graphics==GraphicsMode::ansi?menu_text_sgr(7):std::string{})+"Connecting to "+launch.door.name+" ("+target.host+":"+std::to_string(target.port)+")...\r\n"))return {};
-                    if(telgate&&!write_all(stream,(ready->graphics==GraphicsMode::ansi?menu_text_sgr(7):std::string{})+"\r\nConnecting to "+launch.door.telnet.host+":"+std::to_string(launch.door.telnet.port)+"...\r\nPress Ctrl-X for the Telnet Gate menu.\r\nCtrl-X passes through in remote BINARY mode.\r\nWhile connecting, Ctrl-X then D cancels.\r\nRemote Telnet is unencrypted, including from an SSH caller.\r\n"))return {};
+                    if(telgate&&!write_all(stream,(ready->graphics==GraphicsMode::ansi?menu_text_sgr(7):std::string{})+
+                        "\r\nConnecting to "+launch.door.telnet.host+":"+std::to_string(launch.door.telnet.port)+
+                        "...\r\nPress Ctrl-X for the Telnet Gate menu.\r\n"+
+                        (ssh?"The remote Telnet connection is unencrypted.\r\n":"")))return {};
                     const auto sequence=state->begin_door(launch.door.id,launch.door.name,launch.door.kind);if(!sequence)return {};
                     door_active=true;
                     struct DoorStateRestore {Connection& caller;std::uint64_t sequence;~DoorStateRestore(){caller.door_active=false;caller.state->end_door(sequence);}} restore{*this,sequence};
@@ -103,7 +107,7 @@ DoorSessionPorts doors{owner.storage,ports,message_actor,{}};
                     RloginBridgeResult result;
                     try{if(telgate)result=run_alpha_telnet(launch.door.telnet,gateway,local,std::move(prefix.bytes),prefix.discard_delimiter_lf);
                         else result=run_alpha_rlogin(target,identity,std::move(credential),std::move(pepper),gateway,std::move(prefix.bytes),prefix.discard_delimiter_lf,
-                        [&](bool entry){if(owner.journal)owner.journal->sound(entry?SoundEvent::rlogin_entry:SoundEvent::rlogin_exit);});}
+                        [&](bool entry){if(owner.journal)owner.journal->sound(entry?SoundEvent::rlogin_entry:SoundEvent::rlogin_exit);},&local);}
                     catch(...){result.end=RloginEnd::transport_failed;}
                     credential.clear();pepper.clear();
                     if(state->door_termination_requested(sequence)){if(!termination_recorded)record("terminate_requested",OperationalOutcome::cancelled);result.end=RloginEnd::operator_terminated;}

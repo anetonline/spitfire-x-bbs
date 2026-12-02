@@ -44,7 +44,8 @@ std::optional<std::array<std::uint8_t,20>> sha1(std::string_view input){
 unsigned linux_gateway_live_sockets() noexcept{return sockets.load();}
 app::RloginBridgeResult run_linux_rlogin(const std::filesystem::path& root,const app::RloginTarget& target,
     const app::RloginCallerIdentity& caller,app::RloginSecret credential,app::RloginSecret pepper,
-    app::RloginBridgePorts ports,std::vector<std::uint8_t> prefix,bool discard_lf,std::function<void(bool)> gateway_sound){
+    app::RloginBridgePorts ports,std::vector<std::uint8_t> prefix,bool discard_lf,std::function<void(bool)> gateway_sound,
+    const app::TelgateLocalPorts* local){
     app::RloginBridgeResult result;result.end=app::RloginEnd::connection_failed;
     if(!app::valid_rlogin_target(target)||!ports.stop||!ports.now||!ports.caller_read||!ports.caller_write||prefix.size()>4096)return result;
     auto frame=app::rlogin_handshake(target,caller,credential.view(),pepper.view(),sha1);
@@ -63,6 +64,9 @@ app::RloginBridgeResult run_linux_rlogin(const std::filesystem::path& root,const
             if(escape){escape=false;if(c=='d'||c=='D'){stopped=app::RloginEnd::gateway_escape;return;}
                 literal_escape();if(c==29)continue;
             }else if(c==29){escape=true;escape_time=ports.now();continue;}
+            if(local&&!waiting.empty()&&waiting.back()==24&&(c=='D'||c=='d')){
+                stopped=app::RloginEnd::gateway_escape;return;
+            }
             waiting.push_back(c);
         }
     };
@@ -136,7 +140,7 @@ app::RloginBridgeResult run_linux_rlogin(const std::filesystem::path& root,const
     ports.keyboard=[&]{if(!cached_read && keyboard)keyboard();};ports.remote_read=read;ports.remote_write=write;
     ports.urgent=[&]()->std::optional<std::uint8_t>{unsigned char byte{};const auto n=recv(remote.value,reinterpret_cast<char*>(&byte),1,MSG_OOB);return n==1?std::optional<std::uint8_t>(byte):std::nullopt;};
     ports.wait=[] {sleep_tick();};
-    return app::run_rlogin_bridge(ports,{},discard_lf);
+    return app::run_rlogin_bridge(ports,{},discard_lf,local);
 }
 
 app::RloginBridgeResult run_linux_telnet(const std::filesystem::path& root,const app::TelnetTarget& target,

@@ -146,6 +146,7 @@ add_library(sfx_application STATIC
     src/application/src/commands.cpp
     src/application/src/configuration.cpp
     src/application/src/display.cpp
+    src/application/src/bulletin_image.cpp
     src/application/src/menu.cpp
     src/application/src/menu_session.cpp
     src/application/src/sysop_session.cpp
@@ -213,6 +214,7 @@ add_library(sfx_application STATIC
 )
 add_library(sfx::application ALIAS sfx_application)
 target_include_directories(sfx_application PUBLIC src/application/include)
+target_include_directories(sfx_application SYSTEM PRIVATE third_party/wuffs)
 target_link_libraries(sfx_application PUBLIC sfx::core)
 target_link_libraries(sfx_application PRIVATE Threads::Threads)
 sfx_configure_portable_target(sfx_application)

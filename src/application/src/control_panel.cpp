@@ -307,6 +307,17 @@ void ControlPanelTerminalMirror::apply_control_sequence(const std::uint8_t final
 
 void ControlPanelTerminalMirror::consume(const std::string_view bytes) noexcept {
     for (const unsigned char byte : bytes) {
+        // The remote terminal handles SIXEL pixels. Keep DCS payload and the
+        // potentially split string terminator out of this text snapshot.
+        if (parse_state_ == ParseState::device_string) {
+            if (byte == 0x1bU) parse_state_ = ParseState::device_string_end;
+            else if (byte == 0x18U || byte == 0x1aU || byte == 0x9cU) parse_state_ = ParseState::text;
+            continue;
+        }
+        if (parse_state_ == ParseState::device_string_end) {
+            parse_state_ = byte == '\\' ? ParseState::text : ParseState::escape;
+            if (byte == '\\') continue;
+        }
         // The caller plays CSI | music; a local mirror must not render its
         // notes as text or play them again. Streaming state needs no buffer.
         if(parse_state_==ParseState::music) {
@@ -321,6 +332,8 @@ void ControlPanelTerminalMirror::consume(const std::string_view bytes) noexcept 
                 parameter_count_ = 1;
                 parameter_present_ = false;
                 private_sequence_ = unsupported_sequence_ = false;
+            } else if (byte == 'P') {
+                parse_state_ = ParseState::device_string;
             } else {
                 parse_state_ = ParseState::text;
             }

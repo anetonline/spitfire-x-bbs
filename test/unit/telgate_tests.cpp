@@ -10,7 +10,7 @@ std::string bytes(std::initializer_list<unsigned> values){std::string out;for(au
 struct Bridge {
     std::uint64_t now{};std::deque<std::pair<unsigned,std::string>> caller,remote;
     std::string sent,shown;unsigned closed{1000},stop_at{2000},caller_closed{30000},lists{},selected{},texts{};std::string body;bool blocked_remote{},blocked_caller{};
-    RloginBridgeResult run(bool ansi=false){
+    RloginBridgeResult run(bool ansi=false,bool rlogin=false){
         RloginBridgePorts p;p.now=[&]{return now;};p.wait=[&]{now+=10;};p.stop=[&]()->std::optional<RloginEnd>{if(now>=stop_at)return RloginEnd::shutdown;return {};};
         const auto read=[&](auto& queue,std::size_t maximum,bool eof){
             if(!queue.empty()&&now>=queue.front().first){auto& s=queue.front().second;const auto n=std::min(maximum,s.size());std::vector<std::uint8_t> b(s.begin(),s.begin()+n);s.erase(0,n);if(s.empty())queue.pop_front();return InteractiveStreamReadResult{InteractiveStreamOutcome::completed,std::move(b)};}
@@ -21,7 +21,8 @@ struct Bridge {
         p.remote_write=[&](std::string_view s){if(blocked_remote)return InteractiveStreamWriteResult{InteractiveStreamOutcome::timed_out,0};const auto n=std::min<std::size_t>(7,s.size());sent+=s.substr(0,n);return InteractiveStreamWriteResult{InteractiveStreamOutcome::completed,n};};
         p.dimensions=[] {return std::pair<std::uint16_t,std::uint16_t>{std::uint16_t{25},std::uint16_t{40}};};
         TelgateLocalPorts local;local.ansi=ansi;local.callers=[&]{++lists;return "Node 2 Local caller\n";};local.select_recipient=[&](unsigned n){selected=n;return n==2;};local.private_text=[&](std::string_view s){++texts;body=s;return "Private text queued.";};
-        return run_telgate_bridge(p,TelnetTarget{"127.0.0.1"},local);
+        return rlogin ? run_rlogin_bridge(p,{},false,&local)
+                      : run_telgate_bridge(p,TelnetTarget{"127.0.0.1"},local);
     }
 };
 }
@@ -53,9 +54,39 @@ int main()try{
         check(b.sent.find("remote Q")!=std::string::npos&&b.sent.find(char(24))!=std::string::npos&&b.sent.find("hello local")==std::string::npos,"local action text never remote; literal Ctrl-X and ordinary Q pass");
         check(b.shown.find("[D:>")!=std::string::npos||ansi,"approved plain menu syntax");check(ansi||b.shown.find(char(27))==std::string::npos,"plain menu ANSI free");
     }
-    {Bridge b;b.caller={{10,bytes({24})+"P2\rdraft"},{200,bytes({24,255,0,13,10})}};b.remote={{100,bytes({255,251,0,255,253,0})}};check(b.run().end==RloginEnd::remote_closed&&b.texts==0,"binary during composition cancels local parser");check(b.sent.find(bytes({24,255,255,0,13,10}))!=std::string::npos,"transition payload preserved");}
+    {Bridge b;b.caller={{10,bytes({24})+"P2\rdraft"},{200," continued\rQ"},{300,"remote payload"}};b.remote={{100,bytes({255,251,0,255,253,0})}};
+        check(b.run().end==RloginEnd::remote_closed&&b.texts==1&&b.body=="draft continued","remote binary negotiation keeps local composition intact");
+        check(b.sent.find("draft")==std::string::npos&&b.sent.find("remote payload")!=std::string::npos,"local composition stays on SFX");}
     {Bridge b;b.caller={{10,bytes({24})+"P"}};b.remote={{20,"last remote text"}};b.closed=100;check(b.run().end==RloginEnd::remote_closed&&b.now<300&&b.shown.find("last remote text")!=std::string::npos,"EOF during menu drains held text without waiting for user");}
-    {Bridge b;b.remote={{0,bytes({255,251,0,255,253,0})}};b.caller={{50,bytes({24})+"D"}};check(b.run().end==RloginEnd::remote_closed&&b.sent.find(bytes({24})+"D")!=std::string::npos,"binary at login bypasses escape");}
+    for(const auto& negotiation : {bytes({255,251,0}),bytes({255,253,0}),bytes({255,251,0,255,253,0})}){
+        Bridge b;b.remote={{0,negotiation+"remote banner"},{110,"held remote output"}};
+        b.caller={{50,bytes({24})},{300,"Q"},{400,bytes({24})+"D"}};
+        check(b.run().end==RloginEnd::gateway_escape&&b.shown.find("Telnet Gate menu")!=std::string::npos,
+              "Ctrl-X opens locally with either or both remote binary directions");
+        check(b.shown.find("held remote output")>b.shown.find("Returning to remote.")&&b.shown.find("held remote output")!=std::string::npos,
+              "remote output waits until the local menu closes");
+        TelgateCodec remote("ansi");
+        std::string remote_data, negotiation_reply;
+        check(remote.receive(b.sent,remote_data,negotiation_reply)&&remote_data.empty(),
+              "menu escape never reaches the remote peer as payload");
+    }
+    for(bool rlogin:{false,true}){
+        Bridge b;
+        const std::string raw=bytes({0,13,0,10,24,'D',29,'D',255,1,24,24});
+        const std::string wire=bytes({0,13,0,10,24,'D',29,'D',255,255,1,24,24});
+        b.remote={{0,rlogin?"remote banner":bytes({255,251,0,255,253,0})+"remote banner"},
+                  {600,rlogin?raw:wire}};
+        b.caller={{50,bytes({24})+"T"},{200,raw.substr(0,5)},{210,raw.substr(5)}};
+        check(b.run(false,rlogin).end==RloginEnd::remote_closed,"transfer passthrough never interprets either escape");
+        check(b.sent.find(rlogin?raw:wire)!=std::string::npos,"transfer bytes reach the remote peer with only Telnet framing");
+        check(b.shown.find(raw)!=std::string::npos&&b.shown.find("Transfer passthrough on")!=std::string::npos,
+              "transfer bytes reach the caller in both gateways");
+    }
+    {Bridge b;b.caller={{10,bytes({24})+"LP2\rhello local\rQ"},{200,bytes({24})+"D"}};
+        check(b.run(false,true).end==RloginEnd::gateway_escape&&b.lists==1&&b.texts==1&&b.sent.empty(),
+              "RLogin uses the shared local menu and disconnect action");}
+    {Bridge b;b.caller={{10,bytes({29})+"D"}};
+        check(b.run(false,true).end==RloginEnd::gateway_escape,"legacy RLogin escape still works");}
     {Bridge b;b.caller={{10,bytes({24})}};b.stop_at=100;check(b.run().end==RloginEnd::shutdown&&b.now==100,"shutdown during menu remains supervised");}
     {Bridge b;b.caller={{10,bytes({24})+"EQ"},{200,"echo-test"}};b.run();check(b.shown.find("echo-test")!=std::string::npos,"optional local echo actually paints remote-bound input");}
     {Bridge b;b.remote={{0,bytes({255,251,1})}};b.caller={{10,bytes({24})+"EQ"},{200,"echo-test"}};b.run();check(b.shown.find("echo-test")==std::string::npos&&b.sent.find("echo-test")!=std::string::npos,"negotiated remote ECHO suppresses local duplicate");}

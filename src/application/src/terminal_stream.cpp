@@ -521,6 +521,65 @@ TerminalOutcome StreamCallerTerminal::present(
     return outcome;
 }
 
+InteractiveStreamReadResult StreamCallerTerminal::take_buffered_input(std::size_t maximum) {
+    const auto count=std::min(maximum,pending_.size()-pending_offset_);
+    if (!count) return {InteractiveStreamOutcome::timed_out,{}};
+    const auto begin=pending_.begin()+static_cast<std::ptrdiff_t>(pending_offset_);
+    InteractiveStreamReadResult result{InteractiveStreamOutcome::completed,
+        {begin,begin+static_cast<std::ptrdiff_t>(count)}};
+    pending_offset_+=count;
+    if (pending_offset_==pending_.size()) wipe_pending(false);
+    return result;
+}
+
+bool StreamCallerTerminal::supports_sixel() {
+    if (text_style_!=TerminalTextStyle::ogsf_ansi) return false;
+    if (sixel_supported_) return *sixel_supported_;
+    sixel_supported_=false;
+    if (pending_offset_!=pending_.size()) return false;
+
+    using namespace std::chrono_literals;
+    // Keep ordinary keystrokes in the terminal's input queue. Only remove
+    // the response matching the query sent on this connection.
+    const auto query=[&](std::string_view command,std::string_view marker)->std::optional<std::string> {
+        if(write_all(command)!=TerminalOutcome::completed) return {};
+        const auto deadline=std::chrono::steady_clock::now()+350ms;
+        std::string reply;
+        std::optional<std::string> response;
+        while(reply.size()<64 && std::chrono::steady_clock::now()<deadline) {
+            const auto input=stream_.read_escape_tail(1);
+            if(input.outcome==InteractiveStreamOutcome::timed_out) continue;
+            if(input.outcome!=InteractiveStreamOutcome::completed || input.bytes.size()!=1) break;
+            const char ch=static_cast<char>(input.bytes.front());
+            reply+=ch;
+            if(ch!='c') continue;
+            const auto pos=reply.rfind(marker);
+            if(pos==std::string::npos) continue;
+            const auto values=std::string_view(reply).substr(pos+marker.size(),
+                reply.size()-pos-marker.size()-1);
+            if(values.empty() || !std::all_of(values.begin(),values.end(),
+                [](char c){return (c>='0' && c<='9') || c==';';})) continue;
+            response=std::string(values);
+            reply.erase(pos);
+            break;
+        }
+        if(pending_offset_==pending_.size()) wipe_pending(false);
+        pending_.insert(pending_.end(),reply.begin(),reply.end());
+        return response;
+    };
+    const auto has_sixel=[](const std::string& values) {
+        const auto first=values.find(';');
+        return first!=std::string::npos && (";"+values.substr(first+1)+";").find(";4;")!=std::string::npos;
+    };
+    if(const auto cterm_reply=query("\x1b[<c","\x1b[<")) {
+        sixel_supported_=has_sixel(*cterm_reply);
+    } else if(pending_offset_==pending_.size()) {
+        if(const auto primary_reply=query("\x1b[c","\x1b[?"))
+            sixel_supported_=has_sixel(*primary_reply);
+    }
+    return *sixel_supported_;
+}
+
 TerminalOutcome StreamCallerTerminal::present_display(
     const TerminalDisplayPresentationRequest& request) {
     if (!valid_terminal_display_presentation_request(request)) {
@@ -609,6 +668,35 @@ TerminalOutcome StreamCallerTerminal::present_display(
                     outcome = write_display(operation.bytes);
                     if(!prompt_sgr.empty()) rendition.apply(operation.bytes);
                     break;
+                case TerminalDisplayOperationKind::sixel_image: {
+                    if (text_style_!=TerminalTextStyle::ogsf_ansi || !sixel_supported_.value_or(false))
+                        return TerminalOutcome::output_failure;
+                    output_started=true;
+                    const std::string_view image=operation.bytes;
+                    const auto header=image.find('q')+1;
+                    const auto end=image.size()-2;
+                    outcome=write_display(image.substr(0,header));
+                    const auto batch=playback_bps ? std::max<std::size_t>(1,playback_bps/40) : 8192U;
+                    bool interrupted=false;
+                    for(auto at=header;outcome==TerminalOutcome::completed && at<end;) {
+                        const auto count=std::min(batch,end-at);
+                        outcome=write_display(image.substr(at,count));
+                        at+=count;
+                        if(outcome!=TerminalOutcome::completed || at==end) break;
+                        const auto key=stream_.read_escape_tail(1);
+                        if(key.outcome==InteractiveStreamOutcome::timed_out) continue;
+                        if(key.outcome!=InteractiveStreamOutcome::completed || key.bytes.size()!=1) break;
+                        if(key.bytes.front()==kCancel || key.bytes.front()==0x03U) {
+                            interrupted=true;
+                            break;
+                        }
+                        if(pending_offset_==pending_.size()) wipe_pending(false);
+                        pending_.push_back(key.bytes.front());
+                    }
+                    if(outcome==TerminalOutcome::completed) outcome=write_all(image.substr(end));
+                    if(outcome==TerminalOutcome::completed && interrupted) return outcome;
+                    break;
+                }
                 case TerminalDisplayOperationKind::clear_screen:
                     output_started = true;
                     outcome = write_display("\x1b[2J\x1b[H");

@@ -1,4 +1,5 @@
 #include "sfx/application/terminal.hpp"
+#include "sfx/application/bulletin_image.hpp"
 
 #include <algorithm>
 #include <array>
@@ -274,6 +275,10 @@ bool valid_terminal_display_program(
                 break;
             case TerminalDisplayOperationKind::ansi_sequence:
                 if (!valid_terminal_ansi_sequence(operation.bytes)) return false;
+                addition = operation.bytes.size();
+                break;
+            case TerminalDisplayOperationKind::sixel_image:
+                if (!valid_sixel_image(operation.bytes)) return false;
                 addition = operation.bytes.size();
                 break;
             case TerminalDisplayOperationKind::clear_screen:

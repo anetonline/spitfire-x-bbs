@@ -66,6 +66,7 @@ void verify_settings() {
     const auto second = root / "Alternate" / "slowansi.ans";
     const auto unlisted = root / "Unlisted" / "slowansi.ans";
     const auto equals_in_name = root / "Display" / "art = intro.ANS";
+    const auto msg = root / "Display" / "bullet6.MSG";
     const auto relative = fs::path("Display") / "slowansi.ans";
     const auto paths_with_dots = root / "Display" / "." / "backup" / ".." / "slowansi.ans";
     const auto different_case = root / "display" / "SLOWANSI.ANS";
@@ -77,13 +78,15 @@ void verify_settings() {
     check(app::ansi_playback_bps(first) == 0, "Full speed with no settings worker");
     Configuration config;
     config.set(std::string("\xef\xbb\xbf; ANSI settings\r\n\r\n") + section +
-        with_rate(first, 19200) + with_rate(second, 0) + with_rate(equals_in_name, 300));
+        with_rate(first, 19200) + with_rate(second, 0) + with_rate(equals_in_name, 300) +
+        with_rate(msg, 19200));
     {
         app::AnsiPlaybackSettings settings([&] { return config.read(); }, rules);
         check(app::ansi_playback_bps(first) == 19200, "Startup reads BOM, comments, CRLF and spaces");
         check(app::ansi_playback_bps(second) == 0 && app::ansi_playback_bps(unlisted) == 0,
             "Identical leaf names use distinct full paths");
         check(app::ansi_playback_bps(equals_in_name) == 300, "Equals sign is allowed inside the filename");
+        check(app::ansi_playback_bps(msg) == 19200, "MSG and ANSI playback settings load together");
         check(app::ansi_playback_bps(relative) == 0, "Relative lookup does not identify an asset");
         check(app::ansi_playback_bps(paths_with_dots) == 19200, "Lookup uses normalized path");
 #ifdef _WIN32

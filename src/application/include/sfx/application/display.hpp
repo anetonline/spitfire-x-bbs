@@ -211,6 +211,7 @@ DisplayParseResult parse_display(
     DisplayTrust trust,
     const DisplayTokenRegistry& registry);
 bool valid_include_filename(std::string_view filename) noexcept;
+bool valid_trusted_display_filename(std::string_view filename) noexcept;
 // Shared legacy EOF/SAUCE framing; leaves the original captured bytes intact.
 std::optional<std::string_view> display_asset_content(std::string_view bytes);
 std::string_view trusted_menu_basename(TrustedDisplayIdentity identity) noexcept;
