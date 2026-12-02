@@ -166,6 +166,8 @@ public:
     virtual ~ITrustedDisplaySelectionPort() = default;
     virtual TrustedDisplaySelectionResult select(
         const TrustedDisplaySelectionRequest& request) = 0;
+    virtual TrustedDisplaySelectionResult select_for_terminal(
+        const TrustedDisplaySelectionRequest& request, ICallerTerminal&) { return select(request); }
 };
 
 enum class TrustedDisplayAssetReadCode : std::uint8_t {
@@ -191,6 +193,12 @@ public:
     virtual TrustedDisplayAssetReadResult read_asset(
         std::string_view logical_identity,
         std::size_t maximum_bytes) = 0;
+    virtual TrustedDisplayAssetReadResult read_asset_prefix(
+        std::string_view logical_identity, std::size_t maximum_bytes, std::size_t prefix_bytes) {
+        auto asset = read_asset(logical_identity, maximum_bytes);
+        if (asset.bytes.size() > prefix_bytes) asset.bytes.resize(prefix_bytes);
+        return asset;
+    }
 };
 
 class TrustedDisplaySelector final : public ITrustedDisplaySelectionPort {

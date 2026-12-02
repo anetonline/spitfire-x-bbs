@@ -44,6 +44,8 @@ public:
         const Win32TrustedDisplayAssetReader&) = delete;
     ~Win32TrustedDisplayAssetReader() override;
 
+    application::TrustedDisplayAssetReadResult read_asset_prefix(
+        std::string_view logical_identity, std::size_t maximum_bytes, std::size_t prefix_bytes) override;
     application::TrustedDisplayAssetReadResult read_asset(
         std::string_view logical_identity,
         std::size_t maximum_bytes) override;

@@ -1,0 +1,109 @@
+name: Windows Setup qualification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-setup-qualification.yml'
+      - 'docs/sysop/**'
+      - 'distribution/windows/**'
+      - 'src/apps/setup/**'
+      - 'cmake/GenerateSysopDocs.cmake'
+      - 'cmake/GenerateSetupPayload.cmake'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: Windows x86 Setup and embedded Wiki
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Prepare the complete, pinned Setup inputs
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Join-Path $env:RUNNER_TEMP 'SFX-1.0.0b7-Full-Source.zip'
+          Invoke-WebRequest -Uri 'https://github.com/xbit44/spitfire-x-bbs/releases/download/v1.0.0b7/SFX-1.0.0b7-Full-Source.zip' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '84626A4E689CBC9C8A76D99BE39F5CBEC417102858E7E78474D61B65813532F1') {
+            throw 'Full-Source archive checksum mismatch'
+          }
+          # Follow distribution/BUILDING.txt: retain the qualified companion
+          # inputs and overlay the exact PR source, preserving its blob bytes.
+          $bundle = Join-Path $env:RUNNER_TEMP 'setup-qualification'
+          Expand-Archive -LiteralPath $archive -DestinationPath $bundle
+          $source = Join-Path $bundle 'SourceSnapshot'
+          if (!(Test-Path -LiteralPath (Join-Path $source 'CMakeLists.txt') -PathType Leaf)) {
+            throw 'The Full-Source archive has no SourceSnapshot'
+          }
+          $overlay = Join-Path $env:RUNNER_TEMP 'pr-source.zip'
+          git archive --format=zip "--output=$overlay" HEAD
+          Expand-Archive -LiteralPath $overlay -DestinationPath $source -Force
+          "SFX_SETUP_SOURCE=$source" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+          "SFX_SETUP_COMMIT=$(git rev-parse HEAD)" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Configure native Windows x86 Setup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $nativePerl = Get-Command perl.exe -CommandType Application -All |
+            Where-Object { (& $_.Source -e 'print $^O;') -eq 'MSWin32' } |
+            Select-Object -First 1
+          if (!$nativePerl) { throw 'Native Windows Perl is required to build OpenSSL.' }
+          $nasm = Get-Command nasm.exe -CommandType Application -ErrorAction SilentlyContinue
+          if ($nasm) {
+            $nasmPath = $nasm.Source
+          } else {
+            choco install nasm --version=3.2.0 --yes --no-progress
+            $nasmPath = Join-Path $env:ProgramFiles 'NASM/nasm.exe'
+          }
+          if (!(Test-Path -LiteralPath $nasmPath -PathType Leaf)) { throw 'NASM is required.' }
+          Set-Location -LiteralPath $env:SFX_SETUP_SOURCE
+          python -B test/apps/sysop_docs_manifest_tests.py
+          cmake --preset windows-v143-x86 -A 'Win32,version=10.0.26100.0' `
+            -DCMAKE_SUPPRESS_REGENERATION=ON -DBUILD_TESTING=OFF `
+            "-DSFX_OPENSSL_PERL_EXECUTABLE=$($nativePerl.Source)" `
+            "-DSFX_OPENSSL_NASM_EXECUTABLE=$nasmPath"
+      - name: Build Setup with the production payload guards
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-Location -LiteralPath $env:SFX_SETUP_SOURCE
+          cmake --build --preset windows-v143-x86 --parallel 4 --target SFXSetup -- /nr:false
+      - name: Verify the executable and its embedded Wiki
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:SFX_SETUP_SOURCE 'build/windows-v143-x86/Release/SFX-BBS-Setup.exe'
+          # The production command verifies all embedded payload hashes,
+          # including every sysop_doc_asset; it opens no UI and cannot install.
+          $result = Start-Process -FilePath $setup -ArgumentList '--verify-payload' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Setup payload verification failed: $($result.ExitCode)" }
+          $artifacts = Join-Path $env:GITHUB_WORKSPACE 'setup-qualification-artifacts'
+          New-Item -ItemType Directory -Path $artifacts | Out-Null
+          Copy-Item -LiteralPath $setup -Destination $artifacts
+          Copy-Item -LiteralPath (Join-Path $env:SFX_SETUP_SOURCE 'build/windows-v143-x86/setup-payload/Release/sysop_docs_payload.inc') -Destination $artifacts
+          Copy-Item -LiteralPath (Join-Path $env:SFX_SETUP_SOURCE 'distribution/windows/sysop-docs-manifest.json') -Destination $artifacts
+          @{
+            commit = $env:SFX_SETUP_COMMIT
+            runner = 'windows-2022'
+            target = 'SFXSetup Win32 Release'
+            verification = '--verify-payload'
+            exit_code = $result.ExitCode
+            setup_sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $artifacts 'verification.json') -Encoding utf8
+          Write-Output "PASS native Windows Setup and all embedded Wiki payload hashes on $env:SFX_SETUP_COMMIT"
+      - name: Retain the verified Setup and Wiki inventory
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-setup-qualification
+          path: setup-qualification-artifacts/
+          if-no-files-found: error
+          retention-days: 14

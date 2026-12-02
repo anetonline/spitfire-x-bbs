@@ -9,8 +9,8 @@
 namespace sfx::application {
 
 // Login/registration has no authenticated exemption yet. The underlying stream
-// must poll boundedly; consume those poll timeouts here, exposing only the actual
-// inactivity deadline to the terminal. No input, including secrets, is retained.
+// must poll boundedly. Ordinary reads wait for input or the login deadline.
+// Protocol probes keep the poll boundary. No input, including secrets, is retained.
 class LoginInactivityStream final : public IInteractiveSessionByteStream {
 public:
     LoginInactivityStream(IInteractiveSessionByteStream& stream, std::uint16_t seconds,
@@ -19,6 +19,16 @@ public:
         : stream_(stream), limit_ms_(static_cast<std::uint64_t>(seconds)*1000), clock_(std::move(clock)),
           before_disconnect_(std::move(before_disconnect)),authenticated_(std::move(authenticated)) {}
     InteractiveStreamReadResult read_some(std::size_t maximum) override {
+        return read(maximum, true);
+    }
+    InteractiveStreamReadResult read_escape_tail(std::size_t maximum) override {
+        return read(maximum, false);
+    }
+    InteractiveStreamWriteResult write_some(std::string_view bytes) override {
+        return stream_.write_some(bytes); // output never resets inactivity
+    }
+private:
+    InteractiveStreamReadResult read(std::size_t maximum, bool wait_for_input) {
         if (!maximum || maximum > kInteractiveStreamMaximumReadBytes)
             return {InteractiveStreamOutcome::failed, {}};
         if (!last_key_) last_key_=clock_();
@@ -41,19 +51,16 @@ public:
                     remaining.remove_prefix(sent.bytes_written);
                 }
             }
-            auto input = stream_.read_some(maximum);
+            auto input = wait_for_input ? stream_.read_some(maximum) :
+                stream_.read_escape_tail(maximum);
             if (!valid_interactive_stream_read_result(maximum, input))
                 return {InteractiveStreamOutcome::failed, {}};
-            if (input.outcome == InteractiveStreamOutcome::timed_out) continue;
+            if (input.outcome == InteractiveStreamOutcome::timed_out && wait_for_input) continue;
             if (input.outcome == InteractiveStreamOutcome::completed && !input.bytes.empty())
                 { last_key_=clock_(); warned_=false; }
             return input;
         }
     }
-    InteractiveStreamWriteResult write_some(std::string_view bytes) override {
-        return stream_.write_some(bytes); // output never resets inactivity
-    }
-private:
     IInteractiveSessionByteStream& stream_;
     std::uint64_t limit_ms_;
     bool warned_{}, ended_{};

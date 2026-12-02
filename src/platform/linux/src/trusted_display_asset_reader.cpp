@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "sfx/platform/linux/trusted_display_asset_reader.hpp"
 #include "sfx/application/ansi_playback_settings.hpp"
 #include "sfx/application/bulletin_image.hpp"
@@ -32,9 +33,14 @@ std::unique_ptr<LinuxTrustedDisplayAssetReader> LinuxTrustedDisplayAssetReader::
     }catch(...){return {};}
 }
 application::TrustedDisplayAssetReadResult LinuxTrustedDisplayAssetReader::read_asset(std::string_view logical,std::size_t maximum){
+    return read_asset_prefix(logical, maximum, maximum);
+}
+
+application::TrustedDisplayAssetReadResult LinuxTrustedDisplayAssetReader::read_asset_prefix(
+    std::string_view logical, std::size_t maximum, std::size_t prefix_bytes) {
     using Code=application::TrustedDisplayAssetReadCode;
     if(invalidated_.load())return {Code::unavailable,{},{},{},{}};
-    if((!application::valid_trusted_display_filename(logical)&&!application::is_bulletin_image_name(logical)&&logical!="bg-prelog.ans"&&logical!="chat-emote.txt")||
+    if((!application::valid_trusted_display_filename(logical)&&!application::is_bulletin_image_name(logical) && !application::is_jxl_display_name(logical)&&logical!="bg-prelog.ans"&&logical!="chat-emote.txt")||
         maximum==0||maximum>application::bulletin_image_source_limit(logical))return {Code::invalid,{},{},{},{}};
     try{
         auto current=open_owned_directory(root_,false);
@@ -48,7 +54,7 @@ application::TrustedDisplayAssetReadResult LinuxTrustedDisplayAssetReader::read_
         if(!file||fstat(file.get(),&before)!=0||!S_ISREG(before.st_mode)||before.st_uid!=geteuid()||
             (before.st_mode&022)!=0||before.st_nlink!=1)return {Code::unavailable,{},{},{},{}};
         if(before.st_size<0||static_cast<std::uint64_t>(before.st_size)>maximum)return {Code::invalid,{},{},{},{}};
-        std::string bytes(static_cast<std::size_t>(before.st_size),'\0');std::size_t done{};
+        std::string bytes(std::min(static_cast<std::size_t>(before.st_size), prefix_bytes),'\0');std::size_t done{};
         while(done<bytes.size()){
             const auto count=::read(file.get(),bytes.data()+done,bytes.size()-done);
             if(count<0&&errno==EINTR)continue;

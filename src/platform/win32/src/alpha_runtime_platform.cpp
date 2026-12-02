@@ -603,19 +603,24 @@ application::StorageResult<bool> alpha_installation_has_persistent_state(
             if (wcscmp(leaf, L"Config") == 0 &&
                 _wcsicmp(data.cFileName, L"SFXControlPanel.ini") == 0 &&
                 !(data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
-            if (wcscmp(leaf, L"Config") == 0 && _wcsicmp(data.cFileName, L"ansi-speed.ini") == 0 &&
-                !data.nFileSizeHigh && data.nFileSizeLow == stock_config::ansi_speed_bytes.size() &&
+            if (wcscmp(leaf, L"Config") == 0 && !data.nFileSizeHigh &&
                 !(data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
-                try {
-                    const auto path = directory / data.cFileName;
-                    auto pin = installation::open_object(path, false, GENERIC_READ | READ_CONTROL, FILE_SHARE_READ);
-                    const auto bytes = installation::read_file(path, stock_config::ansi_speed_bytes.size());
-                    if (policy.assess(path, StorageDaclObjectKind::file).status &&
-                        std::equal(bytes.begin(), bytes.end(), stock_config::ansi_speed_bytes.begin(),
-                            stock_config::ansi_speed_bytes.end())) continue;
-                } catch (...) {
-                    // Keep uncertain or edited settings as persistent-state evidence.
-                }
+                const auto stock_settings_match = [&](const auto& stock) {
+                    if (data.nFileSizeLow != stock.size()) return false;
+                    try {
+                        const auto path = directory / data.cFileName;
+                        auto pin = installation::open_object(path, false, GENERIC_READ | READ_CONTROL, FILE_SHARE_READ);
+                        const auto bytes = installation::read_file(path, stock.size());
+                        return policy.assess(path, StorageDaclObjectKind::file).status.succeeded() &&
+                            std::equal(bytes.begin(), bytes.end(), stock.begin(), stock.end());
+                    } catch (...) {
+                        return false;
+                    }
+                };
+                if ((_wcsicmp(data.cFileName, L"ansi-speed.ini") == 0 &&
+                        stock_settings_match(stock_config::ansi_speed_bytes)) ||
+                    (_wcsicmp(data.cFileName, L"jxl.ini") == 0 &&
+                        stock_settings_match(stock_config::jxl_bytes))) continue;
             }
             // Setup creates protected, empty optional list files
             // before the first Control Panel launch. It is installer metadata,

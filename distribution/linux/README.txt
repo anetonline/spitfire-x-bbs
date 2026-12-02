@@ -8,7 +8,7 @@
                         ____      Personal Computers     ____
                            _______________________________
                              ____                    ____
-                               _____  1.0.0b12   ____
+                               _____  1.0.0b13   ____
                                  ___________________
 
 
@@ -19,7 +19,7 @@
                                Sysop Quick Start
                                   MIT License
                                    
-                         Linux AMD64 v1.0.0b12 Beta
+                         Linux AMD64 v1.0.0b13 Beta
 
 
 
@@ -92,8 +92,8 @@
         Linux desktop in your download folder, extract it once, then enter its
         versioned folder. For this release:
 
-            tar -xzf spitfire-x-1.0.0b12-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b12-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b13-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b13-linux-x86_64
             python3 install.py
 
              Keep two folders separate. The extracted versioned folder is
@@ -162,7 +162,7 @@
         ownership, or run the installer as root. The default folder under your
         own home avoids that extra step.
 
-             Source builds use the v1.0.0b12 source tag and the b7 Full-Source archive.
+             Source builds use the v1.0.0b13 tag and the b7 Full-Source archive.
         See distribution/BUILDING.txt in the source snapshot for the build,
         verified runtime assets, staging and installer. Source builds use the same fresh-
         install and upgrade choices; vendor components retain their own
@@ -247,51 +247,133 @@
         the BBS starts when the Linux service starts. Leave it off until you
         are ready.
 
-        5.0 - UPDATING OR MOVING A BOARD
-        --------------------------------
+        5.0 - UPDATING A BOARD TO A NEW RELEASE
+        ---------------------------------------
 
-             These upgrade steps are for an existing lowercase-layout board,
-        including an existing Pop!_OS installation. Keep a usable
-        whole-board backup and use the same account and installation folder.
-        Older uppercase boards and backups are not migrated.
+             Every lowercase-layout board from 1.0.0b1 onward updates in
+        place with the new package's installer. Go straight from your
+        version to the newest one; you do not need to install the betas in
+        between. Use the same Linux account and the same installation
+        folder. Older uppercase boards and backups are not migrated.
+
+        5.1 - Before you start
+
+             Use this package's installer from a separate staging folder
+        for the upgrade and snapshot restore.
+
+             Download the new single .tar.gz and compare its checksum with
+        the SHA-256 published with the release:
+
+            sha256sum spitfire-x-1.0.0b13-linux-x86_64.tar.gz
+
+             The installer takes its own verified snapshot of the board
+        (see 5.3), but a second copy costs little. In the Control Panel,
+        use Backup & Restore to create and verify a backup first.
+
+        5.2 - Stop the BBS
 
              In the Control Panel, choose Stop BBS and wait for callers and
-        maintenance to finish. Closing the browser does not stop management.
-        For ordinary desktop management, run the installed command,
-        substituting your real folder:
+        maintenance to finish. Closing the browser does not stop
+        management. Then run the installed stop command, substituting your
+        real folder:
 
             "$HOME/sfx/spitfire-x" --stop-management
 
-             If management runs as a service, use its exact administrator stop
-        command printed by that tool instead. Do not update while that board's
-        management is still running. Extract the new single TAR into a
-        separate staging folder, then run the new installer against your
-        EXISTING board:
+             If management runs as a service, use the exact administrator
+        stop command printed by that tool instead. The installer refuses to
+        update while management is still running.
 
-            tar -xzf spitfire-x-1.0.0b12-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b12-linux-x86_64
+        5.3 - Check, then update
+
+             Extract the new package into a separate staging folder, never
+        inside your board. Ask the new installer what it would do. --check
+        reads your board and changes nothing:
+
+            tar -xzf spitfire-x-1.0.0b13-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b13-linux-x86_64
+            python3 install.py --prefix "$HOME/sfx" --check
+
+             The report shows the installed and new versions, how many
+        files would be replaced, added or retired, the snapshot size and
+        free space, and ends with "Ready to update" or a NOT READY reason.
+        When it is ready, run the update:
+
             python3 install.py --prefix "$HOME/sfx" --upgrade
 
-             Replace $HOME/sfx with the actual existing folder if different.
-        Programs, web pages and unchanged stock help are refreshed; your board
-        database, callers, settings, messages, files, artwork, menus and
-        Door/BotGate choices are retained. Edited guides under docs are
-        preserved. Keep recovery journals and follow any refused or incomplete
-        result; do not delete them to force the update.
+             The update runs in this order and stops at the first problem:
 
-             After success, run the exact launcher command printed by the
-        installer on the Linux desktop. Check the version and saved settings,
-        then choose Start BBS when ready. An established board keeps its
-        setup; do not create a new board or repeat first-run setup to perform
-        an upgrade. For remote management use section 6.
+          1. It verifies every file in the new package against its
+             checksums.
+          2. It refuses an older package than the one installed. Running
+             the same version again repairs the program files.
+          3. It writes a snapshot of the stopped board to backup/installer
+             and reads it back to verify it before changing anything. After
+             a successful update, only the newest three snapshots the
+             installer wrote are kept; anything else in that folder is
+             never touched. The snapshot leaves out other backups, the
+             work folder and ClamAV definitions, which download again.
+          4. It replaces programs, web pages and unchanged stock help, and
+             removes unchanged program files that the new release no
+             longer ships. A program file you changed is kept.
+          5. If any step fails, it puts every file back as it was.
+
+             Your board database, callers, settings, messages, files,
+        artwork, menus, Door/BotGate choices and edited guides under docs
+        are kept. Add --no-backup only when you already have your own
+        verified whole-board backup and lack the disk space for the
+        snapshot. Add --allow-downgrade only to deliberately go back to an
+        older release; restoring the snapshot (5.6) is the safer way back.
+
+        5.4 - After the update
+
+             Run the launcher command printed by the installer on the Linux
+        desktop. Check the version and your saved settings, then choose
+        Start BBS when ready. An established board keeps its setup; do not
+        create a new board or repeat first-run setup. For remote management
+        use section 6.
+
+        5.5 - If an update stops partway
+
+             If the installer reports "An earlier update is incomplete", it
+        kept a .sfx-update-... folder inside your board holding the
+        original files. Do not delete it. Undo that update with its exact
+        folder name (list it with ls -a "$HOME/sfx"):
+
+            python3 install.py --prefix "$HOME/sfx" \
+                --rollback-update .sfx-update-0123456789abcdef0123456789abcdef
+
+             Then fix the reported problem and run --upgrade again.
+
+        5.6 - Undoing an update
+
+             Stop the BBS and management as in 5.2. In the extracted
+        update package, run its installer with the exact snapshot filename
+        printed by the upgrade. Replace SNAPSHOT with that filename.
+
+            python3 install.py --prefix "$HOME/sfx" --restore-snapshot SNAPSHOT
+
+             The installer stages and checks the snapshot before changing
+        the board. It keeps backup/ at its original path, including any
+        mounted backup volume. The board contents it replaces are saved in
+        the sibling sfx-after-update folder. Use --set-aside to specify a
+        different unused sibling folder. Leave enough space on the board
+        filesystem for the staged restore and keep the saved copy until
+        you have checked the restored board.
+
+             Run the launcher and follow any preparation it requests. The
+        snapshot holds the board as it was when you updated; messages,
+        callers and uploads that arrived later exist only in the set-aside
+        folder. Keep that folder until you are sure you no longer need it.
+
+        5.7 - Moving a board
 
              To move a stopped lowercase-layout board, copy the whole SFX
-        folder to its new location. Keep backups with their companion archives
-        and ownership files. Run prepare-sfx there, then choose Prepare Copied
-        Files in SFXConfig when requested. Check the actual result before
-        starting. Preparation does not recreate missing files or overwrite
-        changed files. See Linux Controls for the separate Core Restore and
-        missing-only File Contents restore steps.
+        folder to its new location. Keep backups with their companion
+        archives and ownership files. Run prepare-sfx there, then choose
+        Prepare Copied Files in SFXConfig when requested. Check the actual
+        result before starting. Preparation does not recreate missing files
+        or overwrite changed files. See Linux Controls for the separate Core
+        Restore and missing-only File Contents restore steps.
 
         6.0 - SSH ACCESS FROM ANOTHER COMPUTER
         ----------------------------------------

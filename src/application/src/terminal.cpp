@@ -277,6 +277,10 @@ bool valid_terminal_display_program(
                 if (!valid_terminal_ansi_sequence(operation.bytes)) return false;
                 addition = operation.bytes.size();
                 break;
+            case TerminalDisplayOperationKind::jxl_image:
+                if (!valid_jxl_display(operation.bytes) || operation.playback_bps != 0) return false;
+                addition = jxl_display_output_size(operation.bytes.size());
+                break;
             case TerminalDisplayOperationKind::sixel_image:
                 if (!valid_sixel_image(operation.bytes)) return false;
                 addition = operation.bytes.size();

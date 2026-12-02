@@ -1,4 +1,5 @@
 #include "sfx/application/classic_information.hpp"
+#include "sfx/application/login_inactivity_stream.hpp"
 #include "sfx/application/local_control_protocol.hpp"
 #include "sfx/application/terminal_stream.hpp"
 #include "../../src/apps/runtime/caller_runtime_helpers.hpp"
@@ -101,6 +102,69 @@ int main(int argc,char** argv){try {
         check(terminal.supports_sixel() && terminal.supports_sixel(),"positive CTDA is cached");
         check(terminal.take_buffered_input(1).bytes==std::vector<std::uint8_t>{'9'},
             "capability check preserves caller keys");
+    }
+    {
+        // The first bytes are used only for SFX content detection. The live
+        // package checks transfer a complete JPEG XL image to the client.
+        const std::string jxl = "\xff\x0a" "RC2 image";
+        check(app::is_jxl_display_name("BuLlEt4.JXL") && app::is_jxl_display_name("WELCOME99.jxl") &&
+            app::is_jxl_display_name("all.jxl") && app::is_jxl_display_name("goodbye.jxl"),
+            "approved still image slots are case insensitive");
+        check(!app::is_jxl_display_name("../bullet4.jxl") && !app::is_jxl_display_name("bullet01.jxl") &&
+            !app::is_jxl_display_name("welcome100.jxl") && !app::is_jxl_display_name("main.jxl"),
+            "JXL is limited to approved leaves");
+        for (bool supported : {false,true}) {
+            Fixture f(supported ? "9\x1b[=1;1-n" : "7\x1b[=1;0-n", true);
+            WireStream wire(f);
+            app::StreamCallerTerminal terminal(wire);
+            terminal.set_text_style(app::TerminalTextStyle::ogsf_ansi);
+            f.reader.files["bullet4.jxl"] = {jxl, 5};
+            const auto entry = app::read_bulletin_image(f.reader,4,80,24,false);
+            check(entry && entry->modified == 5 && f.output.empty(), "JXL listing never probes terminal");
+            const auto selected = app::read_bulletin_jxl(f.reader,4,terminal,80,24,{});
+            check(selected.has_value() == supported && terminal.supports_jxl() == supported,
+                "only affirmative JXL report enables images and the result is cached");
+            const auto probe = f.output.find("\x1b_SyncTERM:Q;JXL\x1b\\");
+            check(probe == 0 && f.output.find("SyncTERM:Q;JXL", 4) == std::string::npos,
+                "exactly one JXL probe");
+            check(terminal.take_buffered_input(1).bytes == std::vector<std::uint8_t>{
+                static_cast<std::uint8_t>(supported ? '9' : '7')}, "JXL report preserves keystrokes");
+            if (selected) {
+                check(terminal.present_display({"test.jxl",&selected->program}) == app::TerminalOutcome::completed,
+                    "terminal accepts bounded typed JXL image");
+                const auto transfer = app::jxl_display_transfer(jxl);
+                check(transfer.size() == selected->program.output_byte_count && f.output.find(transfer) != std::string::npos &&
+                    transfer.find("\x1b_SyncTERM:C;DrawJXL;sfx-display-") != std::string::npos,
+                    "JPEG XL cache transfer has exact framing and output length");
+            }
+        }
+        Fixture queued("9\x1b[=1;0-n8\x1b[<0;4c", true);
+        WireStream queued_wire(queued);
+        app::StreamCallerTerminal fallback_terminal(queued_wire);
+        fallback_terminal.set_text_style(app::TerminalTextStyle::ogsf_ansi);
+        check(!fallback_terminal.supports_jxl() && fallback_terminal.supports_sixel(),
+            "SIXEL remains available after a JXL decline with queued keys");
+        check(fallback_terminal.take_buffered_input(2).bytes == std::vector<std::uint8_t>{'9','8'},
+            "chained graphics probes preserve queued keys in order");
+        struct QuietLoginWire final : app::IInteractiveSessionByteStream {
+            unsigned polls{};
+            app::InteractiveStreamReadResult read_some(std::size_t) override {
+                if (++polls <= 2) return {app::InteractiveStreamOutcome::timed_out,{}};
+                return {app::InteractiveStreamOutcome::completed,{'Y'}};
+            }
+            app::InteractiveStreamWriteResult write_some(std::string_view bytes) override {
+                return {app::InteractiveStreamOutcome::completed,bytes.size()};
+            }
+        } quiet;
+        app::LoginInactivityStream login(quiet,60,[]{return 1000;});
+        check(login.read_escape_tail(1).outcome == app::InteractiveStreamOutcome::timed_out &&
+            quiet.polls == 1, "login probe returns at the transport poll boundary");
+        check(login.read_some(1).bytes == std::vector<std::uint8_t>{'Y'} && quiet.polls == 3,
+            "normal login reads still wait through transport polls");
+        Fixture plain("",false);
+        WireStream wire(plain);
+        app::StreamCallerTerminal terminal(wire);
+        check(!terminal.supports_jxl() && plain.output.empty(),"plain callers receive no graphics probe");
     }
     if(argc==2 && std::string(argv[1])=="--boards-frame") {
         Fixture sample("",true);Terminal terminal;terminal.keys={'Q'};
