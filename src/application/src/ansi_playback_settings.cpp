@@ -1,4 +1,5 @@
 #include "sfx/application/ansi_playback_settings.hpp"
+#include "sfx/application/bulletin_image.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -40,11 +41,11 @@ std::string_view trim(std::string_view text) noexcept {
     return text.substr(first, text.find_last_not_of(whitespace) - first + 1);
 }
 
-bool is_ansi_file(const Path& path) {
+bool is_paced_display(const Path& path) {
     auto suffix = path.extension().u8string();
     for (auto& ch : suffix)
         if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
-    return suffix == ".ans";
+    return suffix == ".ans" || suffix == ".msg" || is_bulletin_image_name(path.filename().u8string());
 }
 
 std::optional<Rates> parse(std::string_view text, PathLess path_less) {
@@ -69,7 +70,7 @@ std::optional<Rates> parse(std::string_view text, PathLess path_less) {
                 return byte < 32 || byte == 127;
             })) return {};
         auto path = path_less.normalize(std::filesystem::u8path(filename));
-        if (!path.is_absolute() || !is_ansi_file(path)) return {};
+        if (!path.is_absolute() || !is_paced_display(path)) return {};
 
         const auto value = trim(line.substr(separator + 1));
         if (value.empty()) return {};

@@ -31,6 +31,33 @@ struct TelgateLocalPorts {
     std::function<bool(unsigned)> select_recipient;
     std::function<std::string(std::string_view)> private_text;
 };
+
+// The gateway menu owns caller input independently of the remote codec.
+// A caller can explicitly request byte-transparent input until disconnect.
+enum class GatewayInput { forward, consumed, disconnect };
+
+class GatewayMenu {
+public:
+    GatewayMenu(const TelgateLocalPorts&, const RloginBridgePorts&, std::string_view title);
+    GatewayInput input(std::uint8_t, std::string& output);
+    bool open() const noexcept { return open_; }
+    bool passthrough() const noexcept { return passthrough_; }
+    bool echo() const noexcept { return echo_ && !passthrough_; }
+    void dismiss() noexcept;
+
+private:
+    void show(std::string& output, std::string_view text, unsigned column = 0) const;
+    void draw(std::string& output) const;
+    GatewayInput compose(std::uint8_t, std::string& output);
+
+    const TelgateLocalPorts& local_;
+    const RloginBridgePorts& bridge_;
+    std::string_view title_;
+    bool open_{}, echo_{}, passthrough_{}, skip_lf_{};
+    enum class Compose { none, recipient, message } compose_{Compose::none};
+    std::string draft_;
+};
+
 RloginBridgeResult run_telgate_bridge(const RloginBridgePorts&, const TelnetTarget&,
     const TelgateLocalPorts&, std::vector<std::uint8_t> prefix={}, bool discard_lf=false);
 }

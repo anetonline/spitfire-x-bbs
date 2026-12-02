@@ -8,7 +8,7 @@ namespace sfx::apps::runtime {
 application::RloginBridgeResult run_alpha_rlogin(const application::RloginTarget&,
     const application::RloginCallerIdentity&,application::RloginSecret credential,application::RloginSecret pepper,
     application::RloginBridgePorts,std::vector<std::uint8_t> caller_prefix={},bool discard_lf=false,
-    std::function<void(bool)> gateway_sound={});
+    std::function<void(bool)> gateway_sound={},const application::TelgateLocalPorts* local=nullptr);
 application::RloginBridgeResult run_alpha_telnet(const application::TelnetTarget&,
     application::RloginBridgePorts,const application::TelgateLocalPorts&,
     std::vector<std::uint8_t> caller_prefix={},bool discard_lf=false);

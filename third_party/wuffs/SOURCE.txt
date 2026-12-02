@@ -1,0 +1,3 @@
+Google Wuffs single-file C snapshot, JPEG, PNG, and GIF decoders enabled at compile time. License text is included in wuffs.c.
+Source: https://raw.githubusercontent.com/google/wuffs/1580465ff7ccf53d93b80b363f02b5425df48fad/release/c/wuffs-unsupported-snapshot.c
+SHA-256: 153154a57def96c8354536086b9f0f75bd1ce5f7c838d3c08c976389c2004eef

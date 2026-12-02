@@ -5,7 +5,8 @@ namespace sfx::apps::runtime {
 application::RloginBridgeResult run_linux_rlogin(const std::filesystem::path&,
     const application::RloginTarget&,const application::RloginCallerIdentity&,
     application::RloginSecret,application::RloginSecret,application::RloginBridgePorts,
-    std::vector<std::uint8_t> caller_prefix={},bool discard_lf=false,std::function<void(bool)> sound={});
+    std::vector<std::uint8_t> caller_prefix={},bool discard_lf=false,std::function<void(bool)> sound={},
+    const application::TelgateLocalPorts* local=nullptr);
 application::RloginBridgeResult run_linux_telnet(const std::filesystem::path&,
     const application::TelnetTarget&,application::RloginBridgePorts,const application::TelgateLocalPorts&,
     std::vector<std::uint8_t> caller_prefix={},bool discard_lf=false);

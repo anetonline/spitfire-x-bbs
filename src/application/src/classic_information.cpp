@@ -118,7 +118,14 @@ std::vector<BulletinEntry> available_bulletins(const MenuSessionPorts& ports,con
     std::vector<BulletinEntry> entries;
     for(unsigned n=1;n<=99;++n) {
         const auto selected=ports.artwork(request(TrustedDisplayIdentity::bulletin_page,state,n));
-        if(selected.available()) entries.push_back({n,selected.program->modified_utc_100ns});
+        const auto image=state.graphics==GraphicsMode::ansi && ports.bulletin_image
+            ? ports.bulletin_image(n,state.columns,state.rows,false) : std::nullopt;
+        if(selected.available() || image) {
+            auto modified=selected.available()?selected.program->modified_utc_100ns:
+                std::optional<std::int64_t>{};
+            if(image && image->modified>modified) modified=image->modified;
+            entries.push_back({n,modified});
+        }
     }
     return entries;
 }
@@ -202,11 +209,22 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
             feedback.clear();continue;
         }
         if(choice->kind==MenuInputKind::number && choice->value>=1 && choice->value<=99) {
+            const bool has_image=current->graphics==GraphicsMode::ansi && ports.bulletin_image &&
+                ports.bulletin_image(choice->value,current->columns,current->rows,false).has_value();
+            if(has_image && ports.supports_sixel && ports.supports_sixel()) {
+                auto image=ports.bulletin_image(choice->value,current->columns,current->rows,true);
+                if(image && prepare_acknowledged_display(image->program,current->graphics,std::uint8_t{7},true)) {
+                    if(!ports.display(image->program)) return BulletinOutcome::failed;
+                    feedback.clear();
+                    continue;
+                }
+            }
             auto selected=ports.artwork(request(TrustedDisplayIdentity::bulletin_page,*current,choice->value));
             if(selected.available() && prepare_acknowledged_display(selected.program->terminal_program,current->graphics,std::uint8_t{7},true)) {
                 if(!ports.display(selected.program->terminal_program)) return BulletinOutcome::failed;
                 feedback.clear();
-            } else feedback="Bulletin "+std::to_string(choice->value)+" is unavailable at this time.";
+            } else if(has_image) feedback="This image bulletin needs a SIXEL-capable terminal and a readable image.";
+            else feedback="Bulletin "+std::to_string(choice->value)+" is unavailable at this time.";
         } else feedback="Choose a bulletin number, L, N, or Enter.";
     }
 }

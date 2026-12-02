@@ -73,6 +73,35 @@ struct Terminal:app::ICallerTerminal {
     app::TerminalOutcome pause(const app::TerminalPauseRequest&)override{return app::TerminalOutcome::completed;}
 };
 int main(int argc,char** argv){try {
+    const std::string sixel="\x1bP7;0q\"1;1;8;6#0;2;100;0;0!8~\x1b\\";
+    check(app::valid_sixel_image(sixel),"valid SIXEL frame");
+    check(!app::valid_sixel_image(sixel.substr(0,sixel.size()-2)),"truncated SIXEL rejected");
+    check(!app::valid_sixel_image(sixel+"\x1b[2J"),"trailing control rejected");
+    check(!app::valid_sixel_image("\x1bPq!999999~\x1b\\"),"repeat beyond canvas rejected");
+    check(app::is_bulletin_image_name("BuLlEt4.JPG") &&
+        !app::is_bulletin_image_name("../bullet4.jpg") && !app::is_bulletin_image_name("bullet01.six"),
+        "only bounded numbered image leaves are valid");
+    for(bool supports:{false,true}){
+        Fixture f("4\r",true);
+        f.reader.files["bullet4.six"]={sixel,2};
+        f.reader.files["BULLET4.ANS"]={"ANSI FALLBACK",1};
+        f.ports.bulletin_image=[&](unsigned n,unsigned cols,unsigned rows,bool prepare){
+            return app::read_bulletin_image(f.reader,n,cols,rows,prepare);
+        };
+        f.ports.supports_sixel=[&]{return supports;};
+        check(app::run_bulletin_session(f.ports,{})==app::BulletinOutcome::continued,"image bulletin returns");
+        check((f.output.find(sixel)!=std::string::npos)==supports,"SIXEL only on supporting terminals");
+        check((f.output.find("ANSI FALLBACK")!=std::string::npos)==!supports,"ANSI fallback retains number");
+    }
+    {
+        Fixture f("9\x1b[<0;4c");
+        WireStream wire(f);
+        app::StreamCallerTerminal terminal(wire);
+        terminal.set_text_style(app::TerminalTextStyle::ogsf_ansi);
+        check(terminal.supports_sixel() && terminal.supports_sixel(),"positive CTDA is cached");
+        check(terminal.take_buffered_input(1).bytes==std::vector<std::uint8_t>{'9'},
+            "capability check preserves caller keys");
+    }
     if(argc==2 && std::string(argv[1])=="--boards-frame") {
         Fixture sample("",true);Terminal terminal;terminal.keys={'Q'};
         const auto result=app::run_other_board_session(sample.ports,terminal,[](std::int64_t){

@@ -6,6 +6,7 @@
 #include <functional>
 
 namespace sfx::application {
+struct TelgateLocalPorts;
 void erase_rlogin_secret(void* memory,std::size_t bytes) noexcept;
 class RloginSecret final {
 public:
@@ -62,5 +63,6 @@ inline constexpr std::size_t kRloginBridgeBufferBytes=65536;
 // each direction owns at most 64KiB, and a blocked pending write has a hard 5s
 // occupancy bound. Idle sessions are governed by caller time/AFK in stop().
 RloginBridgeResult run_rlogin_bridge(const RloginBridgePorts&,
-    std::vector<std::uint8_t> caller_prefix={},bool discard_delimiter_lf=false);
+    std::vector<std::uint8_t> caller_prefix={},bool discard_delimiter_lf=false,
+    const TelgateLocalPorts* local=nullptr);
 } // namespace sfx::application

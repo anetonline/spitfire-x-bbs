@@ -1,5 +1,6 @@
 #pragma once
 #include "sfx/application/display.hpp"
+#include "sfx/application/bulletin_image.hpp"
 #include "sfx/application/menu_storage.hpp"
 #include "sfx/application/phase3a_storage.hpp"
 #include "sfx/application/file_session.hpp"
@@ -79,6 +80,8 @@ struct MenuSessionPorts {
     std::function<bool(DoorAutomaticEvent)> door_event;
     std::function<std::optional<std::vector<DoorBulletinNotice>>(std::int64_t)> door_bulletin_updates;
     std::function<std::optional<std::string>()> calling_time_warning;
+    std::function<std::optional<BulletinImage>(unsigned,unsigned,unsigned,bool)> bulletin_image;
+    std::function<bool()> supports_sixel;
 };
 // True only for a caller-requested normal Goodbye. Null/failure/cancellation
 // exits false and leaves the caller session's established lifetime owner intact.

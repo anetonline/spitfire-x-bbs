@@ -8,7 +8,7 @@
                         ____      Personal Computers     ____
                            _______________________________
                              ____                    ____
-                               _____  1.0.0b11   ____
+                               _____  1.0.0b13-rc1   ____
                                  ___________________
 
 
@@ -19,7 +19,7 @@
                                Sysop Quick Start
                                   MIT License
                                    
-                         Linux AMD64 v1.0.0b11 Beta
+                         Linux AMD64 v1.0.0b13-rc1 Beta
 
 
 
@@ -92,8 +92,8 @@
         Linux desktop in your download folder, extract it once, then enter its
         versioned folder. For this release:
 
-            tar -xzf spitfire-x-1.0.0b11-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b11-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b13-rc1-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b13-rc1-linux-x86_64
             python3 install.py
 
              Keep two folders separate. The extracted versioned folder is
@@ -162,8 +162,8 @@
         ownership, or run the installer as root. The default folder under your
         own home avoids that extra step.
 
-             Source builds use the v1.0.0b11 source tag and the b7 Full-Source archive.
-        See distribution/BUILDING.txt in the tagged source for the build,
+             Source builds use the matching private b13-rc1 source snapshot and the b7 Full-Source archive.
+        See distribution/BUILDING.txt in the source snapshot for the build,
         verified runtime assets, staging and installer. Source builds use the same fresh-
         install and upgrade choices; vendor components retain their own
         runtime requirements.
@@ -258,15 +258,13 @@
 
         5.1 - Before you start
 
-             These steps require a package containing the new --check and
-        snapshot installer (PR #24 or a later release). The public 1.0.0b11
-        installer does not support --check. Replace VERSION below with the
-        version of that package; use its installer from staging.
+             Use this package's installer from a separate staging folder
+        for the upgrade and snapshot restore.
 
              Download the new single .tar.gz and compare its checksum with
         the SHA-256 published with the release:
 
-            sha256sum spitfire-x-VERSION-linux-x86_64.tar.gz
+            sha256sum spitfire-x-1.0.0b13-rc1-linux-x86_64.tar.gz
 
              The installer takes its own verified snapshot of the board
         (see 5.3), but a second copy costs little. In the Control Panel,
@@ -291,8 +289,8 @@
         inside your board. Ask the new installer what it would do. --check
         reads your board and changes nothing:
 
-            tar -xzf spitfire-x-VERSION-linux-x86_64.tar.gz
-            cd spitfire-x-VERSION-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b13-rc1-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b13-rc1-linux-x86_64
             python3 install.py --prefix "$HOME/sfx" --check
 
              The report shows the installed and new versions, how many
@@ -348,39 +346,19 @@
 
         5.6 - Undoing an update
 
-             To return to the board as it was before an update, stop the
-        BBS and management as in 5.2. Select the exact snapshot file name
-        printed by the upgrade, replacing SNAPSHOT below (for example,
-        pre-upgrade-1.0.0b11-20261201T180912Z.tar.gz). Choose an unused
-        set-aside path; an existing file, directory or link is refused.
-        Run this entire block together. The subshell stops on any failure,
-        checks the selected archive before moving the board, and restores
-        that same archive from the renamed board:
+             Stop the BBS and management as in 5.2. In the extracted
+        update package, run its installer with the exact snapshot filename
+        printed by the upgrade. Replace SNAPSHOT with that filename.
 
-            (
-                set -eu
-                board="$HOME/sfx"
-                aside="$HOME/sfx-after-update"
-                snapshot='SNAPSHOT'
-                test ! -e "$aside"
-                test ! -L "$aside"
-                test -f "$board/backup/installer/$snapshot"
-                gzip -t "$board/backup/installer/$snapshot"
-                tar -tzf "$board/backup/installer/$snapshot" > /dev/null
-                mv -T "$board" "$aside"
-                mkdir -m 700 "$board"
-                tar -xpzf "$aside/backup/installer/$snapshot" -C "$board"
-                mv -T "$aside/backup" "$board/backup"
-                if test -d "$aside/data/clamav"; then
-                    cp -a "$aside/data/clamav" "$board/data/"
-                fi
-            )
+            python3 install.py --prefix "$HOME/sfx" --restore-snapshot SNAPSHOT
 
-             If a check fails, leave the board stopped and correct the
-        selected snapshot or choose another unused set-aside path before
-        trying again. The archive checks validate gzip integrity and tar
-        readability. Backups and any ClamAV definitions are brought back
-        separately because the snapshot leaves them out.
+             The installer stages and checks the snapshot before changing
+        the board. It keeps backup/ at its original path, including any
+        mounted backup volume. The board contents it replaces are saved in
+        the sibling sfx-after-update folder. Use --set-aside to specify a
+        different unused sibling folder. Leave enough space on the board
+        filesystem for the staged restore and keep the saved copy until
+        you have checked the restored board.
 
              Run the launcher and follow any preparation it requests. The
         snapshot holds the board as it was when you updated; messages,

@@ -1,0 +1,452 @@
+#include "sfx/application/bulletin_image.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <memory>
+#include <mutex>
+
+#define WUFFS_IMPLEMENTATION
+#define WUFFS_CONFIG__MODULES
+#define WUFFS_CONFIG__MODULE__BASE
+#define WUFFS_CONFIG__MODULE__JPEG
+#define WUFFS_CONFIG__MODULE__PNG
+#define WUFFS_CONFIG__MODULE__GIF
+#define WUFFS_CONFIG__MODULE__ADLER32
+#define WUFFS_CONFIG__MODULE__CRC32
+#define WUFFS_CONFIG__MODULE__DEFLATE
+#define WUFFS_CONFIG__MODULE__LZW
+#define WUFFS_CONFIG__MODULE__ZLIB
+#ifdef _MSC_VER
+#pragma warning(push, 0)
+#endif
+#include <wuffs.c>
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+
+namespace sfx::application {
+namespace {
+constexpr unsigned canvas_limit = 1024;
+constexpr std::string_view end_image{"\x1b\\"};
+constexpr std::size_t maximum_raster_source_bytes = 2U * 1024U * 1024U;
+
+enum class ImageFormat { sixel, jpeg, png, gif };
+
+struct ImageExtension {
+    std::string_view suffix;
+    ImageFormat format;
+};
+
+constexpr std::array image_extensions{
+    ImageExtension{".six", ImageFormat::sixel},
+    ImageExtension{".jpg", ImageFormat::jpeg},
+    ImageExtension{".jpeg", ImageFormat::jpeg},
+    ImageExtension{".png", ImageFormat::png},
+    ImageExtension{".gif", ImageFormat::gif},
+};
+
+bool digit(char ch) noexcept { return ch >= '0' && ch <= '9'; }
+
+bool number(std::string_view& bytes, unsigned& value) noexcept {
+    if (bytes.empty() || !digit(bytes.front())) return false;
+    value = 0;
+    do {
+        value = value * 10 + static_cast<unsigned>(bytes.front() - '0');
+        if (value > canvas_limit) return false;
+        bytes.remove_prefix(1);
+    } while (!bytes.empty() && digit(bytes.front()));
+    return true;
+}
+
+unsigned parameters(std::string_view& bytes, std::array<unsigned, 5>& values) noexcept {
+    unsigned count = 0;
+    do {
+        if (count == values.size() || !number(bytes, values[count++])) return 0;
+        if (bytes.empty() || bytes.front() != ';') return count;
+        bytes.remove_prefix(1);
+    } while (true);
+}
+
+bool same_ascii(std::string_view a, std::string_view b) noexcept {
+    const auto lower=[](char c){return c>='A' && c<='Z' ? c-'A'+'a' : c;};
+    return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),
+        [&](char x,char y){return lower(x)==lower(y);});
+}
+
+const ImageExtension* bulletin_image_extension(std::string_view filename) noexcept {
+    const auto dot = filename.rfind('.');
+    if (dot == filename.npos || dot < 7 || dot > 8 || !same_ascii(filename.substr(0, 6), "bullet"))
+        return nullptr;
+    const auto number = filename.substr(6, dot - 6);
+    if (number.front() == '0' || !std::all_of(number.begin(), number.end(), digit)) return nullptr;
+    const auto suffix = filename.substr(dot);
+    const auto found = std::find_if(image_extensions.begin(), image_extensions.end(),
+        [suffix](const ImageExtension& extension) { return same_ascii(suffix, extension.suffix); });
+    return found == image_extensions.end() ? nullptr : &*found;
+}
+
+bool matches_format(std::string_view bytes, ImageFormat format) noexcept {
+    switch (format) {
+        case ImageFormat::sixel: return valid_sixel_image(bytes);
+        case ImageFormat::jpeg: return bytes.substr(0, 2) == "\xff\xd8";
+        case ImageFormat::png: return bytes.substr(0, 8) == "\x89PNG\r\n\x1a\n";
+        case ImageFormat::gif: return bytes.substr(0, 6) == "GIF87a" || bytes.substr(0, 6) == "GIF89a";
+    }
+    return false;
+}
+
+wuffs_base__image_decoder* allocate_decoder(ImageFormat format) {
+    switch (format) {
+        case ImageFormat::jpeg: return wuffs_jpeg__decoder__alloc_as__wuffs_base__image_decoder();
+        case ImageFormat::png: return wuffs_png__decoder__alloc_as__wuffs_base__image_decoder();
+        case ImageFormat::gif: return wuffs_gif__decoder__alloc_as__wuffs_base__image_decoder();
+        case ImageFormat::sixel: return nullptr;
+    }
+    return nullptr;
+}
+
+void emit_run(std::string& out, char value, unsigned copies) {
+    if (copies >= 4) {
+        out += '!';
+        out += std::to_string(copies);
+        out += value;
+    } else out.append(copies, value);
+}
+
+using Rgb = std::array<std::uint8_t, 3>;
+
+std::vector<Rgb> resize_rgb(const std::vector<std::uint8_t>& pixels,
+    unsigned width, unsigned height, unsigned w, unsigned h) {
+    std::vector<Rgb> resized(w * h);
+    if (width == w && height == h) {
+        for (std::size_t i = 0; i < resized.size(); ++i)
+            std::copy_n(pixels.data() + 3 * i, 3, resized[i].begin());
+        return resized;
+    }
+
+    // Integrate the source pixels covered by each destination pixel. Work in
+    // integer coordinates scaled by the destination width and height.
+    const unsigned area = width * height;
+    for (unsigned y = 0; y < h; ++y) {
+        const unsigned top = y * height;
+        const unsigned bottom = top + height;
+        for (unsigned x = 0; x < w; ++x) {
+            const unsigned left = x * width;
+            const unsigned right = left + width;
+            std::array<std::uint64_t, 3> sum{};
+            for (unsigned sy = top / h; sy * h < bottom; ++sy) {
+                const unsigned overlap_y = std::min(bottom, (sy + 1) * h) - std::max(top, sy * h);
+                for (unsigned sx = left / w; sx * w < right; ++sx) {
+                    const unsigned overlap_x = std::min(right, (sx + 1) * w) - std::max(left, sx * w);
+                    const unsigned weight = overlap_x * overlap_y;
+                    const auto* pixel = pixels.data() + (sy * width + sx) * 3U;
+                    for (unsigned channel = 0; channel < sum.size(); ++channel)
+                        sum[channel] += pixel[channel] * weight;
+                }
+            }
+            auto& pixel = resized[y * w + x];
+            for (unsigned channel = 0; channel < pixel.size(); ++channel)
+                pixel[channel] = static_cast<std::uint8_t>((sum[channel] + area / 2U) / area);
+        }
+    }
+    return resized;
+}
+
+struct ColorBucket {
+    unsigned key, count;
+    std::uint8_t index{};
+};
+
+unsigned bucket_key(const Rgb& pixel) {
+    return pixel[0] * 65536U + pixel[1] * 256U + pixel[2];
+}
+
+unsigned bucket_channel(unsigned key, unsigned channel) {
+    return (key >> ((2U - channel) * 8U)) & 255U;
+}
+
+struct PaletteBox {
+    std::size_t begin, end;
+    unsigned count, channel;
+    std::uint64_t score;
+};
+
+PaletteBox measure_box(const std::vector<ColorBucket>& buckets, std::size_t begin, std::size_t end) {
+    std::array<unsigned, 3> low{255, 255, 255}, high{};
+    unsigned count = 0;
+    for (auto i = begin; i < end; ++i) {
+        const auto& bucket = buckets[i];
+        count += bucket.count;
+        for (unsigned channel = 0; channel < low.size(); ++channel) {
+            const auto value = bucket_channel(bucket.key, channel);
+            low[channel] = std::min(low[channel], value);
+            high[channel] = std::max(high[channel], value);
+        }
+    }
+    unsigned axis = 0, span = 0;
+    for (unsigned channel = 0; channel < low.size(); ++channel) {
+        const unsigned range = high[channel] - low[channel];
+        if (range > span) {
+            axis = channel;
+            span = range;
+        }
+    }
+    return {begin, end, count, axis, static_cast<std::uint64_t>(count) * span * span};
+}
+
+struct IndexedImage {
+    std::vector<Rgb> palette;
+    std::vector<std::uint8_t> pixels;
+};
+
+IndexedImage choose_palette(const std::vector<Rgb>& pixels) {
+    IndexedImage result;
+    if (pixels.empty()) return result;
+
+    std::vector<unsigned> keys;
+    keys.reserve(pixels.size());
+    for (const auto& pixel : pixels) keys.push_back(bucket_key(pixel));
+    std::sort(keys.begin(), keys.end());
+
+    std::vector<ColorBucket> buckets;
+    for (const unsigned key : keys) {
+        if (buckets.empty() || buckets.back().key != key) buckets.push_back({key, 1});
+        else ++buckets.back().count;
+    }
+
+    // Weighted median cut. Split the boxes with the widest range and greatest
+    // population first, then average the original colors in each final box.
+    std::vector<PaletteBox> boxes{measure_box(buckets, 0, buckets.size())};
+    boxes.reserve(256);
+    while (boxes.size() < 256) {
+        const auto candidate = std::max_element(boxes.begin(), boxes.end(),
+            [](const PaletteBox& a, const PaletteBox& b) { return a.score < b.score; });
+        const auto box = *candidate;
+        if (box.score == 0) break;
+        std::sort(buckets.begin() + box.begin, buckets.begin() + box.end,
+            [axis = box.channel](const ColorBucket& a, const ColorBucket& b) {
+                const unsigned left = bucket_channel(a.key, axis), right = bucket_channel(b.key, axis);
+                return left == right ? a.key < b.key : left < right;
+            });
+        auto split = box.begin;
+        unsigned count = 0;
+        do {
+            count += buckets[split++].count;
+        } while (split < box.end - 1 && count < (box.count + 1U) / 2U);
+        *candidate = measure_box(buckets, box.begin, split);
+        boxes.push_back(measure_box(buckets, split, box.end));
+    }
+
+    std::vector<Rgb> rounded_rgb;
+    for (const auto& box : boxes) {
+        std::array<std::uint64_t, 3> sum{};
+        for (auto i = box.begin; i < box.end; ++i)
+            for (unsigned channel = 0; channel < sum.size(); ++channel)
+                sum[channel] += bucket_channel(buckets[i].key, channel) * buckets[i].count;
+        Rgb percent{}, rgb{};
+        const unsigned scale = box.count * 255U;
+        for (unsigned channel = 0; channel < sum.size(); ++channel) {
+            percent[channel] = static_cast<std::uint8_t>((sum[channel] * 100U + scale / 2U) / scale);
+            rgb[channel] = static_cast<std::uint8_t>((percent[channel] * 255U + 50U) / 100U);
+        }
+        result.palette.push_back(percent);
+        rounded_rgb.push_back(rgb);
+    }
+    for (auto& bucket : buckets) {
+        const std::array<int, 3> color{static_cast<int>(bucket_channel(bucket.key, 0)),
+            static_cast<int>(bucket_channel(bucket.key, 1)), static_cast<int>(bucket_channel(bucket.key, 2))};
+        unsigned best = 3U * 256U * 256U;
+        for (std::size_t index = 0; index < rounded_rgb.size(); ++index) {
+            unsigned error = 0;
+            for (unsigned channel = 0; channel < color.size(); ++channel) {
+                const int difference = color[channel] - rounded_rgb[index][channel];
+                error += static_cast<unsigned>(difference * difference);
+            }
+            if (error < best) {
+                best = error;
+                bucket.index = static_cast<std::uint8_t>(index);
+            }
+        }
+    }
+    std::sort(buckets.begin(), buckets.end(), [](const ColorBucket& a, const ColorBucket& b) { return a.key < b.key; });
+    result.pixels.reserve(pixels.size());
+    for (const auto& pixel : pixels) {
+        const auto bucket = std::lower_bound(buckets.begin(), buckets.end(), bucket_key(pixel),
+            [](const ColorBucket& color, unsigned key) { return color.key < key; });
+        result.pixels.push_back(bucket->index);
+    }
+    return result;
+}
+
+std::string encode_raster(std::string_view bytes, ImageFormat format, unsigned max_width, unsigned max_height) {
+    std::unique_ptr<wuffs_base__image_decoder, decltype(&std::free)> decoder(allocate_decoder(format), std::free);
+    if (!decoder) return {};
+    auto input = wuffs_base__ptr_u8__reader(
+        reinterpret_cast<std::uint8_t*>(const_cast<char*>(bytes.data())), bytes.size(), true);
+    wuffs_base__image_config image{};
+    if (wuffs_base__image_decoder__decode_image_config(decoder.get(), &image, &input).repr) return {};
+    const unsigned width = image.pixcfg.width();
+    const unsigned height = image.pixcfg.height();
+    if (!width || !height || width > 4096 || height > 4096 ||
+        width * height > 8U * 1024U * 1024U) return {};
+    const auto work_size = wuffs_base__image_decoder__workbuf_len(decoder.get()).max_incl;
+    if (work_size > 96U * 1024U * 1024U) return {};
+    wuffs_base__pixel_config config{};
+    config.set(WUFFS_BASE__PIXEL_FORMAT__RGB, WUFFS_BASE__PIXEL_SUBSAMPLING__NONE, width, height);
+    std::vector<std::uint8_t> pixels(width * height * 3U), work(static_cast<std::size_t>(work_size));
+    wuffs_base__pixel_buffer buffer{};
+    // Decode just the first frame, with transparency composited onto the
+    // zero-initialized black canvas before resizing and quantization.
+    const auto blend = format == ImageFormat::jpeg ? WUFFS_BASE__PIXEL_BLEND__SRC : WUFFS_BASE__PIXEL_BLEND__SRC_OVER;
+    if (buffer.set_from_slice(&config, wuffs_base__make_slice_u8(pixels.data(), pixels.size())).repr ||
+        wuffs_base__image_decoder__decode_frame(decoder.get(), &buffer, &input,
+            blend, wuffs_base__make_slice_u8(work.data(), work.size()), nullptr).repr)
+        return {};
+
+    unsigned w = std::min(width, max_width);
+    unsigned h = std::max(1U, height * w / width);
+    if (h > max_height) {
+        h = max_height;
+        w = std::max(1U, width * h / height);
+    }
+    const auto [palette, indexed] = choose_palette(resize_rgb(pixels, width, height, w, h));
+
+    std::string out = "\x1bP7;0q\"1;1;" + std::to_string(w) + ";" + std::to_string(h);
+    for (std::size_t index = 0; index < palette.size(); ++index) {
+        const auto& color = palette[index];
+        out += "#" + std::to_string(index) + ";2;" + std::to_string(color[0]) +
+            ";" + std::to_string(color[1]) + ";" + std::to_string(color[2]);
+    }
+    std::vector<std::uint8_t> plane(w);
+    for (unsigned y=0; y<h; y+=6) {
+        if (y) out += '-';
+        std::array<bool, 256> used{};
+        const unsigned lines = std::min(6U, h-y);
+        for (unsigned j=0; j<lines*w; ++j) used[indexed[y*w+j]]=true;
+        bool first=true;
+        for (unsigned c=0; c<used.size(); ++c) if (used[c]) {
+            if (!first) out += '$';
+            first=false;
+            out += '#' + std::to_string(c);
+            for (unsigned x=0; x<w; ++x) {
+                unsigned mask=0;
+                for (unsigned dy=0; dy<lines; ++dy)
+                    if (indexed[(y+dy)*w+x]==c) mask |= 1U << dy;
+                plane[x]=static_cast<std::uint8_t>(mask);
+            }
+            unsigned end=w;
+            while (end && plane[end-1]==0) --end;
+            for (unsigned at=0; at<end;) {
+                unsigned next=at+1;
+                while (next<end && plane[next]==plane[at]) ++next;
+                emit_run(out, static_cast<char>('?' + plane[at]), next-at);
+                at=next;
+            }
+        }
+        if (out.size() > kTerminalMaximumDisplayOutputBytes - 512U) return {};
+    }
+    out += end_image;
+    return out;
+}
+
+std::string cached_raster(std::string_view source, ImageFormat format, unsigned width, unsigned height) {
+    struct Cache {
+        std::mutex mutex;
+        std::string source, image;
+        unsigned width{}, height{};
+    };
+    static Cache cache;
+    {
+        const std::lock_guard<std::mutex> lock(cache.mutex);
+        if (cache.width==width && cache.height==height && cache.source==source) return cache.image;
+    }
+    auto image=encode_raster(source,format,width,height);
+    const std::lock_guard<std::mutex> lock(cache.mutex);
+    cache.source=source;
+    cache.image=image;
+    cache.width=width;
+    cache.height=height;
+    return image;
+}
+} // namespace
+
+bool is_bulletin_image_name(std::string_view filename) noexcept {
+    return bulletin_image_extension(filename) != nullptr;
+}
+
+std::size_t bulletin_image_source_limit(std::string_view filename) noexcept {
+    const auto* extension = bulletin_image_extension(filename);
+    return extension && extension->format != ImageFormat::sixel
+        ? maximum_raster_source_bytes : kMaximumTrustedDisplaySourceBytes;
+}
+
+bool valid_sixel_image(std::string_view bytes) noexcept {
+    if (bytes.size()<6 || bytes.size()>kTerminalMaximumDisplayOutputBytes ||
+        bytes.substr(0,2)!="\x1bP" || bytes.substr(bytes.size()-2)!=end_image) return false;
+    bytes.remove_prefix(2);
+    bytes.remove_suffix(2);
+    unsigned fields=1;
+    unsigned value=0;
+    while (!bytes.empty() && bytes.front()!='q') {
+        const char ch=bytes.front();
+        bytes.remove_prefix(1);
+        if (ch==';') { if (++fields>3) return false; value=0; }
+        else if (!digit(ch) || (value=value*10+static_cast<unsigned>(ch-'0'))>9) return false;
+    }
+    if (bytes.empty()) return false;
+    bytes.remove_prefix(1);
+    unsigned x=0, y=0;
+    bool painted=false;
+    while (!bytes.empty()) {
+        const char ch=bytes.front();
+        bytes.remove_prefix(1);
+        if (ch=='$') { x=0; continue; }
+        if (ch=='-') { x=0; y+=6; if (y>=canvas_limit) return false; continue; }
+        if (ch=='\r' || ch=='\n') continue;
+        if (ch=='#' || ch=='"') {
+            std::array<unsigned,5> values{};
+            const auto n=parameters(bytes,values);
+            if (ch=='#') {
+                if (values[0]>255 || (n!=1 && (n!=5 || values[1]!=2 ||
+                    values[2]>100 || values[3]>100 || values[4]>100))) return false;
+            } else if ((n!=2 && n!=4) || values[0]>2 || values[1]>2) return false;
+            continue;
+        }
+        unsigned count=1;
+        char pixels=ch;
+        if (ch=='!') {
+            if (!number(bytes,count) || count==0 || bytes.empty()) return false;
+            pixels=bytes.front();
+            bytes.remove_prefix(1);
+        }
+        if (pixels<'?' || pixels>'~' || x+count>canvas_limit) return false;
+        x+=count;
+        painted |= pixels!='?';
+    }
+    return painted;
+}
+
+std::optional<BulletinImage> read_bulletin_image(ITrustedDisplayAssetReader& reader,
+    unsigned number, unsigned columns, unsigned rows, bool prepare) {
+    if (number<1 || number>99) return {};
+    const auto base="bullet"+std::to_string(number);
+    for (const auto& extension : image_extensions) {
+        const auto leaf = base + std::string(extension.suffix);
+        auto asset=reader.read_asset(leaf,bulletin_image_source_limit(leaf));
+        if (asset.code!=TrustedDisplayAssetReadCode::available || !matches_format(asset.bytes, extension.format)) continue;
+        BulletinImage result{asset.modified_utc_100ns,{}};
+        if (!prepare) return result;
+        auto image = extension.format == ImageFormat::sixel ? std::move(asset.bytes) :
+            cached_raster(asset.bytes, extension.format, std::clamp(columns,40U,80U)*7U,
+                (std::clamp(rows,12U,25U)-3U)*12U);
+        if (!valid_sixel_image(image)) continue;
+        result.program.output_byte_count=image.size();
+        result.program.operations.push_back({TerminalDisplayOperationKind::sixel_image,
+            std::move(image),asset.playback_bps});
+        return result;
+    }
+    return {};
+}
+
+} // namespace sfx::application

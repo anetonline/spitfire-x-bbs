@@ -247,7 +247,8 @@ DisplayParseResult parse_display(
     return result;
 }
 
-bool valid_include_filename(const std::string_view filename) noexcept {
+namespace {
+bool valid_display_filename(const std::string_view filename, bool allow_msg) noexcept {
     if (filename.empty() || filename.size() > 255U ||
         filename.front() == ' ' || filename.back() == ' ' ||
         filename.back() == '.' ||
@@ -265,13 +266,23 @@ bool valid_include_filename(const std::string_view filename) noexcept {
     const auto basename = filename.substr(0, dot);
     const auto extension = filename.substr(dot);
     return (ascii_case_equal(extension, ".ANS") ||
-               ascii_case_equal(extension, ".ASC")) &&
+               ascii_case_equal(extension, ".ASC") ||
+               (allow_msg && ascii_case_equal(extension, ".MSG"))) &&
         all_basename_characters(basename) &&
         std::none_of(kReservedDeviceBasenames.begin(),
             kReservedDeviceBasenames.end(),
             [basename](const std::string_view reserved) {
                 return ascii_case_equal(basename, reserved);
             });
+}
+}  // namespace
+
+bool valid_include_filename(const std::string_view filename) noexcept {
+    return valid_display_filename(filename, false);
+}
+
+bool valid_trusted_display_filename(const std::string_view filename) noexcept {
+    return valid_display_filename(filename, true);
 }
 
 std::optional<DisplayLookupPlan> make_display_lookup_plan(
@@ -715,7 +726,8 @@ public:
         const TrustedDisplayAssetReadResult& root,
         const bool exact_security_match) {
         output_ = {};
-        text_column_modulo_ = 0;
+        text_column_ = 0;
+        msg_width_ = 0;
         aggregate_source_bytes_ = 0;
         include_count_ = 0;
         logical_stack_.clear();
@@ -743,6 +755,166 @@ public:
     }
 
 private:
+    struct MsgAttributes {
+        unsigned foreground = 7U;
+        unsigned background = 0U;
+        bool high = false;
+        bool blink = false;
+        bool bright_background = false;
+
+        bool colored_background() const noexcept { return background != 0U || bright_background; }
+    };
+
+    bool render_msg(const std::string_view source) {
+        // A .MSG is literal CP437 with Ctrl-A display codes. Reject visibility
+        // directives before rendering so protected text cannot become public
+        // when the original Synchronet access rules aren't available.
+        constexpr std::array<std::string_view, 9> guards{
+            "@SYSONLY@", "@SHOW:", "@SHOW@", "@IFSEC:", "@IFSEC=",
+            "@ELSE@", "@ENDIF@", "@!", "@XON@"};
+        const auto normalized = upper(source);
+        if (std::any_of(guards.begin(), guards.end(), [&](std::string_view directive) {
+                return normalized.find(directive) != std::string::npos;
+            })) return false;
+
+        using Op = TerminalDisplayOperationKind;
+        const bool ansi = request_.graphics == GraphicsMode::ansi;
+        std::uint64_t columns = 0;
+        msg_width_ = request_.context.columns && parse_unsigned_decimal(*request_.context.columns, columns) &&
+            columns >= 1U && columns <= 65535U ? static_cast<std::size_t>(columns) : 80U;
+        auto ansi_control = [&](std::string sequence) {
+            return !ansi || add_operation(Op::ansi_sequence, std::move(sequence));
+        };
+        MsgAttributes attributes;
+        std::array<MsgAttributes, 64> saved{};
+        std::size_t saved_count = 0;
+        bool emitted_attributes = false;
+        constexpr std::string_view colors = "KRGYBMCW";
+        const auto emit_attributes = [&]() {
+            if (!ansi) return true;
+            emitted_attributes = true;
+            std::string sequence = "\x1b[0";
+            if (attributes.high) sequence += ";1";
+            if (attributes.blink) sequence += ";5";
+            sequence += ";" + std::to_string(30 + attributes.foreground);
+            sequence += ";" + std::to_string((attributes.bright_background ? 100 : 40) + attributes.background) + "m";
+            return add_operation(Op::ansi_sequence, std::move(sequence));
+        };
+        const auto add_msg_literal = [&](const std::size_t start, const std::size_t end) {
+            constexpr std::string_view no_pause = "@NOPAUSE@";
+            const auto span = std::string_view(normalized).substr(start, end - start);
+            auto segment = start;
+            for (auto offset = span.find(no_pause); offset != std::string_view::npos;
+                    offset = span.find(no_pause, segment - start)) {
+                const auto index = start + offset;
+                if (!add_msg_text(source.substr(segment, index - segment)) || !add_operation(Op::paging_disabled)) {
+                    return false;
+                }
+                segment = index + no_pause.size();
+            }
+            return add_msg_text(source.substr(segment, end - segment));
+        };
+
+        std::size_t position = 0;
+        while (position < source.size()) {
+            const auto control = source.find('\x01', position);
+            if (control == std::string_view::npos) {
+                if (!add_msg_literal(position, source.size())) return false;
+                break;
+            }
+            if (!add_msg_literal(position, control) || control + 1 >= source.size())
+                return false;
+            const auto raw = static_cast<unsigned char>(source[control + 1]);
+            const auto code = ascii_upper(raw);
+            position = control + 2;
+            if (raw == 'Z') break;
+            if (raw >= 128U) {
+                const auto distance = raw - 127U;
+                if (ansi) {
+                    if (!ansi_control("\x1b[" + std::to_string(distance) + "C")) return false;
+                    text_column_ = std::min(text_column_ + distance, msg_width_ - 1);
+                } else if (!add_operation(Op::cp437_text, std::string(distance, ' '))) {
+                    return false;
+                }
+                continue;
+            }
+            const auto foreground = colors.find(static_cast<char>(code));
+            if (foreground != std::string_view::npos) {
+                attributes.foreground = static_cast<unsigned>(foreground);
+            } else if (code >= '0' && code <= '7') {
+                attributes.background = code - '0';
+            } else {
+                switch (code) {
+                    case 'H': attributes.high = true; break;
+                    case 'I': attributes.blink = true; break;
+                    case 'E': attributes.bright_background = true; break;
+                    case 'N': attributes = {}; break;
+                    case '+':
+                        if (saved_count == saved.size()) return false;
+                        saved[saved_count++] = attributes;
+                        continue;
+                    case '-':
+                        if (saved_count) attributes = saved[--saved_count];
+                        else if (attributes.high || attributes.blink || attributes.colored_background()) attributes = {};
+                        else continue;
+                        break;
+                    case '_':
+                        if (!attributes.blink && !attributes.colored_background()) continue;
+                        attributes = {};
+                        break;
+                    case 'P': if (!add_operation(Op::pause)) return false; continue;
+                    case 'L':
+                        if (ansi && !add_operation(Op::clear_screen)) return false;
+                        text_column_ = 0;
+                        continue;
+                    case '\'':
+                        if (!ansi_control("\x1b[H")) return false;
+                        text_column_ = 0;
+                        continue;
+                    case 'J': if (!ansi_control("\x1b[J")) return false; continue;
+                    case '>': if (!ansi_control("\x1b[K")) return false; continue;
+                    case '<':
+                        if (!ansi_control("\x1b[D")) return false;
+                        if (ansi && text_column_) --text_column_;
+                        continue;
+                    case '/':
+                        if (text_column_ && !add_operation(Op::paging_newline)) return false;
+                        continue;
+                    case '[':
+                        if (source.substr(position, 2) == "\x01]") {
+                            if (!add_operation(Op::paging_newline)) return false;
+                            position += 2;
+                        } else if (!ansi_control("\x1b[G")) {
+                            return false;
+                        }
+                        text_column_ = 0;
+                        continue;
+                    case ']':
+                        if (ansi ? !ansi_control("\x1b" "D") : !add_operation(Op::paging_newline)) return false;
+                        continue;
+                    case ',': case ';': case '.':
+                        // Decorative delays are omitted. An explicit pause is still interactive.
+                        continue;
+                    default: return false;
+                }
+            }
+            if (!emit_attributes()) return false;
+        }
+        return !emitted_attributes || ansi_control("\x1b[0m");
+    }
+
+    bool add_msg_text(const std::string_view literal) {
+        if (literal.find_first_of("\x12\x1c") == std::string_view::npos) {
+            return add_source_literal(literal, false);
+        }
+        // These CP437 artwork glyphs occupy control-byte positions on the wire.
+        // Use printable box-drawing stand-ins so terminal control handling cannot consume them.
+        std::string printable(literal);
+        std::replace(printable.begin(), printable.end(), '\x12', '\xb3');
+        std::replace(printable.begin(), printable.end(), '\x1c', '\xc0');
+        return add_source_literal(printable, false);
+    }
+
     bool add_operation(
         const TerminalDisplayOperationKind kind,
         std::string bytes = {}) {
@@ -771,9 +943,14 @@ private:
             output_.operations.push_back({kind, std::move(bytes), playback_bps_});
         }
         output_.output_byte_count += addition;
-        if(kind==TerminalDisplayOperationKind::cp437_text) text_column_modulo_=(text_column_modulo_+addition)%8U;
+        if(kind==TerminalDisplayOperationKind::cp437_text) {
+            text_column_ += addition;
+            // Synchronet counts a full row as column zero for Ctrl-A /.
+            // Let the terminal wrap rather than emitting an extra CRLF.
+            if (msg_width_) text_column_ %= msg_width_;
+        }
         else if(kind==TerminalDisplayOperationKind::paging_newline || kind==TerminalDisplayOperationKind::logical_newline ||
-            kind==TerminalDisplayOperationKind::clear_screen) text_column_modulo_=0;
+            kind==TerminalDisplayOperationKind::clear_screen) text_column_=0;
         return true;
     }
 
@@ -835,7 +1012,7 @@ private:
             if(character==static_cast<unsigned char>('\t')) {
                 // Normalize ordinary text tabs into inert spaces. Track source
                 // text columns across tokens/includes; ANSI styling is not text.
-                const auto padding=8U-(text_column_modulo_+text.size())%8U;
+                const auto padding=8U-(text_column_+text.size())%8U;
                 if(padding>kMaximumRenderedDisplayBytes-text.size()) return false;
                 text.append(padding,' ');++index;continue;
             }
@@ -917,7 +1094,7 @@ private:
         const TrustedDisplayAssetReadResult& asset,
         const std::size_t depth) {
         if (asset.code != TrustedDisplayAssetReadCode::available ||
-            !valid_include_filename(asset.logical_identity) ||
+            !valid_trusted_display_filename(asset.logical_identity) ||
             asset.stable_file_identity.empty() || asset.bytes.empty() ||
             asset.bytes.size() > kMaximumTrustedDisplaySourceBytes ||
             depth > kMaximumDisplayIncludeDepth) {
@@ -939,7 +1116,7 @@ private:
         if (dot == std::string::npos) return false;
         const auto extension = logical.substr(dot);
         const bool ansi_source = extension == ".ANS";
-        if (extension != ".ASC" && extension != ".ANS") return false;
+        const bool msg_source = extension == ".MSG";
         if (request_.graphics == GraphicsMode::ascii && ansi_source) {
             return false;
         }
@@ -953,7 +1130,14 @@ private:
             file_stack_.pop_back(); logical_stack_.pop_back(); return false;
         }
         const auto enclosing_bps = playback_bps_;
-        playback_bps_ = ansi_source ? asset.playback_bps : 0;
+        playback_bps_ = ansi_source || msg_source ? asset.playback_bps : 0;
+        if (msg_source) {
+            const bool result = depth == 0U && render_msg(*content);
+            playback_bps_ = enclosing_bps;
+            file_stack_.pop_back();
+            logical_stack_.pop_back();
+            return result;
+        }
         const DisplayParseResult parsed = parse_display(
             *content, request_.identity==TrustedDisplayIdentity::door_bulletin_generated?DisplayTrust::untrusted:DisplayTrust::trusted_sysop_asset, registry_);
         if (!parsed.valid()) valid = false;
@@ -1006,7 +1190,8 @@ private:
     const TrustedDisplaySelectionRequest& request_;
     TerminalDisplayProgram output_;
     std::size_t aggregate_source_bytes_{0};
-    std::size_t text_column_modulo_{0};
+    std::size_t text_column_{0};
+    std::size_t msg_width_{0};
     std::size_t include_count_{0};
     std::uint32_t playback_bps_{};
     std::vector<std::string> logical_stack_;
@@ -1028,26 +1213,22 @@ TrustedDisplaySelectionCode selection_code(
     return TrustedDisplaySelectionCode::unavailable;
 }
 
-std::string display_candidate(
-    const TrustedDisplayIdentity identity,
-    const GraphicsMode graphics) {
-    const std::string extension =
-        graphics == GraphicsMode::ansi ? ".ANS" : ".ASC";
+std::string_view display_basename(const TrustedDisplayIdentity identity) {
     const auto menu_base = trusted_menu_basename(identity);
-    if (!menu_base.empty()) return std::string(menu_base) + extension;
+    if (!menu_base.empty()) return menu_base;
     switch (identity) {
-        case TrustedDisplayIdentity::sfprelog: return "SFPRELOG.ASC";
-        case TrustedDisplayIdentity::welcome1: return "WELCOME1" + extension;
-        case TrustedDisplayIdentity::newreg: return "NEWREG" + extension;
-        case TrustedDisplayIdentity::newuser: return "NEWUSER" + extension;
-        case TrustedDisplayIdentity::nonodes: return "NONODES" + extension;
-        case TrustedDisplayIdentity::all: return "ALL" + extension;
-        case TrustedDisplayIdentity::chatdone: return "CHATDONE" + extension;
-        case TrustedDisplayIdentity::eventime: return "EVENTIME" + extension;
-        case TrustedDisplayIdentity::goodbye: return "GOODBYE" + extension;
-        case TrustedDisplayIdentity::lockout: return "LOCKOUT" + extension;
-        case TrustedDisplayIdentity::sfasleep: return "SFASLEEP" + extension;
-        case TrustedDisplayIdentity::sfnewsletter: return "SFNWSLTR" + extension;
+        case TrustedDisplayIdentity::sfprelog: return "SFPRELOG";
+        case TrustedDisplayIdentity::welcome1: return "WELCOME1";
+        case TrustedDisplayIdentity::newreg: return "NEWREG";
+        case TrustedDisplayIdentity::newuser: return "NEWUSER";
+        case TrustedDisplayIdentity::nonodes: return "NONODES";
+        case TrustedDisplayIdentity::all: return "ALL";
+        case TrustedDisplayIdentity::chatdone: return "CHATDONE";
+        case TrustedDisplayIdentity::eventime: return "EVENTIME";
+        case TrustedDisplayIdentity::goodbye: return "GOODBYE";
+        case TrustedDisplayIdentity::lockout: return "LOCKOUT";
+        case TrustedDisplayIdentity::sfasleep: return "SFASLEEP";
+        case TrustedDisplayIdentity::sfnewsletter: return "SFNWSLTR";
         default: break;
     }
     return {};
@@ -1150,7 +1331,7 @@ bool valid_trusted_display_selection_request(
 bool valid_rendered_trusted_display_program(
     const RenderedTrustedDisplayProgram& program) noexcept {
     if (program.graphics != GraphicsMode::ascii && program.graphics != GraphicsMode::ansi) return false;
-    if (!valid_include_filename(program.selected_logical_asset) ||
+    if (!valid_trusted_display_filename(program.selected_logical_asset) ||
         program.aggregate_source_bytes == 0 ||
         program.aggregate_source_bytes >
             kMaximumTrustedDisplayAggregateSourceBytes ||
@@ -1161,15 +1342,15 @@ bool valid_rendered_trusted_display_program(
     }
 
     const auto& selected = program.selected_logical_asset;
-    const bool ascii_asset = selected.size() > 4U &&
-        selected.compare(selected.size() - 4U, 4U, ".ASC") == 0;
-    const bool ansi_asset = selected.size() > 4U &&
-        selected.compare(selected.size() - 4U, 4U, ".ANS") == 0;
-    if ((program.graphics == GraphicsMode::ascii && !ascii_asset) ||
-        (program.graphics == GraphicsMode::ansi && !ansi_asset && !ascii_asset)) {
+    const auto base = std::string_view(selected).substr(0, selected.size() - 4U);
+    const auto extension = std::string_view(selected).substr(base.size());
+    if ((extension != ".ASC" && extension != ".ANS" && extension != ".MSG") ||
+        (program.graphics == GraphicsMode::ascii && extension == ".ANS") ||
+        (extension == ".MSG" && (program.identity == TrustedDisplayIdentity::door_bulletin_generated ||
+            program.resolved_include_count != 0))) {
         return false;
     }
-    if (ascii_asset &&
+    if ((extension == ".ASC" || program.graphics == GraphicsMode::ascii) &&
         std::any_of(program.terminal_program.operations.begin(),
             program.terminal_program.operations.end(),
             [](const TerminalDisplayOperation& operation) {
@@ -1182,7 +1363,6 @@ bool valid_rendered_trusted_display_program(
     const auto menu_base = door_display_base(program.identity,program.door_asset_number);
     if((program.identity==TrustedDisplayIdentity::door_submenu || program.identity==TrustedDisplayIdentity::door_prelaunch||program.identity==TrustedDisplayIdentity::door_bulletin_page||program.identity==TrustedDisplayIdentity::door_bulletin_generated)?menu_base.empty():program.door_asset_number!=0)return false;
     if (!menu_base.empty()) {
-        const auto base = std::string_view(selected).substr(0, selected.size() - 4U);
         if (!program.exact_security_match) return base == menu_base;
         if (base.size() <= menu_base.size() || base.substr(0, menu_base.size()) != menu_base)
             return false;
@@ -1196,8 +1376,9 @@ bool valid_rendered_trusted_display_program(
         case TrustedDisplayIdentity::all: case TrustedDisplayIdentity::chatdone:
         case TrustedDisplayIdentity::eventime: case TrustedDisplayIdentity::goodbye:
         case TrustedDisplayIdentity::lockout: case TrustedDisplayIdentity::sfasleep:
-        case TrustedDisplayIdentity::sfnewsletter:
-            return !program.exact_security_match && selected == display_candidate(program.identity,ascii_asset?GraphicsMode::ascii:GraphicsMode::ansi);
+        case TrustedDisplayIdentity::sfnewsletter: case TrustedDisplayIdentity::newreg:
+        case TrustedDisplayIdentity::nonodes:
+            return !program.exact_security_match && base == display_basename(program.identity);
         case TrustedDisplayIdentity::sfprelog:
             return !program.exact_security_match &&
                 program.graphics == GraphicsMode::ascii &&
@@ -1210,16 +1391,9 @@ bool valid_rendered_trusted_display_program(
             return !digits.empty() && digits.size()<=2 && digits.front()!='0' &&
                 parse_unsigned_decimal(digits,number) && number>=1 && number<=99;
         }
-        case TrustedDisplayIdentity::newreg:
-            return !program.exact_security_match &&
-                selected == (ansi_asset ? "NEWREG.ANS" : "NEWREG.ASC");
-        case TrustedDisplayIdentity::nonodes:
-            return !program.exact_security_match &&
-                selected == (ansi_asset ? "NONODES.ANS" : "NONODES.ASC");
         case TrustedDisplayIdentity::newuser:
             if (!program.exact_security_match) {
-                return selected ==
-                    (ansi_asset ? "NEWUSER.ANS" : "NEWUSER.ASC");
+                return base == "NEWUSER";
             }
             if (selected.rfind("NEWUSER", 0U) != 0U) return false;
             {
@@ -1277,22 +1451,23 @@ TrustedDisplaySelectionResult TrustedDisplaySelector::select(
                     ? "WELCOME"+std::to_string(request.welcome_number)+(request.graphics==GraphicsMode::ansi?".ANS":".ASC")
                     : request.identity==TrustedDisplayIdentity::bulletin_page
                     ? "BULLET"+std::to_string(request.bulletin_number)+(request.graphics==GraphicsMode::ansi?".ANS":".ASC")
-                    : display_candidate(request.identity, request.graphics), false});
+                    : std::string(display_basename(request.identity)) +
+                        (request.graphics==GraphicsMode::ansi?".ANS":".ASC"), false});
         }
 
-        // Graphics selection is shared by menus, welcomes and optional event
-        // files: prefer all matching ANSI candidates, then matching plain files.
-        // ASCII callers never gain an ANSI candidate or ANSI source controls.
-        if(request.graphics==GraphicsMode::ansi) {
-            const auto ansi_candidates=candidates;
-            for(const auto& candidate:ansi_candidates) {
-                auto plain=candidate.first;
-                if(plain.size()>4 && plain.substr(plain.size()-4)==".ANS") {
-                    plain.replace(plain.size()-4,4,".ASC");
-                    candidates.push_back({std::move(plain),candidate.second});
-                }
+        // Preserve the order within each format, including exact security
+        // level candidates. Plain callers use .ASC first and render .MSG as text.
+        const auto primary_count = candidates.size();
+        const auto append_format = [&](std::string_view extension) {
+            for (std::size_t i = 0; i < primary_count; ++i) {
+                auto candidate = candidates[i];
+                candidate.first.replace(candidate.first.size() - 4U, 4U, extension);
+                candidates.push_back(std::move(candidate));
             }
-        }
+        };
+        if (request.identity != TrustedDisplayIdentity::sfprelog &&
+            request.identity != TrustedDisplayIdentity::door_bulletin_generated) append_format(".MSG");
+        if (request.graphics == GraphicsMode::ansi) append_format(".ASC");
 
         TrustedDisplaySelectionCode last =
             TrustedDisplaySelectionCode::not_found;

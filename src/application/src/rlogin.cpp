@@ -1,4 +1,4 @@
-#include "sfx/application/rlogin.hpp"
+#include "sfx/application/telgate.hpp"
 #include <algorithm>
 #include <cstring>
 #include <deque>
@@ -78,7 +78,8 @@ const char* rlogin_result_code(RloginEnd e) noexcept {
     }
     return "invalid";
 }
-RloginBridgeResult run_rlogin_bridge(const RloginBridgePorts& p,std::vector<std::uint8_t> prefix,bool delimiter){
+RloginBridgeResult run_rlogin_bridge(const RloginBridgePorts& p,std::vector<std::uint8_t> prefix,bool delimiter,
+    const TelgateLocalPorts* local){
     RloginBridgeResult result;
     if(!p.caller_read||!p.remote_read||!p.caller_write||!p.remote_write||!p.stop||!p.now||!p.wait||prefix.size()>4096)return result;
     struct Buffer {
@@ -95,6 +96,9 @@ RloginBridgeResult run_rlogin_bridge(const RloginBridgePorts& p,std::vector<std:
         void consume(std::size_t n){begin+=n;consumed+=n;while(!marks.empty() && marks.front().end<=consumed)marks.pop_front();if(!size())begin=end=0;}
         void discard(){consume(size());}
     } outbound,inbound;
+    std::optional<GatewayMenu> menu;
+    if(local)menu.emplace(*local,p,"RLogin Gate menu");
+    std::string menu_output;
     bool escape{},remote_closed{},window_requested{};std::uint64_t escape_since{};
     std::optional<std::pair<std::uint16_t,std::uint16_t>> last_dimensions;
     const auto finish=[&](RloginEnd e){result.end=e;return result;};
@@ -138,12 +142,27 @@ RloginBridgeResult run_rlogin_bridge(const RloginBridgePorts& p,std::vector<std:
                     if(delimiter){delimiter=false;if(c==10)continue;}
                     if(escape){escape=false;if(c=='d'||c=='D')return finish(RloginEnd::gateway_escape);
                         outbound.append(29,now);if(c==29)continue;
-                    }else if(c==29){escape=true;escape_since=now;continue;}
+                    }
+                    if(menu){
+                        const bool was_open=menu->open();
+                        const auto route=menu->input(c,menu_output);
+                        if(route==GatewayInput::disconnect)return finish(RloginEnd::gateway_escape);
+                        if(!menu_output.empty()){
+                            if(menu_output.size()>inbound.data.size()-inbound.end)
+                                return finish(RloginEnd::backpressure_timeout);
+                            for(unsigned char byte:menu_output)inbound.append(byte,now);
+                            menu_output.clear();
+                        }
+                        if(route==GatewayInput::consumed)continue;
+                        if(!was_open&&menu->echo()&&inbound.end<inbound.data.size())inbound.append(c,now);
+                    }
+                    if(c==29&&(!menu||!menu->passthrough())){escape=true;escape_since=now;continue;}
                     outbound.append(c,now);
                 }
             }else if(r.outcome!=InteractiveStreamOutcome::timed_out)return finish(RloginEnd::caller_disconnected);
         }
-        if(!remote_closed && inbound.data.size()-inbound.end>=4096){
+        // Keep the remote screen still while the local menu owns the terminal.
+        if(!remote_closed && (!menu||!menu->open()) && inbound.data.size()-inbound.end>=4096){
             const auto r=p.remote_read(4096);
             if(!valid_interactive_stream_read_result(4096,r))return finish(RloginEnd::transport_failed);
             if(r.outcome==InteractiveStreamOutcome::completed){for(const auto c:r.bytes)inbound.append(c,now);progress=true;}

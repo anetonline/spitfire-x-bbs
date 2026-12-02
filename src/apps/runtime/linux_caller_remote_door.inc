@@ -26,11 +26,13 @@
                     const auto qwk=database().qwk_policy({true,{}});if(!qwk||!qwk.value)return app::DoorEnd::launch_failed;identity.board_qwk_id=qwk.value->board_id;
                 }
                 if(!telgate&&!target.quiet){
-                    if(!write_all(guarded,"\r\nRemote Door: Ctrl-] then D returns to this menu; Ctrl-] twice sends Ctrl-].\r\n"))return {};
+                    if(!write_all(guarded,"\r\nPress Ctrl-X for the RLogin Gate menu.\r\n"))return {};
                     if(target.pause&&terminal.pause({"door.rlogin.connect"})!=app::TerminalOutcome::completed)return app::DoorEnd::escaped;
                 }
                 if(!telgate&&target.banner&&!target.quiet&&!write_all(guarded,"Connecting to "+launch.door.name+" ("+target.host+":"+std::to_string(target.port)+")...\r\n"))return {};
-                if(telgate&&!write_all(guarded,"\r\nConnecting to "+launch.door.telnet.host+":"+std::to_string(launch.door.telnet.port)+"...\r\nPress Ctrl-X for the Telnet Gate menu.\r\nCtrl-X passes through in remote BINARY mode.\r\nWhile connecting, Ctrl-X then D cancels.\r\nRemote Telnet is unencrypted, including from an SSH caller.\r\n"))return {};
+                if(telgate&&!write_all(guarded,"\r\nConnecting to "+launch.door.telnet.host+":"+
+                    std::to_string(launch.door.telnet.port)+"...\r\nPress Ctrl-X for the Telnet Gate menu.\r\n"+
+                    (ssh?"The remote Telnet connection is unencrypted.\r\n":"")))return {};
                 const auto latest_actor=message_actor();if(!latest_actor)return {};
                 const auto latest=authorize_door(*latest_actor,launch);if(!latest||!latest.value)return app::DoorEnd::authority_lost;
                 const auto sequence=assignment->begin_door(launch.door.id,launch.door.name,launch.door.kind);if(!sequence)return {};
@@ -63,7 +65,7 @@
                 try{
                     if(telgate)result=run_linux_telnet(root,launch.door.telnet,gateway,local_ports,std::move(prefix.bytes),prefix.discard_delimiter_lf);
                     else result=run_linux_rlogin(root,target,identity,std::move(credential),std::move(pepper),gateway,std::move(prefix.bytes),prefix.discard_delimiter_lf,
-                        [&](bool entry){journal->sound(entry?app::SoundEvent::rlogin_entry:app::SoundEvent::rlogin_exit);});
+                        [&](bool entry){journal->sound(entry?app::SoundEvent::rlogin_entry:app::SoundEvent::rlogin_exit);},&local_ports);
                 }catch(...){result.end=app::RloginEnd::transport_failed;}
                 credential.clear();pepper.clear();
                 if(assignment->door_termination_requested(sequence))result.end=app::RloginEnd::operator_terminated;
