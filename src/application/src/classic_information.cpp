@@ -277,7 +277,9 @@ bool show_login_thought(const MenuSessionPorts& ports) {
         const auto newline = thought.find('\n');
         auto line = thought.substr(0, newline);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        const auto visible = file_terminal_text(line);
+        const auto indent = line.find_first_not_of(" \t");
+        std::string visible(indent == line.npos ? 0 : indent, ' ');
+        if (indent != line.npos) visible += file_terminal_text(line.substr(indent));
         for (std::size_t at = 0; at < visible.size(); at += width) {
             if (at) {
                 program.operations.push_back({Op::paging_newline,{}});
