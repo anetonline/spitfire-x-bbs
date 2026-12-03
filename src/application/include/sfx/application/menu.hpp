@@ -110,7 +110,7 @@ std::string system_menu_text(std::string_view text, bool ansi);
 std::string render_menu_rows(const std::vector<MenuTextRow>& rows, bool ansi,
     const MenuPreferences& preferences, std::uint8_t board_color = 7);
 
-enum class MenuInputKind : std::uint8_t { pending, command, number, back, redraw, up, down, invalid, quick_goodbye, activate, page_up, page_down };
+enum class MenuInputKind : std::uint8_t { pending, command, number, back, redraw, up, down, invalid, quick_goodbye, activate, page_up, page_down, left, right };
 struct MenuInput { MenuInputKind kind{MenuInputKind::pending}; unsigned value{0}; };
 // Menu-reader echo only; never use for secret/editor input. A numeric hotkey
 // echoes its final raw digit because an earlier prefix was already displayed.

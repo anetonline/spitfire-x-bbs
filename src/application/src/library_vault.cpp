@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <filesystem>
 #include <memory>
+#include <iterator>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -30,7 +31,7 @@ std::string lower_ascii(std::string value) {
 std::string extension(const fs::path& name) { return lower_ascii(name.extension().u8string()); }
 bool eligible(const fs::path& name) {
     const auto ext = extension(name);
-    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg";
+    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".jxl";
 }
 bool safe_leaf(const fs::path& name) {
     const auto s = name.u8string();
@@ -88,11 +89,11 @@ public:
         } while (out.size() < 10000 && FindNextFileW(scan,&info));
         return out;
     }
-    std::optional<std::string> read(const fs::path& name) const {
+    std::optional<std::string> read(const fs::path& name, std::size_t limit) const {
         auto file=open_normal(path_/name,false);
         LARGE_INTEGER size{};
         if (!file || !GetFileSizeEx(file.get(),&size) || size.QuadPart<0 ||
-            size.QuadPart>static_cast<LONGLONG>(kMaximumTrustedDisplaySourceBytes)) return {};
+            size.QuadPart>static_cast<LONGLONG>(limit)) return {};
         std::string data(static_cast<size_t>(size.QuadPart),'\0');
         DWORD count{};
         if (!ReadFile(file.get(),data.data(),static_cast<DWORD>(data.size()),&count,nullptr) || count!=data.size()) return {};
@@ -131,13 +132,13 @@ public:
         }
         return out;
     }
-    std::optional<std::string> read(const fs::path& name) const {
+    std::optional<std::string> read(const fs::path& name, std::size_t limit) const {
         const int file=openat(fd_,name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
         if(file<0) return {};
         struct End {int fd;~End(){close(fd);} } end{file};
         struct stat st{};
         if(fstat(file,&st)!=0 || !S_ISREG(st.st_mode) || st.st_size<0 ||
-            static_cast<std::uint64_t>(st.st_size)>kMaximumTrustedDisplaySourceBytes) return {};
+            static_cast<std::uint64_t>(st.st_size)>limit) return {};
         std::string data(static_cast<size_t>(st.st_size),'\0');
         for(size_t at=0;at<data.size();) {
             const auto n=::read(file,data.data()+at,data.size()-at);
@@ -225,31 +226,71 @@ Rows text_lines(std::string_view source,size_t width,bool utf8) {
     }
     return lines;
 }
-enum class ViewExit { folder, vault_menu, disconnected };
-ViewExit view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,const std::string& bytes) {
+enum class ViewExit { folder, vault_menu, previous, next, disconnected };
+
+bool gallery_art(const Entry& entry) {
+    if (entry.directory) return false;
+    const auto ext = extension(entry.name);
+    return ext == ".ans" || ext == ".jxl";
+}
+
+ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::string_view notice,
+                  bool previous, bool next) {
+    const auto& ports = screen.p;
+    auto decoder = MenuInputDecoder::for_activation_keys('B','Q');
+    const auto command = [&](MenuInput key) -> std::optional<ViewExit> {
+        if (previous && key.kind == Key::left) return ViewExit::previous;
+        if (next && key.kind == Key::right) return ViewExit::next;
+        if (key.kind == Key::activate) return key.value == 'Q' ? ViewExit::vault_menu : ViewExit::folder;
+        return {};
+    };
+    if (!ports.write(screen.ansi ? "\x1b[0m\x1b[2J\x1b[H" : "\r\n")) return ViewExit::disconnected;
+    if (program && ports.vault_display) {
+        std::optional<ViewExit> interrupted;
+        TerminalDisplayPresentationRequest request{"vault.art",program,{}};
+        request.stop_on_input = [&](std::uint8_t byte) {
+            interrupted = command(decoder.feed(byte));
+            return interrupted.has_value();
+        };
+        const auto outcome = ports.vault_display(request);
+        if (outcome == TerminalOutcome::cancelled && interrupted) return *interrupted;
+        if (outcome != TerminalOutcome::completed) return ViewExit::disconnected;
+    } else if (!ports.write(notice)) return ViewExit::disconnected;
+
+    std::string footer;
+    const bool compact = screen.width < 60;
+    if (previous) footer += compact ? "<-  " : "[Left] Previous  ";
+    if (next) footer += compact ? "->  " : "[Right] Next  ";
+    footer += "[B] Back  [Q] Vault Main Menu";
+    const auto hint = [&] {
+        const auto position = screen.ansi ? "\x1b["+std::to_string(screen.height)+";1H\x1b[0m\x1b[K" : "\r\n";
+        return ports.write(position + footer);
+    };
+    if (!hint()) return ViewExit::disconnected;
+    for (;;) {
+        const auto key = ports.read(decoder,hint);
+        if (!key) return ViewExit::disconnected;
+        if (const auto action = command(*key)) return *action;
+    }
+}
+
+ViewExit view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,std::string bytes,
+              bool previous,bool next) {
     const auto ext=extension(entry.name);
-    const bool art=ext==".ans" || ext==".msg";
-    Rows content;
-    if(art){
-        auto program=render_library_art(bytes,ext==".msg",s.ansi?GraphicsMode::ansi:GraphicsMode::ascii,static_cast<unsigned>(s.width+1));
-        if(program && s.p.vault_display){
-            if(!s.p.write(s.ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n")) return ViewExit::disconnected;
-            char stop_key{};
-            const auto outcome=s.p.vault_display(*program,stop_key);
-            if(outcome==TerminalOutcome::cancelled && stop_key=='Q') return ViewExit::vault_menu;
-            if(outcome==TerminalOutcome::cancelled && stop_key=='B') return ViewExit::folder;
-            if(outcome!=TerminalOutcome::completed) return ViewExit::disconnected;
-            const auto hint=[&](){return s.p.write(s.ansi ? "\x1b["+std::to_string(s.height)+";1H\x1b[0m\x1b[K[B] Back  [Q] Vault Main Menu" : "\r\n[B] Back  [Q] Vault Main Menu");};
-            if(!hint()) return ViewExit::disconnected;
-            auto return_key=MenuInputDecoder::for_activation_keys('B','Q');
-            for(;;) {
-                const auto key=s.p.read(return_key,hint);
-                if(!key)return ViewExit::disconnected;
-                if(key->kind==Key::activate)return key->value=='Q' ? ViewExit::vault_menu : ViewExit::folder;
-            }
-        }
-        content.push_back(!s.ansi && ext==".ans" ? "Enable ANSI graphics to view this artwork." : "This artwork could not be displayed.");
-    }else content=text_lines(bytes,s.width,ext==".txt");
+    if (ext == ".jxl") {
+        if (!valid_jxl_display(bytes))
+            return view_art(s,nullptr,"This JPEG XL file could not be displayed.",previous,next);
+        if (!s.ansi || !s.p.vault_supports_jxl || !s.p.vault_supports_jxl())
+            return view_art(s,nullptr,"This terminal does not report JPEG XL support.",previous,next);
+        auto program = jxl_still_program(std::move(bytes));
+        return view_art(s,&program,{},previous,next);
+    }
+    if (ext == ".ans" || ext == ".msg") {
+        const auto program = render_library_art(bytes,ext==".msg",s.ansi?GraphicsMode::ansi:GraphicsMode::ascii,static_cast<unsigned>(s.width+1));
+        const auto message = !s.ansi && ext==".ans" ? "Enable ANSI graphics to view this artwork." : "This artwork could not be displayed.";
+        return view_art(s,program ? &*program : nullptr,message,previous,next);
+    }
+    auto content=text_lines(bytes,s.width,ext==".txt");
     const size_t page=s.height-4;
     const size_t last=content.size()>page?content.size()-page:0;
     size_t top=0;
@@ -348,12 +389,24 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
             if(entry.directory){
                 route.push_back(entry.name);selected.emplace_back();
             }else{
-                auto bytes=dir.read(entry.name);
-                if(!bytes)notice="File unavailable.";
-                else {
-                    const auto result=view(screen,decoder,entry,*bytes);
-                    if(result==ViewExit::disconnected)return false;
-                    if(result==ViewExit::vault_menu)vault_main();
+                auto current = entries.begin() + cursor;
+                while (true) {
+                    selected.back() = current->name;
+                    const auto limit = extension(current->name) == ".jxl" ? maximum_jxl_source_bytes : kMaximumTrustedDisplaySourceBytes;
+                    auto bytes = dir.read(current->name,limit);
+                    if (!bytes) { notice="File unavailable."; break; }
+                    auto previous = std::make_reverse_iterator(current);
+                    auto next = entries.end();
+                    if (gallery_art(*current)) {
+                        previous = std::find_if(previous,entries.rend(),gallery_art);
+                        next = std::find_if(current+1,entries.end(),gallery_art);
+                    } else previous = entries.rend();
+                    const auto action = view(screen,decoder,*current,std::move(*bytes),previous!=entries.rend(),next!=entries.end());
+                    if (action == ViewExit::next) { current=next; continue; }
+                    if (action == ViewExit::previous) { current=previous.base()-1; continue; }
+                    if (action == ViewExit::disconnected) return false;
+                    if (action == ViewExit::vault_menu) vault_main();
+                    break;
                 }
             }
             decoder.completed_action();

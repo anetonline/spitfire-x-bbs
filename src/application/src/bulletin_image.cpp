@@ -35,7 +35,6 @@ constexpr unsigned canvas_limit = 1024;
 constexpr std::string_view end_image{"\x1b\\"};
 constexpr std::size_t maximum_raster_source_bytes = 2U * 1024U * 1024U;
 constexpr std::size_t maximum_jpeg_source_bytes = 16U * 1024U * 1024U;
-constexpr std::size_t maximum_jxl_source_bytes = 512U * 1024U;
 constexpr std::string_view jxl_store{"\x1b_SyncTERM:C;S;"};
 constexpr std::string_view jxl_draw{"\x1b_SyncTERM:C;DrawJXL;"};
 constexpr std::string_view jxl_cache_prefix{"sfx-display-"};
@@ -561,12 +560,16 @@ std::string cached_jpeg_as_jxl(std::string_view source, ImageSize canvas,
 }
 
 BulletinImage make_jxl_program(TrustedDisplayAssetReadResult asset) {
-    BulletinImage result{asset.modified_utc_100ns, {}};
-    result.program.output_byte_count = jxl_display_output_size(asset.bytes.size());
-    result.program.operations.push_back({TerminalDisplayOperationKind::jxl_image, std::move(asset.bytes)});
-    return result;
+    return {asset.modified_utc_100ns, jxl_still_program(std::move(asset.bytes))};
 }
 } // namespace
+
+TerminalDisplayProgram jxl_still_program(std::string bytes) {
+    TerminalDisplayProgram program;
+    program.output_byte_count = jxl_display_output_size(bytes.size());
+    program.operations.push_back({TerminalDisplayOperationKind::jxl_image, std::move(bytes)});
+    return program;
+}
 
 bool is_bulletin_image_name(std::string_view filename) noexcept {
     return bulletin_image_extension(filename) != nullptr;

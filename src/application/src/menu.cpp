@@ -347,6 +347,8 @@ MenuInput MenuInputDecoder::feed(unsigned char byte) {
         if (byte >= 0x40U && byte <= 0x7eU) {
             const auto sequence=std::exchange(escape_,Escape::none);
             const bool clean=sequence==Escape::csi||sequence==Escape::ss3;
+            if (activation_key_ && clean && byte=='D') return {MenuInputKind::left};
+            if (activation_key_ && clean && byte=='C') return {MenuInputKind::right};
             if(page_keys_){
                 MenuInputKind navigation=MenuInputKind::pending;
                 if((sequence==Escape::page_up&&byte=='~')||(sequence==Escape::csi&&byte=='V'))navigation=MenuInputKind::page_up;

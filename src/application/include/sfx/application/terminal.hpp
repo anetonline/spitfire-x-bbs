@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -112,8 +113,8 @@ struct TerminalDisplayPresentationRequest {
     TerminalDisplayPagingPolicy paging;
     // Generated UI only. Authored artwork/message programs retain their styles.
     bool system_ui{false};
-    // Optional Vault playback control. Receives B or Q only on keyboard cancellation.
-    char* vault_stop_key{nullptr};
+    // Returning true stops paced playback on the exact byte completing a viewer command.
+    std::function<bool(std::uint8_t)> stop_on_input;
 
     TerminalDisplayPresentationRequest(
         std::string request_identity,

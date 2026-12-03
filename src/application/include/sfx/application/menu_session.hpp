@@ -86,7 +86,8 @@ struct MenuSessionPorts {
     std::function<std::optional<BulletinImage>(unsigned, unsigned, unsigned)> bulletin_jxl;
     std::function<std::string()> login_thoughts_file;
     std::filesystem::path vault_root;
-    std::function<TerminalOutcome(const TerminalDisplayProgram&,char& stop_key)> vault_display;
+    std::function<bool()> vault_supports_jxl;
+    std::function<TerminalOutcome(const TerminalDisplayPresentationRequest&)> vault_display;
 };
 // True only for a caller-requested normal Goodbye. Null/failure/cancellation
 // exits false and leaves the caller session's established lifetime owner intact.

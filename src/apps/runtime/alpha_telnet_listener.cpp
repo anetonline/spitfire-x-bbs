@@ -1481,9 +1481,8 @@ public:
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
             ports.vault_root=owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault";
-            ports.vault_display=[&](const TerminalDisplayProgram& program,char& stop_key) {
-                TerminalDisplayPresentationRequest request{"vault.art",&program,{}};
-                request.vault_stop_key=&stop_key;
+            ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
+            ports.vault_display=[&](const TerminalDisplayPresentationRequest& request) {
                 return terminal.present_display(request);
             };
             ports.login_thoughts_file=[&]() -> std::string {
