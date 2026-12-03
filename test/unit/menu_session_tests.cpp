@@ -155,7 +155,7 @@ int main(){try {
                 check(row.text.size()<=40,"help wraps at terminal width");
         }
     }
-    check(topics==86,"Help includes the QWK menu and its two logoff commands");
+    check(topics==87,"Help includes the Library Vault and QWK menu commands");
     Fixture chat_settings("Y\rN\rL\rQ\r/G\r",true);check(app::run_menu_session(chat_settings.ports)&&chat_settings.actions==2,"DND and notice keys dispatch their operations");
     Fixture page_sysop("P\r/G\r",true);check(app::run_menu_session(page_sysop.ports)&&page_sysop.actions==1,"Page Sysop key reaches its action handler");
     Fixture help_ack("?\rMZ\r/G\r",true);

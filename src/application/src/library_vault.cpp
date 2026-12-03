@@ -301,7 +301,7 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
             if(quit(*key))return true;
             if(back(*key)){
                 if(route.empty())return true;
-                route.pop_back();selected.pop_back();break;
+                route.pop_back();selected.pop_back();decoder.completed_action();break;
             }
             if(entries.empty())continue;
             if(key->kind==Key::number && key->value && key->value<=entries.size())cursor=key->value-1;

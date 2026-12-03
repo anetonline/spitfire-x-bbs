@@ -17,7 +17,7 @@ int main() {
     try {
         const app::MenuAccess ordinary{10,false,5}, sysop{999,true,5};
         constexpr std::array<std::string_view,12> expected{{
-            "MFDBCSL#WPYN?OIG/", "LCRBSEYATFW?QG/", "CLNFTRVDBUSW?MQG/",
+            "MFDCBVWNL#PS?YOIG/", "LCRBSEYATFW?QG/", "CLNFTRVDBUSW?MQG/",
             "XQG/", "NLQ", "NPQ",
             "ELWT?QG/", "PGFHSCNLE?Q", "Q", "Q", "AUDLRCQ?", "DUPQSA?G/"
         }};

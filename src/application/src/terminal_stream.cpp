@@ -622,7 +622,7 @@ TerminalOutcome StreamCallerTerminal::present_display(
             auto now = Clock::now();
             if (request.quit_playback_with_q && now >= next_key_poll) {
                 auto key = take_buffered_input(1);
-                if (key.bytes.empty()) key = stream_.read_escape_tail(1);
+                if (key.bytes.empty()) key = stream_.read_ready(1);
                 if (key.outcome != InteractiveStreamOutcome::timed_out) {
                     if (key.outcome != InteractiveStreamOutcome::completed) return output_outcome(key.outcome);
                     if (!key.bytes.empty() && (key.bytes.front() == 'Q' || key.bytes.front() == 'q'))
