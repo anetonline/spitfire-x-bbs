@@ -5,7 +5,6 @@
 #include <cerrno>
 #include <filesystem>
 #include <memory>
-#include <iterator>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -228,28 +227,36 @@ Rows text_lines(std::string_view source,size_t width,bool utf8) {
 }
 enum class ViewExit { folder, vault_menu, previous, next, disconnected };
 
-bool gallery_art(const Entry& entry) {
-    if (entry.directory) return false;
-    const auto ext = extension(entry.name);
-    return ext == ".ans" || ext == ".jxl";
-}
+struct FileNavigation {
+    bool previous;
+    bool next;
 
-ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::string_view notice,
-                  bool previous, bool next) {
-    const auto& ports = screen.p;
-    auto decoder = MenuInputDecoder::for_activation_keys('B','Q');
-    const auto command = [&](MenuInput key) -> std::optional<ViewExit> {
+    std::optional<ViewExit> command(MenuInput key) const {
         if (previous && key.kind == Key::left) return ViewExit::previous;
         if (next && key.kind == Key::right) return ViewExit::next;
         if (key.kind == Key::activate) return key.value == 'Q' ? ViewExit::vault_menu : ViewExit::folder;
         return {};
-    };
+    }
+
+    std::string footer(std::size_t width) const {
+        std::string text;
+        const bool compact = width < 60;
+        if (previous) text += compact ? "<-  " : "[Left] Previous  ";
+        if (next) text += compact ? "->  " : "[Right] Next  ";
+        return text + "[B] Back  [Q] Vault Main Menu";
+    }
+};
+
+ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::string_view notice,
+                  FileNavigation navigation) {
+    const auto& ports = screen.p;
+    auto decoder = MenuInputDecoder::for_activation_keys('B','Q');
     if (!ports.write(screen.ansi ? "\x1b[0m\x1b[2J\x1b[H" : "\r\n")) return ViewExit::disconnected;
     if (program && ports.vault_display) {
         std::optional<ViewExit> interrupted;
         TerminalDisplayPresentationRequest request{"vault.art",program,{}};
         request.stop_on_input = [&](std::uint8_t byte) {
-            interrupted = command(decoder.feed(byte));
+            interrupted = navigation.command(decoder.feed(byte));
             return interrupted.has_value();
         };
         const auto outcome = ports.vault_display(request);
@@ -257,11 +264,7 @@ ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::st
         if (outcome != TerminalOutcome::completed) return ViewExit::disconnected;
     } else if (!ports.write(notice)) return ViewExit::disconnected;
 
-    std::string footer;
-    const bool compact = screen.width < 60;
-    if (previous) footer += compact ? "<-  " : "[Left] Previous  ";
-    if (next) footer += compact ? "->  " : "[Right] Next  ";
-    footer += "[B] Back  [Q] Vault Main Menu";
+    const auto footer = navigation.footer(screen.width);
     const auto hint = [&] {
         const auto position = screen.ansi ? "\x1b["+std::to_string(screen.height)+";1H\x1b[0m\x1b[K" : "\r\n";
         return ports.write(position + footer);
@@ -270,44 +273,48 @@ ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::st
     for (;;) {
         const auto key = ports.read(decoder,hint);
         if (!key) return ViewExit::disconnected;
-        if (const auto action = command(*key)) return *action;
+        if (const auto action = navigation.command(*key)) return *action;
     }
 }
 
-ViewExit view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,std::string bytes,
-              bool previous,bool next) {
+ViewExit view(Screen& s,const Entry& entry,std::string bytes,FileNavigation navigation) {
     const auto ext=extension(entry.name);
     if (ext == ".jxl") {
         if (!valid_jxl_display(bytes))
-            return view_art(s,nullptr,"This JPEG XL file could not be displayed.",previous,next);
+            return view_art(s,nullptr,"This JPEG XL file could not be displayed.",navigation);
         if (!s.ansi || !s.p.vault_supports_jxl || !s.p.vault_supports_jxl())
-            return view_art(s,nullptr,"This terminal does not report JPEG XL support.",previous,next);
+            return view_art(s,nullptr,"This terminal does not report JPEG XL support.",navigation);
         auto program = jxl_still_program(std::move(bytes));
-        return view_art(s,&program,{},previous,next);
+        return view_art(s,&program,{},navigation);
     }
     if (ext == ".ans" || ext == ".msg") {
         const auto program = render_library_art(bytes,ext==".msg",s.ansi?GraphicsMode::ansi:GraphicsMode::ascii,static_cast<unsigned>(s.width+1));
         const auto message = !s.ansi && ext==".ans" ? "Enable ANSI graphics to view this artwork." : "This artwork could not be displayed.";
-        return view_art(s,program ? &*program : nullptr,message,previous,next);
+        return view_art(s,program ? &*program : nullptr,message,navigation);
     }
     auto content=text_lines(bytes,s.width,ext==".txt");
     const size_t page=s.height-4;
     const size_t last=content.size()>page?content.size()-page:0;
+    auto decoder=MenuInputDecoder::for_activation_keys('B','Q');
+    decoder.enable_page_keys();
+    std::string footer=navigation.footer(s.width);
+    const std::string scroll_hint="Up/Down  PgUp/PgDn";
+    const bool separate_hint=last && scroll_hint.size()+2+footer.size()>s.width;
+    if(last && !separate_hint) footer=scroll_hint+"  "+footer;
     size_t top=0;
     s.previous.clear();
     for(;;) {
         Rows rows(s.height);
         rows[0]=entry.label.substr(0,s.width);
         for(size_t i=0;i<page && top+i<content.size();++i) rows[2+i]=content[top+i];
-        rows[s.height-2]=s.width>=70 ? "Up/Down  PgUp/PgDn  [P] Prev  [N] Next  [B] Back  [Q] Vault Main Menu" : "PgUp/Dn  [B] Back  [Q] Vault Main Menu";
-        rows[s.height-2].resize(std::min(s.width,rows[s.height-2].size()));
+        if(separate_hint) rows[1]=scroll_hint;
+        rows[s.height-2]=footer;
         if(!s.draw(rows))return ViewExit::disconnected;
         auto key=s.p.read(decoder,[&]{return s.draw(rows,true);});
         if(!key)return ViewExit::disconnected;
-        if(quit(*key))return ViewExit::vault_menu;
-        if(back(*key))return ViewExit::folder;
+        if(const auto action=navigation.command(*key))return *action;
+        if(key->kind==Key::back)return ViewExit::folder;
         navigate(*key,top,last,page);
-        if(key->kind==Key::redraw)top=std::min(last,top+page);
     }
 }
 } // namespace
@@ -395,15 +402,12 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                     const auto limit = extension(current->name) == ".jxl" ? maximum_jxl_source_bytes : kMaximumTrustedDisplaySourceBytes;
                     auto bytes = dir.read(current->name,limit);
                     if (!bytes) { notice="File unavailable."; break; }
-                    auto previous = std::make_reverse_iterator(current);
-                    auto next = entries.end();
-                    if (gallery_art(*current)) {
-                        previous = std::find_if(previous,entries.rend(),gallery_art);
-                        next = std::find_if(current+1,entries.end(),gallery_art);
-                    } else previous = entries.rend();
-                    const auto action = view(screen,decoder,*current,std::move(*bytes),previous!=entries.rend(),next!=entries.end());
-                    if (action == ViewExit::next) { current=next; continue; }
-                    if (action == ViewExit::previous) { current=previous.base()-1; continue; }
+                    // Folders sort before all files, so adjacent files are direct neighbors.
+                    const FileNavigation navigation{current!=entries.begin() && !(current-1)->directory,
+                                                    current+1!=entries.end()};
+                    const auto action=view(screen,*current,std::move(*bytes),navigation);
+                    if (action == ViewExit::next) { ++current; continue; }
+                    if (action == ViewExit::previous) { --current; continue; }
                     if (action == ViewExit::disconnected) return false;
                     if (action == ViewExit::vault_menu) vault_main();
                     break;
