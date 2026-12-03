@@ -107,6 +107,10 @@
     "spitfire-x.ans": {
       "bytes": 15444,
       "sha256": "81d8732a4e49a24f80fac39b269baff797012c93b185c33bf676c6d1f8f8cfcf"
+    },
+    "thoughts.zip": {
+      "bytes": 119203,
+      "sha256": "e65349063e05cef7270f10d20490c99fb5357a4a2924a2de28018ab69e8d915b"
     }
   }
 }

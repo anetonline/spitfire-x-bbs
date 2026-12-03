@@ -1243,6 +1243,29 @@ bool TrustedDisplaySelectionResult::available() const noexcept {
         valid_rendered_trusted_display_program(*program);
 }
 
+TerminalDisplayProgram shaded_block_heading(std::string_view title, GraphicsMode graphics) {
+    TerminalDisplayProgram program;
+    using Op=TerminalDisplayOperationKind;
+    const auto add=[&](Op kind,std::string bytes={}) {
+        program.output_byte_count+=kind==Op::logical_newline ? 2U : bytes.size();
+        program.operations.push_back({kind,std::move(bytes)});
+    };
+    add(Op::logical_newline);
+    if(graphics==GraphicsMode::ansi) {
+        for(const auto* sgr:{"\x1b[0;1;30;40m","\x1b[0;37;40m","\x1b[0;1;37;40m"}) {
+            add(Op::ansi_sequence,sgr);add(Op::cp437_text,std::string(1,static_cast<char>(0xfe)));
+        }
+        add(Op::ansi_sequence,"\x1b[0;37;40m");
+        add(Op::cp437_text,std::string(" ") + std::string(title) + " ");
+        for(const auto* sgr:{"\x1b[0;1;37;40m","\x1b[0;37;40m","\x1b[0;1;30;40m"}) {
+            add(Op::ansi_sequence,sgr);add(Op::cp437_text,std::string(1,static_cast<char>(0xfe)));
+        }
+        add(Op::ansi_sequence,"\x1b[0;37;40m");
+    } else add(Op::cp437_text,std::string(title) + ":");
+    add(Op::logical_newline);add(Op::logical_newline);
+    return program;
+}
+
 bool prepare_acknowledged_display(TerminalDisplayProgram& program, GraphicsMode graphics,
     std::optional<std::uint8_t> caller_color, bool blank_line_before_prompt) {
     using Op=TerminalDisplayOperationKind;

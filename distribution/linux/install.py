@@ -503,12 +503,12 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
     for row in manifest['files']:
         rel = relative(row['path'])
         source = package / 'payload' / rel
-        display_config_seed = row['path'] in STOCK_DISPLAY_CONFIGS
-        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not display_config_seed:
+        seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS or row['path'] == 'display/thoughts.zip'
+        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not seed_when_missing:
             continue
         target = root / rel
         checked_target(root, rel)
-        if display_config_seed and target.exists():
+        if seed_when_missing and target.exists():
             continue
         if rel.parts[0] == 'docs':
             installed_hash = digest(target) if target.exists() else None
@@ -518,7 +518,7 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
             # A preserved edit never becomes its own stock baseline.
             stock_docs[row['path']] = row['sha256']
         plan.append(dict(path=row['path'], source=source,
-                         old=digest(target) if not display_config_seed and target.exists() else None,
+                         old=digest(target) if not seed_when_missing and target.exists() else None,
                          new=row['sha256'], mode=0o700 if int(row['mode'], 8) & 0o111 else 0o600))
     require(refresh_menus <= {x['path'] for x in plan}, 'Package is missing a complete stock menu pair.')
     require(any(x['path'] == 'bin/sfxweb' for x in plan) and any(x['path'] == 'spitfire-x' for x in plan), 'Package is missing its normal entry points.')

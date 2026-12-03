@@ -1480,6 +1480,12 @@ public:
                 TrustedDisplaySelector selector(*reader);return selector.select(request);
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
+            ports.login_thoughts_file=[&]() -> std::string {
+                const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
+                if (!reader) return {};
+                auto asset=reader->read_asset("thoughts.bbs",kMaximumTrustedDisplaySourceBytes);
+                return asset.code == TrustedDisplayAssetReadCode::available ? std::move(asset.bytes) : std::string{};
+            };
             ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
                 return reader ? read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;

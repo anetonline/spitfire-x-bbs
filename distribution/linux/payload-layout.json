@@ -393,6 +393,13 @@
       "case_exception": null
     },
     {
+      "source": "Display/thoughts.zip",
+      "target": "display/thoughts.zip",
+      "mode": "0644",
+      "policy": "fresh",
+      "case_exception": null
+    },
+    {
       "source": "Display/sysop.ans",
       "target": "display/sysop.ans",
       "mode": "0644",

@@ -227,6 +227,7 @@ bool valid_trusted_display_selection_request(
     const TrustedDisplaySelectionRequest& request) noexcept;
 bool valid_rendered_trusted_display_program(
     const RenderedTrustedDisplayProgram& program) noexcept;
+TerminalDisplayProgram shaded_block_heading(std::string_view title, GraphicsMode graphics);
 // Bounded, acknowledged Sysop screen; authored colors remain untouched.
 bool prepare_acknowledged_display(TerminalDisplayProgram& program, GraphicsMode graphics,
     std::optional<std::uint8_t> caller_color = std::nullopt,

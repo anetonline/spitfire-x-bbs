@@ -83,6 +83,7 @@ struct MenuSessionPorts {
     std::function<std::optional<BulletinImage>(unsigned,unsigned,unsigned,bool)> bulletin_image;
     std::function<bool()> supports_sixel;
     std::function<std::optional<BulletinImage>(unsigned, unsigned, unsigned)> bulletin_jxl;
+    std::function<std::string()> login_thoughts_file;
 };
 // True only for a caller-requested normal Goodbye. Null/failure/cancellation
 // exits false and leaves the caller session's established lifetime owner intact.

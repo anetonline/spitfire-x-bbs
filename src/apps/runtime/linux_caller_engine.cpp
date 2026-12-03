@@ -543,6 +543,12 @@ public:
             return result;
         };
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
+        ports.login_thoughts_file=[&]() -> std::string {
+            const auto reader=open_native_display_reader(root/"display");
+            if (!reader) return {};
+            auto asset=reader->read_asset("thoughts.bbs",app::kMaximumTrustedDisplaySourceBytes);
+            return asset.code == app::TrustedDisplayAssetReadCode::available ? std::move(asset.bytes) : std::string{};
+        };
         ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
             const auto reader=open_native_display_reader(root/"display");
             return reader ? app::read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;

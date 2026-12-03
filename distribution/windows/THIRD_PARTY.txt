@@ -1,6 +1,6 @@
 SPITFIRE-X BBS WINDOWS SOFTWARE CREDITS AND SOURCE
 
-This is the 1.0.0b13 Windows public beta. The Windows programs are
+This is the 1.0.0b14-rc1 private Windows test build. The Windows programs are
 unsigned. Check the supplied archive SHA-256 before running Setup.
 
 Original SFX source is under the MIT license in SFX-LICENSE.txt beside this
