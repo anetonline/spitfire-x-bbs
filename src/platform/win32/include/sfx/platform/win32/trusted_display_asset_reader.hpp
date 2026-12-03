@@ -10,6 +10,9 @@
 #include <string_view>
 
 namespace sfx::platform::win32 {
+std::unique_ptr<application::IVaultDirectory> open_vault_directory(
+    const std::filesystem::path& root, const std::vector<std::filesystem::path>& route);
+
 
 application::AnsiPlaybackSettings::PathRules ansi_playback_path_rules() noexcept;
 

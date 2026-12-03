@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 
 #include "alpha_telnet_listener.hpp"
+#include "sfx/platform/win32/trusted_display_asset_reader.hpp"
 #include "alpha_telnet_stream.hpp"
 #include "caller_configuration.hpp"
 #include "sfx/application/password_change_prompt.hpp"
@@ -1480,6 +1481,21 @@ public:
                 TrustedDisplaySelector selector(*reader);return selector.select(request);
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
+            ports.jxl_cache_directory=owner.database_path.parent_path().parent_path()/"Work";
+            ports.jxl_configuration=owner.database_path.parent_path().parent_path()/"Config"/"jxl.ini";
+            ports.open_vault_directory = [vault_root = owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault"](const auto& route) {
+                return platform::win32::open_vault_directory(vault_root, route);
+            };
+            ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
+            ports.vault_display=[&](const TerminalDisplayPresentationRequest& request) {
+                return terminal.present_display(request);
+            };
+            ports.login_thoughts_file=[&]() -> std::string {
+                const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
+                if (!reader) return {};
+                auto asset=reader->read_asset("thoughts.bbs",kMaximumTrustedDisplaySourceBytes);
+                return asset.code == TrustedDisplayAssetReadCode::available ? std::move(asset.bytes) : std::string{};
+            };
             ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
                 return reader ? read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
@@ -1489,7 +1505,7 @@ public:
                 const auto board = owner.database_path.parent_path().parent_path();
                 const auto reader=open_native_display_reader(board/"Display");
                 return reader ? read_bulletin_jxl(*reader,number,terminal,columns,rows,
-                    board/"Work",board/"Config"/"jxl.ini") : std::nullopt;
+                    ports.jxl_cache_directory,ports.jxl_configuration) : std::nullopt;
             };
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));

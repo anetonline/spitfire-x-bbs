@@ -126,12 +126,18 @@ def stock_menu_refresh(root):
         'ans': '57a1cad9e90195bbfa7807a5c083834f8d2f28ea7c21ee9ac8fbbbc02927ade6',
         'asc': '0e950dd9edc83dcf474a99c3e5beeb545e4c347df9aead9c632d72b7fc6308cd'})
     alternate_pairs = {
+        'main': {'ans': 'e39abb5d67f8cf1ad1ae9c5f18b38109c1ce31be00c342050494fa9e05afcba7', 'asc': '8c300fac36fcd8840beee19e7f2f75da0ce1a919287e1fc45b9ef2de92ffb096'},
+        'main999': {'ans': '7b987e97cbeb016fffdbee6d2fb81cd2fd12077f9dfd390cb678b4a82c8c8c16', 'asc': '8b0abeb06161bdca3e6bd2442523fbbe63dea3b1d033ffd526c0eefcca35bfaf'},
         'bulletin': {
             'ans': '0eca8eca68e26bc65346e7d34ad3cad06df8507155add2acefdb36b18682f23f',
             'asc': '8043eb04f820eccf2f91057ae6b1a1ee42136576f0fe6c271e8a75260cb619e1'},
         'sysop': {
             'ans': 'f0f87e321942b52205b7e6e2af5588fe3787c0c720298497206acfeb6dc22b98',
             'asc': '72ce0251b9495c531fa1ade62d093d69686d1bb94dfb4e20d18f85e94db6fc3a'},
+    }
+    vault_rc2_pairs = {
+        'main': {'ans': '438f4b250f1b8af194ba93fd38870f94eb1411a710b4d1a86e7874f840034b2f', 'asc': 'a3f965653faa3816c33e09d1cd09462dfbf1439c062fe2c231a4012d580fb697'},
+        'main999': {'ans': '29ad04f8ad316a51c7b59a23c0d76322bfcd877e88bac34aa3aa30115645e084', 'asc': '6ef0b7a2ab1f690c1a6aaf55e6c07813896f1ec94513f45c67bf22858f51fb0e'},
     }
     for stem, hashes in previous_pairs.items():
         pair = [stem + '.' + ext for ext in ('ans', 'asc')]
@@ -146,7 +152,7 @@ def stock_menu_refresh(root):
                     path = directory / (stem + '.' + ext)
                     checked_path(path)
                     actual[ext] = digest(path)
-                matched = actual in (hashes, alternate_pairs.get(stem))
+                matched = actual in (hashes, alternate_pairs.get(stem), vault_rc2_pairs.get(stem))
             except (OSError, RuntimeError):
                 matched = False
         if matched:
@@ -503,12 +509,12 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
     for row in manifest['files']:
         rel = relative(row['path'])
         source = package / 'payload' / rel
-        display_config_seed = row['path'] in STOCK_DISPLAY_CONFIGS
-        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not display_config_seed:
+        seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS or row['path'] == 'display/thoughts.zip'
+        if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not seed_when_missing:
             continue
         target = root / rel
         checked_target(root, rel)
-        if display_config_seed and target.exists():
+        if seed_when_missing and target.exists():
             continue
         if rel.parts[0] == 'docs':
             installed_hash = digest(target) if target.exists() else None
@@ -518,7 +524,7 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
             # A preserved edit never becomes its own stock baseline.
             stock_docs[row['path']] = row['sha256']
         plan.append(dict(path=row['path'], source=source,
-                         old=digest(target) if not display_config_seed and target.exists() else None,
+                         old=digest(target) if not seed_when_missing and target.exists() else None,
                          new=row['sha256'], mode=0o700 if int(row['mode'], 8) & 0o111 else 0o600))
     require(refresh_menus <= {x['path'] for x in plan}, 'Package is missing a complete stock menu pair.')
     require(any(x['path'] == 'bin/sfxweb' for x in plan) and any(x['path'] == 'spitfire-x' for x in plan), 'Package is missing its normal entry points.')
@@ -1045,6 +1051,7 @@ def install(package, root, upgrade=False, recover=None, backup=False, allow_down
                     require(not target.exists() and not target.is_symlink(), 'A retired program file reappeared.')
                 else:
                     require(digest(target) == row['new'], 'Installed checksum verification failed.')
+            make_folders(root / "display" / "libraryvault", root)
             make_folders(ftn, root)
             flush_folder(root)
         except Exception:

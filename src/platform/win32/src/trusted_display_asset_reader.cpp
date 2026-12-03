@@ -356,7 +356,7 @@ application::TrustedDisplayAssetReadResult Win32TrustedDisplayAssetReader::read_
     // These two fixed stock leaves contain hyphens. Do not widen the ordinary
     // include/macro filename grammar or permit arbitrary paths here.
     if ((!application::valid_trusted_display_filename(logical_identity) && !application::is_bulletin_image_name(logical_identity) && !application::is_jxl_display_name(logical_identity) &&
-            logical_identity != "bg-prelog.ans" && logical_identity != "chat-emote.txt") ||
+            logical_identity != "bg-prelog.ans" && logical_identity != "chat-emote.txt" && logical_identity != "thoughts.bbs") ||
         maximum_bytes == 0U ||
         maximum_bytes > application::bulletin_image_source_limit(logical_identity)) {
         return {TrustedDisplayAssetReadCode::invalid, {}, {}, {}};
@@ -492,6 +492,69 @@ application::TrustedDisplayAssetReadResult Win32TrustedDisplayAssetReader::read_
     } catch (...) {
         return {TrustedDisplayAssetReadCode::unavailable, {}, {}, {}};
     }
+}
+
+namespace {
+namespace fs = std::filesystem;
+ScopedHandle open_vault_handle(const fs::path& path, bool directory) {
+    HANDLE h = CreateFileW(path.c_str(), directory ? FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES : GENERIC_READ,
+        FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT|
+        (directory ? FILE_FLAG_BACKUP_SEMANTICS : 0),nullptr);
+    if (h == INVALID_HANDLE_VALUE) return {};
+    ScopedHandle file(h);
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(h,&info) || GetFileType(h) != FILE_TYPE_DISK ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory) return {};
+    return file;
+}
+class VaultDirectory final : public application::IVaultDirectory {
+    fs::path path_;
+    std::vector<ScopedHandle> held_;
+public:
+    bool open(const fs::path& root, const std::vector<fs::path>& route) {
+        path_ = root.parent_path();
+        held_.push_back(open_vault_handle(path_,true));
+        if (!held_.back().valid()) return false;
+        path_ /= root.filename();
+        held_.push_back(open_vault_handle(path_,true));
+        for (const auto& part : route) {
+            if (!held_.back().valid() || !safe_leaf(part)) return false;
+            path_ /= part;
+            held_.push_back(open_vault_handle(path_,true));
+        }
+        return held_.back().valid();
+    }
+    std::vector<application::VaultDirectoryEntry> list() const override {
+        std::vector<application::VaultDirectoryEntry> out;
+        WIN32_FIND_DATAW info{};
+        HANDLE scan = FindFirstFileW((path_/L"*").c_str(),&info);
+        if (scan == INVALID_HANDLE_VALUE) return out;
+        struct End { HANDLE h; ~End(){ FindClose(h); } } end{scan};
+        do {
+            if (!(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DEVICE|FILE_ATTRIBUTE_HIDDEN)))
+                add_entry(out,info.cFileName,(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)!=0);
+        } while (out.size() < 10000 && FindNextFileW(scan,&info));
+        return out;
+    }
+    std::optional<std::string> read(const fs::path& name, std::size_t limit) const override {
+        auto file=open_vault_handle(path_/name,false);
+        LARGE_INTEGER size{};
+        if (!file.valid() || !GetFileSizeEx(file.get(),&size) || size.QuadPart<0 ||
+            size.QuadPart>static_cast<LONGLONG>(limit)) return {};
+        std::string data(static_cast<size_t>(size.QuadPart),'\0');
+        DWORD count{};
+        if (!ReadFile(file.get(),data.data(),static_cast<DWORD>(data.size()),&count,nullptr) || count!=data.size()) return {};
+        return data;
+    }
+};
+} // namespace
+
+std::unique_ptr<application::IVaultDirectory> open_vault_directory(
+    const std::filesystem::path& root, const std::vector<std::filesystem::path>& route) {
+    auto directory = std::make_unique<VaultDirectory>();
+    if (!directory->open(root, route)) return {};
+    return directory;
 }
 
 }  // namespace sfx::platform::win32

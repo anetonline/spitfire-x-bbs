@@ -2,6 +2,7 @@
 {static_cast<int>(MenuId::main), 'F', "File Menu", "Browse files available on the BBS, download files to your computer, or upload files to share with other callers."},
 {static_cast<int>(MenuId::main), 'D', "Door Menu", "Doors are games or other programs you can use through the BBS. Open the Door Menu to choose a game or program you would like to use."},
 {static_cast<int>(MenuId::main), 'B', "Bulletins", "Read notices and information posted by the Sysop. Choose a bulletin number to read it, or check which bulletins have changed since your last logon."},
+{static_cast<int>(MenuId::main), 'V', "Library Vault", "Browse ANSI art, JPEG photos, JPEG XL stills and text zines. While viewing any file, use Left or Right for the previous or next file in the folder. Use the arrows and Enter or choose a number. B goes back. Q goes to the Vault Main Menu. Press Q there to leave the Vault."},
 {static_cast<int>(MenuId::main), 'C', "Chat Menu", "Open the Chat Menu. E enters your current room, initially the Lobby. L lists rooms and lets you change your selection. W shows Who's Online; T sends private online text."},
 {static_cast<int>(MenuId::main), 'S', "Comment to Sysop", "Send a private message to the Sysop. Use this for questions, feedback, or reporting a problem with the BBS. It is a message, not a live chat request."},
 {static_cast<int>(MenuId::main), 'L', "Locate a Caller", "Search the BBS caller directory by name. This looks for a caller's account; it does not mean the caller is online right now."},

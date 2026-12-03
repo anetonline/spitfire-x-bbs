@@ -42,6 +42,27 @@ std::string sauce(std::string body) {
 }
 int main(int argc, char** argv) {
     try {
+        {
+            const std::string glyphs = "\x0f\x10\x11\x1e\x1f";
+            const auto art = app::render_library_art(sauce("A"+glyphs+"B"), false,
+                app::GraphicsMode::ansi, 80);
+            require(art && art->operations.size()==3 && art->output_byte_count==7,
+                "DOS art glyphs each occupy one cell between adjacent text");
+            const auto& middle = art->operations[1];
+            require(middle.kind==app::TerminalDisplayOperationKind::cp437_art_glyphs &&
+                middle.bytes==glyphs && middle.playback_bps==76800,
+                "Vault preserves and paces DOS sun and pointer glyph bytes");
+            auto invalid = *art;
+            invalid.operations[1].kind = app::TerminalDisplayOperationKind::cp437_text;
+            require(!app::valid_terminal_display_program(invalid),"ordinary text still rejects controls");
+            for (char control : {'\0','\x07','\x13','\x1a','\x1b'}) {
+                invalid = *art;
+                invalid.operations[1].bytes.front()=control;
+                require(!app::valid_terminal_display_program(invalid),"art glyph run rejects non-glyph controls");
+                require(!app::render_library_art(std::string("A")+control+"B",false,app::GraphicsMode::ansi,80),
+                    "unexpected controls still reject Vault artwork");
+            }
+        }
         constexpr std::array<Id,11> menus{{Id::menu_main,Id::menu_messages,Id::menu_files,
             Id::menu_doors,Id::menu_bulletins,
             Id::menu_door_bulletins,Id::menu_chat,Id::menu_settings,Id::menu_file_groups,Id::menu_file_areas,Id::menu_batch_transfer}};

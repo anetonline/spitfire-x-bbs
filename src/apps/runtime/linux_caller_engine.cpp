@@ -1,6 +1,7 @@
 #include "netmail_center.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
 #include "linux_caller_engine.hpp"
+#include "sfx/platform/linux/trusted_display_asset_reader.hpp"
 #include "linux_hostname_lookup.hpp"
 #include "../product_version.h"
 #include "linux_caller_registry.hpp"
@@ -543,6 +544,21 @@ public:
             return result;
         };
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
+        ports.jxl_cache_directory=root/"work";
+        ports.jxl_configuration=root/"config"/"jxl.ini";
+        ports.open_vault_directory = [vault_root = root/"display"/"libraryvault"](const auto& route) {
+                return platform::linux_host::open_vault_directory(vault_root, route);
+            };
+        ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
+        ports.vault_display=[&](const app::TerminalDisplayPresentationRequest& request) {
+            return terminal.present_display(request);
+        };
+        ports.login_thoughts_file=[&]() -> std::string {
+            const auto reader=open_native_display_reader(root/"display");
+            if (!reader) return {};
+            auto asset=reader->read_asset("thoughts.bbs",app::kMaximumTrustedDisplaySourceBytes);
+            return asset.code == app::TrustedDisplayAssetReadCode::available ? std::move(asset.bytes) : std::string{};
+        };
         ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
             const auto reader=open_native_display_reader(root/"display");
             return reader ? app::read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
@@ -551,7 +567,7 @@ public:
         ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
             const auto reader=open_native_display_reader(root/"display");
             return reader ? app::read_bulletin_jxl(*reader,number,terminal,columns,rows,
-                root/"work",root/"config"/"jxl.ini") : std::nullopt;
+                ports.jxl_cache_directory,ports.jxl_configuration) : std::nullopt;
         };
         ports.display=[&](const auto& program){
             const auto rows=assignment->snapshot().terminal_rows;

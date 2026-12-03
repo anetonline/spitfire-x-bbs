@@ -563,6 +563,13 @@ std::optional<std::string_view> menu_asset_content(const std::string_view bytes)
     return bytes.substr(0,size);
 }
 
+std::optional<std::string_view> art_content(std::string_view bytes, bool ansi) {
+    if (ansi && !(bytes.size() >= 128 && bytes.substr(bytes.size()-128,7) == "SAUCE00")) {
+        while (!bytes.empty() && bytes.back() == '\0') bytes.remove_suffix(1);
+    }
+    return menu_asset_content(bytes);
+}
+
 bool apply_named_format(
     const std::string_view named_format,
     std::string& value) {
@@ -718,7 +725,7 @@ std::optional<std::size_t> safe_ansi_sequence_length(
 class TrustedDisplayRenderer final {
 public:
     TrustedDisplayRenderer(
-        ITrustedDisplayAssetReader& reader,
+        ITrustedDisplayAssetReader* reader,
         const DisplayTokenRegistry& registry,
         const TrustedDisplaySelectionRequest& request) noexcept
         : reader_(reader), registry_(registry), request_(request) {}
@@ -755,7 +762,27 @@ public:
             : std::nullopt;
     }
 
+    std::optional<TerminalDisplayProgram> art(std::string_view bytes, bool msg) {
+        const auto content = art_content(bytes,!msg);
+        if (!content || bytes.size() > kMaximumTrustedDisplaySourceBytes ||
+            (!msg && request_.graphics != GraphicsMode::ansi)) return {};
+        playback_bps_ = msg ? 0 : 76800;
+        if (msg ? !render_msg(*content) : !add_source_literal(*content, LiteralMode::vault_ansi)) return {};
+        if (msg) {
+            auto& ops = output_.operations;
+            const auto initial_size = ops.size();
+            ops.erase(std::remove_if(ops.begin(),ops.end(),[](const auto& op) {
+                return op.kind == TerminalDisplayOperationKind::pause;
+            }),ops.end());
+            output_.output_byte_count -= (initial_size-ops.size()) * control_output_bytes(TerminalDisplayOperationKind::pause);
+        }
+        if (!valid_terminal_display_program(output_)) return {};
+        return std::move(output_);
+    }
+
 private:
+    enum class LiteralMode { text, display_ansi, vault_ansi };
+
     struct MsgAttributes {
         unsigned foreground = 7U;
         unsigned background = 0U;
@@ -906,14 +933,14 @@ private:
 
     bool add_msg_text(const std::string_view literal) {
         if (literal.find_first_of("\x12\x1c") == std::string_view::npos) {
-            return add_source_literal(literal, false);
+            return add_source_literal(literal, LiteralMode::text);
         }
         // These CP437 artwork glyphs occupy control-byte positions on the wire.
         // Use printable box-drawing stand-ins so terminal control handling cannot consume them.
         std::string printable(literal);
         std::replace(printable.begin(), printable.end(), '\x12', '\xb3');
         std::replace(printable.begin(), printable.end(), '\x1c', '\xc0');
-        return add_source_literal(printable, false);
+        return add_source_literal(printable, LiteralMode::text);
     }
 
     bool add_operation(
@@ -944,7 +971,7 @@ private:
             output_.operations.push_back({kind, std::move(bytes), playback_bps_});
         }
         output_.output_byte_count += addition;
-        if(kind==TerminalDisplayOperationKind::cp437_text) {
+        if(kind==TerminalDisplayOperationKind::cp437_text || kind==TerminalDisplayOperationKind::cp437_art_glyphs) {
             text_column_ += addition;
             // Synchronet counts a full row as column zero for Ctrl-A /.
             // Let the terminal wrap rather than emitting an extra CRLF.
@@ -957,7 +984,8 @@ private:
 
     bool add_source_literal(
         const std::string_view literal,
-        const bool ansi_source) {
+        const LiteralMode mode) {
+        const bool ansi_source = mode != LiteralMode::text;
         std::string text;
         try {
             text.reserve(literal.size() +
@@ -1007,7 +1035,16 @@ private:
                 ++index;
                 continue;
             }
-            // Legacy ANSI art can contain a DLE filler byte. It has no SFX
+            if (mode == LiteralMode::vault_ansi && is_cp437_art_glyph(character)) {
+                if (!flush_text()) return false;
+                const auto start = index++;
+                while (index < literal.size() && is_cp437_art_glyph(
+                        static_cast<unsigned char>(literal[index]))) ++index;
+                if (!add_operation(TerminalDisplayOperationKind::cp437_art_glyphs,
+                        std::string(literal.substr(start, index - start)))) return false;
+                continue;
+            }
+            // Legacy ANSI display files can contain a DLE filler byte. It has no SFX
             // presentation meaning: consume it without sending a terminal control.
             if (ansi_source && character == 0x10U) { ++index; continue; }
             if(character==static_cast<unsigned char>('\t')) {
@@ -1084,7 +1121,8 @@ private:
     TrustedDisplayAssetReadResult safe_read(
         const std::string_view logical_identity) {
         try {
-            return reader_.read_asset(
+            if (!reader_) return {};
+            return reader_->read_asset(
                 logical_identity, kMaximumTrustedDisplaySourceBytes);
         } catch (...) {
             return {TrustedDisplayAssetReadCode::unavailable, {}, {}, {}};
@@ -1126,7 +1164,7 @@ private:
         logical_stack_.push_back(logical);
         file_stack_.push_back(asset.stable_file_identity);
         bool valid = true;
-        const auto content = menu_asset_content(asset.bytes);
+        const auto content = art_content(asset.bytes, ansi_source);
         if (!content.has_value()) {
             file_stack_.pop_back(); logical_stack_.pop_back(); return false;
         }
@@ -1145,7 +1183,7 @@ private:
         for (const auto& segment : parsed.segments) {
             if (!valid) break;
             if (segment.kind == DisplaySegmentKind::literal) {
-                valid = add_source_literal(segment.literal, ansi_source);
+                valid = add_source_literal(segment.literal, ansi_source ? LiteralMode::display_ansi : LiteralMode::text);
                 continue;
             }
             if (!segment.token.has_value()) {
@@ -1186,7 +1224,7 @@ private:
         return valid;
     }
 
-    ITrustedDisplayAssetReader& reader_;
+    ITrustedDisplayAssetReader* reader_;
     const DisplayTokenRegistry& registry_;
     const TrustedDisplaySelectionRequest& request_;
     TerminalDisplayProgram output_;
@@ -1241,6 +1279,29 @@ bool TrustedDisplaySelectionResult::available() const noexcept {
     return code == TrustedDisplaySelectionCode::available &&
         program.has_value() &&
         valid_rendered_trusted_display_program(*program);
+}
+
+TerminalDisplayProgram shaded_block_heading(std::string_view title, GraphicsMode graphics) {
+    TerminalDisplayProgram program;
+    using Op=TerminalDisplayOperationKind;
+    const auto add=[&](Op kind,std::string bytes={}) {
+        program.output_byte_count+=kind==Op::logical_newline ? 2U : bytes.size();
+        program.operations.push_back({kind,std::move(bytes)});
+    };
+    add(Op::logical_newline);
+    if(graphics==GraphicsMode::ansi) {
+        for(const auto* sgr:{"\x1b[0;1;30;40m","\x1b[0;37;40m","\x1b[0;1;37;40m"}) {
+            add(Op::ansi_sequence,sgr);add(Op::cp437_text,std::string(1,static_cast<char>(0xfe)));
+        }
+        add(Op::ansi_sequence,"\x1b[0;37;40m");
+        add(Op::cp437_text,std::string(" ") + std::string(title) + " ");
+        for(const auto* sgr:{"\x1b[0;1;37;40m","\x1b[0;37;40m","\x1b[0;1;30;40m"}) {
+            add(Op::ansi_sequence,sgr);add(Op::cp437_text,std::string(1,static_cast<char>(0xfe)));
+        }
+        add(Op::ansi_sequence,"\x1b[0;37;40m");
+    } else add(Op::cp437_text,std::string(title) + ":");
+    add(Op::logical_newline);add(Op::logical_newline);
+    return program;
 }
 
 bool prepare_acknowledged_display(TerminalDisplayProgram& program, GraphicsMode graphics,
@@ -1428,6 +1489,16 @@ TrustedDisplaySelector::TrustedDisplaySelector(
     ITrustedDisplayAssetReader& reader) noexcept
     : reader_(reader) {}
 
+std::optional<TerminalDisplayProgram> render_library_art(std::string_view bytes, bool msg,
+        GraphicsMode graphics, unsigned columns) {
+    TrustedDisplaySelectionRequest request;
+    request.graphics = graphics;
+    request.context.columns = std::to_string(columns);
+    const DisplayTokenRegistry registry;
+    TrustedDisplayRenderer renderer(nullptr,registry,request);
+    return renderer.art(bytes,msg);
+}
+
 std::optional<std::string_view> display_asset_content(std::string_view bytes){return menu_asset_content(bytes);}
 
 TrustedDisplaySelectionResult TrustedDisplaySelector::select(
@@ -1501,7 +1572,7 @@ TrustedDisplaySelectionResult TrustedDisplaySelector::select(
                 last = TrustedDisplaySelectionCode::invalid;
                 continue;
             }
-            TrustedDisplayRenderer renderer(reader_, registry_, request);
+            TrustedDisplayRenderer renderer(&reader_, registry_, request);
             auto program = renderer.render(read, candidate.second);
             if (!program.has_value()) {
                 last = TrustedDisplaySelectionCode::invalid;

@@ -18,6 +18,7 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,
 // No caller-account write or unread checkpoint: compare to PREVIOUS login.
 bool offer_login_newsletter(const MenuSessionPorts& ports,
     std::optional<std::int64_t> previous_login);
+bool show_login_thought(const MenuSessionPorts& ports);
 bool show_login_door_bulletin_updates(const MenuSessionPorts&);
 std::optional<std::string> run_other_board_session(const MenuSessionPorts&,ICallerTerminal&,
     const std::function<StorageResult<OtherBoardPage>(std::int64_t)>&,

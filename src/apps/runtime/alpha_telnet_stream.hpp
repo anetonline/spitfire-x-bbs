@@ -57,7 +57,7 @@ public:
         const bool synchronized=finish_gateway_output();
         const bool restored=net::set_nonblocking(socket_,false);gateway_mode_=false;return restored&&synchronized;
     }
-    application::InteractiveStreamReadResult read_ready(std::size_t maximum_bytes) {
+    application::InteractiveStreamReadResult read_ready(std::size_t maximum_bytes) override {
         using O=application::InteractiveStreamOutcome;
         if(!maximum_bytes || maximum_bytes>application::kInteractiveStreamMaximumReadBytes)return {O::failed,{}};
         if(stopping_.load())return {O::shutdown_requested,{}};

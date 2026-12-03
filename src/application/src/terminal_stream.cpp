@@ -611,6 +611,7 @@ TerminalOutcome StreamCallerTerminal::present_display(
     using namespace std::chrono_literals;
     std::uint32_t playback_bps = 0;
     Clock::time_point next_output;
+    auto next_key_poll = Clock::now() + 250ms;
     const auto write_display = [&](std::string_view bytes, bool split_text = false) {
         if (playback_bps == 0) return write_all(bytes);
         // A serial byte occupies ten bits with 8N1 framing. Use small text
@@ -619,6 +620,19 @@ TerminalOutcome StreamCallerTerminal::present_display(
         while (!bytes.empty()) {
             const auto piece = split_text ? bytes.substr(0, batch) : bytes;
             auto now = Clock::now();
+            if (request.stop_on_input && now >= next_key_poll) {
+                for (unsigned i=0; i<32; ++i) {
+                    auto key = take_buffered_input(1);
+                    if (key.bytes.empty()) key = stream_.read_ready(1);
+                    if (key.outcome == InteractiveStreamOutcome::timed_out || (key.outcome == InteractiveStreamOutcome::completed && key.bytes.empty())) {
+                        break;
+                    }
+                    if (key.outcome != InteractiveStreamOutcome::completed) return output_outcome(key.outcome);
+                    if (request.stop_on_input(key.bytes.front())) return TerminalOutcome::cancelled;
+                }
+                now = Clock::now();
+                next_key_poll = now + 250ms;
+            }
             if (now - next_output > 50ms) next_output = now;
             // Keep the cumulative deadline across small ANSI operations.
             // Check the session regularly even after a long sequence at 300 bps.
@@ -650,6 +664,10 @@ TerminalOutcome StreamCallerTerminal::present_display(
                         if(styled.size()>kTerminalMaximumDisplayOutputBytes)return TerminalOutcome::output_failure;
                         outcome=write_all(styled);
                     }else outcome = write_display(operation.bytes, true);
+                    break;
+                case TerminalDisplayOperationKind::cp437_art_glyphs:
+                    output_started = true;
+                    outcome = write_display(operation.bytes, true);
                     break;
                 case TerminalDisplayOperationKind::logical_newline:
                     output_started = true;

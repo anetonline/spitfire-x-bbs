@@ -193,6 +193,8 @@ void seed_missing_stock_menus(const Path& root, const std::wstring& owner,const 
     auto directory = open_object(root/L"Display",true);
     auto descriptor = mutable_descriptor(owner);
     platform::win32::WindowsStorageDaclPolicy policy(owner);
+    const auto vault = root/L"Display"/L"LibraryVault";
+    if (absent(vault)) create_directory(vault,descriptor.get());
     std::set<std::wstring> preserve_pair;
     for(const auto& pair:rc10_stock_pairs){const std::wstring stem=pair.stem;
         if(!absent(root/L"Display"/(stem+L".ans"))||!absent(root/L"Display"/(stem+L".asc"))){preserve_pair.insert(stem+L".ans");preserve_pair.insert(stem+L".asc");}}

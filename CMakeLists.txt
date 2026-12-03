@@ -155,6 +155,7 @@ add_library(sfx_application STATIC
     src/application/src/display.cpp
     src/application/src/bulletin_image.cpp
     src/application/src/menu.cpp
+    src/application/src/library_vault.cpp
     src/application/src/menu_session.cpp
     src/application/src/sysop_session.cpp
     src/application/src/caller_help.cpp
@@ -1280,7 +1281,8 @@ if(WIN32)
         "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/qwk.ans" "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/qwk.asc"
         "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/sysop.ans" "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/sysop.asc"
         "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/chat-emote.txt"
-        "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/spitfire-x.ans")
+        "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/spitfire-x.ans"
+        "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/thoughts.zip")
     file(GLOB_RECURSE SFX_SYSOP_DOCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/sysop/*")
     file(GLOB_RECURSE SFX_CORE_NOTICE_INPUTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/distribution/ThirdParty/*")
     add_custom_command(OUTPUT "${SFX_SETUP_PAYLOAD}/payload.rc"

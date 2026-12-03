@@ -9,20 +9,20 @@
   },
   "files": {
     "main.ans": {
-      "bytes": 1518,
-      "sha256": "e39abb5d67f8cf1ad1ae9c5f18b38109c1ce31be00c342050494fa9e05afcba7"
+      "bytes": 1656,
+      "sha256": "9a7719642c4dbb2ad879d6021950698dd0e5485a5fd3fd75958603715c011ad8"
     },
     "main.asc": {
-      "bytes": 938,
-      "sha256": "8c300fac36fcd8840beee19e7f2f75da0ce1a919287e1fc45b9ef2de92ffb096"
+      "bytes": 1016,
+      "sha256": "cf7c151d76893246496a45fbf55e5528a76e6c070424de5da3b33c5390e43f82"
     },
     "main999.ans": {
-      "bytes": 1554,
-      "sha256": "7b987e97cbeb016fffdbee6d2fb81cd2fd12077f9dfd390cb678b4a82c8c8c16"
+      "bytes": 1692,
+      "sha256": "f9077d8e32cd90029c02873ce4e41ffb027841375cbcda2bfa5bb084cdae0d93"
     },
     "main999.asc": {
-      "bytes": 938,
-      "sha256": "8b0abeb06161bdca3e6bd2442523fbbe63dea3b1d033ffd526c0eefcca35bfaf"
+      "bytes": 1016,
+      "sha256": "310839ac1311bfef6f018487f7bc978140dff925e81485b0ccdc917057f28921"
     },
     "file.ans": {
       "bytes": 1522,
@@ -107,6 +107,10 @@
     "spitfire-x.ans": {
       "bytes": 15444,
       "sha256": "81d8732a4e49a24f80fac39b269baff797012c93b185c33bf676c6d1f8f8cfcf"
+    },
+    "thoughts.zip": {
+      "bytes": 119203,
+      "sha256": "e65349063e05cef7270f10d20490c99fb5357a4a2924a2de28018ab69e8d915b"
     }
   }
 }

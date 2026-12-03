@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <limits>
+#include <random>
 
 namespace sfx::application {
 bool information_updated(const std::optional<std::int64_t>& modified,
@@ -236,6 +237,70 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
         } else feedback="Choose a bulletin number, L, N, or Enter.";
     }
 }
+bool show_login_thought(const MenuSessionPorts& ports) {
+    if (!ports.login_thoughts_file) return true;
+    const auto source = ports.login_thoughts_file();
+    std::string_view text(source);
+    if (text.substr(0, 3) == "\xef\xbb\xbf") text.remove_prefix(3);
+    if (text.empty() || text.size() > kMaximumTrustedDisplaySourceBytes) return true;
+
+    // Views refer to source for this login. Only complete, nonempty entries participate.
+    std::vector<std::string_view> entries;
+    std::size_t begin = 0;
+    std::size_t end = 0;
+    bool content = false;
+    for (std::size_t offset = 0; offset < text.size();) {
+        const auto newline = text.find('\n', offset);
+        auto line = text.substr(offset, newline == text.npos ? text.size()-offset : newline-offset);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (line == "---") {
+            if (content) entries.push_back(text.substr(begin, end-begin));
+            content = false;
+        } else if (line.find_first_not_of(" \t") != line.npos) {
+            if (!content) begin = offset;
+            end = offset + line.size();
+            content = true;
+        }
+        if (newline == text.npos) break;
+        offset = newline + 1;
+    }
+    if (content) entries.push_back(text.substr(begin, end-begin));
+    if (entries.empty()) return true;
+    static thread_local std::mt19937 random(std::random_device{}());
+    auto thought = entries[std::uniform_int_distribution<std::size_t>(0, entries.size()-1)(random)];
+    const auto state = ports.snapshot();
+    if (!state) return false;
+    auto program = shaded_block_heading("Thoughts", state->graphics);
+    const auto width = std::clamp<unsigned>(state->columns, 40, 200)-1;
+    using Op = TerminalDisplayOperationKind;
+    while (!thought.empty()) {
+        const auto newline = thought.find('\n');
+        auto line = thought.substr(0, newline);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        const auto indent = line.find_first_not_of(" \t");
+        std::string visible(indent == line.npos ? 0 : indent, ' ');
+        if (indent != line.npos) visible += file_terminal_text(line.substr(indent));
+        for (std::size_t at = 0; at < visible.size(); at += width) {
+            if (at) {
+                program.operations.push_back({Op::paging_newline,{}});
+                program.output_byte_count += 2;
+            }
+            auto cells = visible.substr(at,width);
+            program.output_byte_count += cells.size();
+            program.operations.push_back({Op::cp437_text,std::move(cells)});
+        }
+        program.operations.push_back({Op::paging_newline,{}});
+        program.output_byte_count += 2;
+        if (newline == thought.npos) break;
+        thought.remove_prefix(newline+1);
+    }
+    if (!prepare_acknowledged_display(program,state->graphics,std::uint8_t{7},true)) return true;
+    // Only Enter dismisses this page; an ordinary key cannot skip into the Main Menu.
+    for (auto& op : program.operations)
+        if (op.kind == Op::abort_enabled) op.kind = Op::abort_disabled;
+    return ports.display(program);
+}
+
 bool show_login_door_bulletin_updates(const MenuSessionPorts& ports){
     if(!ports.previous_login_utc||!ports.door_bulletin_updates)return true;
     const auto notices=ports.door_bulletin_updates(*ports.previous_login_utc);if(!notices)return false;if(notices->empty())return true;

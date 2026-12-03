@@ -64,6 +64,10 @@ public:
     virtual ~IInteractiveSessionByteStream() = default;
 
     virtual InteractiveStreamReadResult read_some(std::size_t maximum_bytes) = 0;
+    // Check for an already available key without delaying paced playback.
+    virtual InteractiveStreamReadResult read_ready(std::size_t) {
+        return {InteractiveStreamOutcome::timed_out,{}};
+    }
     // Preserve a transport poll boundary only while distinguishing bare Escape
     // from a terminal key sequence. Lifetime/cancellation checks still apply.
     virtual InteractiveStreamReadResult read_escape_tail(std::size_t maximum_bytes) {

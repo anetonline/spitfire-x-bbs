@@ -74,6 +74,41 @@ struct Terminal:app::ICallerTerminal {
     app::TerminalOutcome pause(const app::TerminalPauseRequest&)override{return app::TerminalOutcome::completed;}
 };
 int main(int argc,char** argv){try {
+    for (bool ansi : {false,true}) {
+        Fixture page("",ansi);
+        page.ports.login_thoughts_file=[] {return std::string("\xef\xbb\xbf---\r\n \r\n---\n");};
+        check(app::show_login_thought(page.ports) && page.views==0,"empty thoughts skip");
+        page.ports.login_thoughts_file=[] {return std::string("\xef\xbb\xbf---\r\nDid you know...\r\n\r\n  Caf\xc3\xa9!\r\n---\r\n");};
+        page.input="x\r";
+        WireStream wire(page);
+        app::StreamCallerTerminal terminal(wire);
+        page.ports.display=[&](const app::TerminalDisplayProgram& p) {
+            ++page.views;
+            return terminal.present_display({"login.thoughts",&p,{false,std::uint16_t{24}}})==app::TerminalOutcome::completed;
+        };
+        check(app::show_login_thought(page.ports) && page.views==1 && page.input.empty(),"thought waits through a printable key until Enter");
+        const auto prompt=page.output.find("Press <ENTER> to continue.");
+        check(prompt!=std::string::npos && page.output.find("Did you know...")<prompt &&
+            page.output.find("  Caf\x82!")<prompt && page.output.find('\a',prompt)!=std::string::npos,"thought text, indentation, UTF-8 conversion and pause");
+        if (ansi) {
+            const auto square=std::string(1,static_cast<char>(0xfe));
+            const auto heading="\x1b[0;1;30;40m"+square+"\x1b[0;37;40m"+square+"\x1b[0;1;37;40m"+square+
+                "\x1b[0;37;40m Thoughts \x1b[0;1;37;40m"+square+"\x1b[0;37;40m"+square+"\x1b[0;1;30;40m"+square;
+            check(page.output.find(heading)<prompt && page.output.find("\x1b[2J\x1b[H",prompt)!=std::string::npos,"mirrored identification blocks and post-Enter clear");
+        } else check(page.output.find("Thoughts:")<prompt && page.output.find('\x1b')==std::string::npos,"plain Thoughts screen");
+        page.input="";
+        check(!app::show_login_thought(page.ports),"disconnect at acknowledgment ends login");
+    }
+    {
+        Fixture selection("",true);
+        selection.ports.login_thoughts_file=[] {return std::string("---\nOne fish\n---\n\n---\nTwo fish\n---");};
+        for (int i=0;i<8;++i) {
+            selection.output.clear();
+            check(app::show_login_thought(selection.ports),"random selection rendered");
+            check((selection.output.find("One fish")!=std::string::npos)!=(selection.output.find("Two fish")!=std::string::npos),"one complete nonempty selection");
+        }
+    }
+
     const std::string sixel="\x1bP7;0q\"1;1;8;6#0;2;100;0;0!8~\x1b\\";
     check(app::valid_sixel_image(sixel),"valid SIXEL frame");
     check(!app::valid_sixel_image(sixel.substr(0,sixel.size()-2)),"truncated SIXEL rejected");

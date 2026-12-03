@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b13",
+  "version": "1.0.0b14",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -339,6 +339,13 @@
       "policy": "fresh",
       "kind": "source",
       "input": "distribution/Display/spitfire-x.ans"
+    },
+    {
+      "path": "display/thoughts.zip",
+      "mode": "0644",
+      "policy": "fresh",
+      "kind": "source",
+      "input": "distribution/Display/thoughts.zip"
     },
     {
       "path": "display/sysop.ans",

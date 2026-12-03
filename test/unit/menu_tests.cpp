@@ -17,7 +17,7 @@ int main() {
     try {
         const app::MenuAccess ordinary{10,false,5}, sysop{999,true,5};
         constexpr std::array<std::string_view,12> expected{{
-            "MFDBCSL#WPYN?OIG/", "LCRBSEYATFW?QG/", "CLNFTRVDBUSW?MQG/",
+            "MFDCBVWNL#PS?YOIG/", "LCRBSEYATFW?QG/", "CLNFTRVDBUSW?MQG/",
             "XQG/", "NLQ", "NPQ",
             "ELWT?QG/", "PGFHSCNLE?Q", "Q", "Q", "AUDLRCQ?", "DUPQSA?G/"
         }};
@@ -228,6 +228,19 @@ int main() {
         require(echoed(true,{1,12},"1\b12")=="1\b \b12\r\n","backspace erases a displayed prefix without losing completion");
         require(echoed(true,{1},"\x1b[A\x1b[B\x1b[C\x01").empty(),"CSI navigation and controls are never echoed as commands");
         require(echoed(true,{1},"/g\r\n")=="/G\r\n","quick Goodbye prefix is echoed once");
+        auto art_return=app::MenuInputDecoder::for_activation_keys('B','Q');
+        for(unsigned char byte:std::string("\r\r\n\n X9\x1b[A\x1bOQ")) {
+            const auto decoded=art_return.feed(byte);
+            require(decoded.kind!=Input::activate &&
+                app::menu_input_echo(byte,{},decoded,art_return.pending_text()).empty(),
+                "Enter and unrelated keys leave the finished artwork and cursor in place");
+        }
+        for(unsigned char byte:std::string("bBqQ")) {
+            const auto decoded=art_return.feed(byte);
+            require(decoded.kind==Input::activate &&
+                app::menu_input_echo(byte,{},decoded,art_return.pending_text()).empty(),
+                "either case of B or Q returns from artwork without scrolling the last row");
+        }
         for(unsigned number=1;number<=99;++number)for(bool hot:{false,true})
             require(echoed(hot,{number},std::to_string(number)+"\r\n")==std::to_string(number)+"\r\n",
                 "all Door numbers echo exactly once in hotkey and line modes");

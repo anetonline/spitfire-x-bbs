@@ -10,18 +10,15 @@ using Id = MenuId;
 using Action = MenuAction;
 const std::array<MenuDefinition,12> definitions{{
     {Id::main,"MAIN MENU","main",Id::main,{}, {
-        {'M',"Message Menu",Action::open,Id::messages},
-        {'F',"File Menu",Action::open,Id::files},
-        {'D',"Door Menu",Action::open,Id::doors},
-        {'B',"Bulletins",Action::open,Id::bulletins},
-        {'C',"Chat Menu",Action::open,Id::chat},
-        {'S',"Comment to Sysop",Action::comment_sysop}, {'L',"Locate a Caller",Action::locate_caller}, {'#',"List all Callers",Action::caller_directory},
-        {'W',"Who's On-line",Action::online}, {'P',"Page Sysop",Action::page_sysop},
-        {'Y',"Your Info / Settings",Action::open,Id::settings},
-        {'N',"BBS Newsletter"}, {'?',"System Help",Action::help},
-        {'O',"Other Bulletin Boards",Action::other_boards}, {'I',"This System's Info",Action::system_information},
-        {'G',"Goodbye / Logoff",Action::goodbye},
-        {'/',"Quick Goodbye / Logoff",Action::quick_goodbye},
+        {'M',"Message Menu",Action::open,Id::messages}, {'F',"File Menu",Action::open,Id::files},
+        {'D',"Door Menu",Action::open,Id::doors}, {'C',"Chat Lobby",Action::open,Id::chat},
+        {'B',"Bulletins",Action::open,Id::bulletins}, {'V',"Library Vault",Action::library_vault},
+        {'W',"Who's On-line",Action::online}, {'N',"BBS Newsletter"},
+        {'L',"Locate a Caller",Action::locate_caller}, {'#',"List all Callers",Action::caller_directory},
+        {'P',"Page Sysop",Action::page_sysop}, {'S',"Comment to Sysop",Action::comment_sysop},
+        {'?',"System Help",Action::help}, {'Y',"Your Info / Settings",Action::open,Id::settings},
+        {'O',"Other BBS Systems",Action::other_boards}, {'I',"This System's Info",Action::system_information},
+        {'G',"Goodbye & Logoff",Action::goodbye}, {'/',"Quick Goodbye",Action::quick_goodbye},
         {'@',"Sysop Utilities",Action::sysop_utilities,Id::main,true}}},
     {Id::messages,"MESSAGE MENU","msg",Id::main,{}, {
         {'L',"QWK / Offline Mail",Action::open,Id::qwk}, {'C',"Change Conference",Action::message_change}, {'R',"Read Messages",Action::message_read},
@@ -179,9 +176,12 @@ std::vector<MenuTextRow> builtin_menu_rows(const MenuSnapshot& snapshot,
     const bool two_columns = columns >= 80 && std::all_of(commands.begin(),commands.end(),
         [&](const std::string& text) { return text.size()+2 <= width; });
     for (std::size_t i=0; i<(two_columns ? left_count : commands.size()); ++i) {
-        auto row = commands[i];
-        if (two_columns && i+left_count < commands.size()) {
-            row.append(width-row.size(),' '); row += commands[i+left_count];
+        const bool row_order = two_columns && snapshot.menu == Id::main;
+        const auto left = row_order ? i * 2 : i;
+        const auto right = row_order ? left + 1 : i + left_count;
+        auto row = commands[left];
+        if (two_columns && right < commands.size()) {
+            row.append(width-row.size(),' '); row += commands[right];
         }
         rows.push_back({MenuTextRole::command,std::move(row)});
     }
@@ -294,12 +294,19 @@ std::string render_menu_rows(const std::vector<MenuTextRow>& rows, bool ansi,
 
 MenuInputDecoder::MenuInputDecoder(bool hotkey, bool numbered, bool quick_goodbye, bool arrow_activate) noexcept
     : hotkey_(hotkey), numbered_(numbered), quick_goodbye_(quick_goodbye),arrow_activate_(arrow_activate) {}
+MenuInputDecoder MenuInputDecoder::for_activation_keys(char primary, char alternate) noexcept {
+    MenuInputDecoder decoder;
+    decoder.activation_key_=primary;
+    decoder.alternate_key_=alternate;
+    return decoder;
+}
 void MenuInputDecoder::discard_pending() noexcept {
     text_.clear(); invalid_=false; escape_=Escape::none; discard_enter_=false; discard_lf_=true;
 }
 void MenuInputDecoder::completed_action() noexcept { discard_enter_=false; }
 void MenuInputDecoder::reset(bool hotkey, bool numbered, bool quick_goodbye, bool arrow_activate) noexcept {
     hotkey_=hotkey; numbered_=numbered; quick_goodbye_=quick_goodbye;arrow_activate_=arrow_activate;page_keys_=false;
+    activation_key_=alternate_key_=0;
     text_.clear(); invalid_=false; escape_=Escape::none;
     numeric_choices_.clear();
     // Preserve coalesced CR/LF suppression across redraws and navigation.
@@ -340,6 +347,8 @@ MenuInput MenuInputDecoder::feed(unsigned char byte) {
         if (byte >= 0x40U && byte <= 0x7eU) {
             const auto sequence=std::exchange(escape_,Escape::none);
             const bool clean=sequence==Escape::csi||sequence==Escape::ss3;
+            if (activation_key_ && clean && byte=='D') return {MenuInputKind::left};
+            if (activation_key_ && clean && byte=='C') return {MenuInputKind::right};
             if(page_keys_){
                 MenuInputKind navigation=MenuInputKind::pending;
                 if((sequence==Escape::page_up&&byte=='~')||(sequence==Escape::csi&&byte=='V'))navigation=MenuInputKind::page_up;
@@ -362,6 +371,12 @@ MenuInput MenuInputDecoder::feed(unsigned char byte) {
     }
     if (byte=='\n' && discard_lf_) { discard_lf_=false; return {}; }
     discard_lf_=false;
+    if (activation_key_) {
+        if (byte==27) escape_=Escape::start;
+        if (byte=='\r') discard_lf_=true;
+        if (byte>='a' && byte<='z') byte=static_cast<unsigned char>(byte-'a'+'A');
+        return byte==activation_key_ || byte==alternate_key_ ? MenuInput{MenuInputKind::activate,byte} : MenuInput{};
+    }
     if (byte=='\r' || byte=='\n') {
         discard_lf_=byte=='\r';
         if (discard_enter_) { discard_enter_=false; return {}; }
@@ -399,7 +414,7 @@ MenuInput MenuInputDecoder::feed(unsigned char byte) {
         discard_enter_=true;
         return {MenuInputKind::command,byte};
     }
-    if (text_.size()>=3) invalid_=true;
+    if (text_.size() >= numeric_digits_) invalid_=true;
     else text_.push_back(static_cast<char>(byte));
     if(hotkey_ && numbered_ && !invalid_ && !text_.empty() &&
         std::all_of(text_.begin(),text_.end(),[](char c){return c>='0'&&c<='9';})) {

@@ -57,6 +57,12 @@ public:
             return result;
         }
     }
+    application::InteractiveStreamReadResult read_ready(std::size_t maximum) override {
+        if (!tick_() || (guard_ && !guard_())) return {application::InteractiveStreamOutcome::cancelled,{}};
+        auto result = stream_.read_ready(std::min(maximum,std::size_t{1}));
+        if (!result.bytes.empty()) keyboard_();
+        return result;
+    }
     application::InteractiveStreamReadResult read_escape_tail(std::size_t maximum) override {
         // Same lifetime/revocation checks as ordinary modal reads, but do not
         // hide the transport's idle poll used to recognize a bare Escape.

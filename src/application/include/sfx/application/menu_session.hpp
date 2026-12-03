@@ -8,6 +8,7 @@
 #include "sfx/application/door_bulletin.hpp"
 #include "sfx/application/chat.hpp"
 #include <functional>
+#include <filesystem>
 
 namespace sfx::application {
 // Selected B console alert. No parser/mute changes or ASCII fallback.
@@ -83,9 +84,17 @@ struct MenuSessionPorts {
     std::function<std::optional<BulletinImage>(unsigned,unsigned,unsigned,bool)> bulletin_image;
     std::function<bool()> supports_sixel;
     std::function<std::optional<BulletinImage>(unsigned, unsigned, unsigned)> bulletin_jxl;
+    std::function<std::string()> login_thoughts_file;
+    std::function<std::unique_ptr<IVaultDirectory>(
+        const std::vector<std::filesystem::path>&)> open_vault_directory;
+    std::filesystem::path jxl_cache_directory;
+    std::filesystem::path jxl_configuration;
+    std::function<bool()> vault_supports_jxl;
+    std::function<TerminalOutcome(const TerminalDisplayPresentationRequest&)> vault_display;
 };
 // True only for a caller-requested normal Goodbye. Null/failure/cancellation
 // exits false and leaves the caller session's established lifetime owner intact.
+bool run_library_vault(const MenuSessionPorts&, const MenuSessionSnapshot&);
 bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu=MenuId::main,
     bool login_information=false);
 TrustedDisplayIdentity menu_display_identity(MenuId id) noexcept;

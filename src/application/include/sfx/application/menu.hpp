@@ -25,7 +25,7 @@ enum class MenuAction : std::uint8_t {
     file_upload_remove, file_download_remove, file_both_remove,
     file_upload_clear, file_download_clear, file_both_clear,
     file_upload_begin, file_download_begin, file_private, file_both_add, file_settings, chat_dnd, chat_notices, page_sysop,
-    chat_room, chat_rooms, chat_text, sysop_utilities
+    chat_room, chat_rooms, chat_text, sysop_utilities, library_vault
 };
 struct MenuCommand {
     char key;
@@ -110,7 +110,7 @@ std::string system_menu_text(std::string_view text, bool ansi);
 std::string render_menu_rows(const std::vector<MenuTextRow>& rows, bool ansi,
     const MenuPreferences& preferences, std::uint8_t board_color = 7);
 
-enum class MenuInputKind : std::uint8_t { pending, command, number, back, redraw, up, down, invalid, quick_goodbye, activate, page_up, page_down };
+enum class MenuInputKind : std::uint8_t { pending, command, number, back, redraw, up, down, invalid, quick_goodbye, activate, page_up, page_down, left, right };
 struct MenuInput { MenuInputKind kind{MenuInputKind::pending}; unsigned value{0}; };
 // Menu-reader echo only; never use for secret/editor input. A numeric hotkey
 // echoes its final raw digit because an earlier prefix was already displayed.
@@ -122,9 +122,12 @@ std::string menu_input_echo(unsigned char byte, std::string_view before,
 class MenuInputDecoder final {
 public:
     explicit MenuInputDecoder(bool hotkey = false, bool numbered = false, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
+    // Only these keys (case insensitive) activate the prompt, without menu echo.
+    static MenuInputDecoder for_activation_keys(char primary, char alternate) noexcept;
     MenuInput feed(unsigned char byte);
     MenuInput idle(); // resolve a bare Escape at a transport poll boundary
     void reset(bool hotkey, bool numbered, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
+    void set_numeric_digits(unsigned digits) noexcept { numeric_digits_ = digits; }
     void enable_page_keys() noexcept { page_keys_=true; }
     void discard_pending() noexcept;
     // A completed modal action consumed its own acknowledgment. Keep CR/LF
@@ -140,6 +143,8 @@ private:
     bool hotkey_{false}, numbered_{false}, quick_goodbye_{false}, discard_lf_{false}, discard_enter_{false};
     bool arrow_activate_{}; // Door opt-in for Right-arrow selection.
     bool page_keys_{};
+    char activation_key_{}, alternate_key_{};
+    unsigned numeric_digits_{3};
     Escape escape_{Escape::none};
     bool invalid_{false};
     std::string text_;

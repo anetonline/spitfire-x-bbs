@@ -1,4 +1,6 @@
 #pragma once
+#include <filesystem>
+#include <memory>
 
 #include "sfx/application/presentation.hpp"
 #include "sfx/application/terminal.hpp"
@@ -170,6 +172,26 @@ public:
         const TrustedDisplaySelectionRequest& request, ICallerTerminal&) { return select(request); }
 };
 
+// A Vault listing and its reads use the same opened directory. Native adapters
+// keep selection inside the board's display tree while the caller browses.
+struct VaultDirectoryEntry {
+    std::filesystem::path name;
+    std::string label;
+    bool directory;
+};
+
+class IVaultDirectory {
+public:
+    virtual ~IVaultDirectory() = default;
+    virtual std::vector<VaultDirectoryEntry> list() const = 0;
+    virtual std::optional<std::string> read(const std::filesystem::path& name,
+                                            std::size_t limit) const = 0;
+protected:
+    static bool safe_leaf(const std::filesystem::path& name);
+    static void add_entry(std::vector<VaultDirectoryEntry>& entries,
+                          const std::filesystem::path& name, bool directory);
+};
+
 enum class TrustedDisplayAssetReadCode : std::uint8_t {
     available,
     not_found,
@@ -221,12 +243,15 @@ DisplayParseResult parse_display(
 bool valid_include_filename(std::string_view filename) noexcept;
 bool valid_trusted_display_filename(std::string_view filename) noexcept;
 // Shared legacy EOF/SAUCE framing; leaves the original captured bytes intact.
+std::optional<TerminalDisplayProgram> render_library_art(std::string_view bytes, bool msg,
+    GraphicsMode graphics, unsigned columns);
 std::optional<std::string_view> display_asset_content(std::string_view bytes);
 std::string_view trusted_menu_basename(TrustedDisplayIdentity identity) noexcept;
 bool valid_trusted_display_selection_request(
     const TrustedDisplaySelectionRequest& request) noexcept;
 bool valid_rendered_trusted_display_program(
     const RenderedTrustedDisplayProgram& program) noexcept;
+TerminalDisplayProgram shaded_block_heading(std::string_view title, GraphicsMode graphics);
 // Bounded, acknowledged Sysop screen; authored colors remain untouched.
 bool prepare_acknowledged_display(TerminalDisplayProgram& program, GraphicsMode graphics,
     std::optional<std::uint8_t> caller_color = std::nullopt,

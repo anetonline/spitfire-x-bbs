@@ -132,6 +132,7 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
         if(!confirming_logoff && ports.login_message_scan && !ports.login_message_scan())return false;
         if(!confirming_logoff && ports.login_file_scan && !ports.login_file_scan())return false;
         if(!confirming_logoff && ports.door_event && !ports.door_event(DoorAutomaticEvent::logon))return false;
+        if(!confirming_logoff && !show_login_thought(ports)) return false;
     }
     std::optional<TransferPreferenceRecord> shown_transfer;
     unsigned highlighted=1;
@@ -462,6 +463,10 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
                 location=*result==ChatExit::main_menu?MenuId::main:MenuId::chat;
                 break;
             }
+            case MenuAction::library_vault:
+                if (!run_library_vault(ports,*current)) return false;
+                input.completed_action();
+                break;
             case MenuAction::help: helping=true;help_key.reset();break;
             case MenuAction::unavailable: {
                 if(location==MenuId::main && key=='N') {

@@ -608,25 +608,7 @@ private:
         const auto styled = dependencies_.terminal.set_text_style(graphics_ == GraphicsMode::ansi
             ? TerminalTextStyle::ogsf_ansi : TerminalTextStyle::plain);
         if (styled != TerminalOutcome::completed) return code_for_terminal(styled);
-        TerminalDisplayProgram identification;
-        using Op=TerminalDisplayOperationKind;
-        const auto add=[&](Op kind,std::string bytes={}) {
-            identification.output_byte_count+=kind==Op::logical_newline ? 2U : bytes.size();
-            identification.operations.push_back({kind,std::move(bytes)});
-        };
-        add(Op::logical_newline);
-        if(graphics_==GraphicsMode::ansi) {
-            for(const auto* sgr:{"\x1b[0;1;30;40m","\x1b[0;37;40m","\x1b[0;1;37;40m"}) {
-                add(Op::ansi_sequence,sgr);add(Op::cp437_text,std::string(1,static_cast<char>(0xfe)));
-            }
-            add(Op::ansi_sequence,"\x1b[0;37;40m");
-            add(Op::cp437_text," Identification required ");
-            for(const auto* sgr:{"\x1b[0;1;37;40m","\x1b[0;37;40m","\x1b[0;1;30;40m"}) {
-                add(Op::ansi_sequence,sgr);add(Op::cp437_text,std::string(1,static_cast<char>(0xfe)));
-            }
-            add(Op::ansi_sequence,"\x1b[0;37;40m");
-        } else add(Op::cp437_text,"Identification required:");
-        add(Op::logical_newline);add(Op::logical_newline);
+        const auto identification=shaded_block_heading("Identification required", graphics_);
         const auto heading=dependencies_.terminal.present_display({"prelogin.identification",&identification});
         if(heading!=TerminalOutcome::completed) return code_for_terminal(heading);
         return std::nullopt;
