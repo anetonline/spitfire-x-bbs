@@ -4,11 +4,11 @@ Spitfire-X is a bulletin board system for Windows and Linux, inspired by Mike Wo
 
 ## Download the public beta
 
-Get the Windows x86 ZIP or Linux x86-64 TAR and its SHA-256 checksum from the [v1.0.0b13 release](../../releases/tag/v1.0.0b13). Follow the README in your download to install or upgrade. Windows uses a desktop Control Panel and SFXConfig. Linux uses browser-based Sysop controls.
+Get the Windows x86 ZIP or Linux x86-64 TAR and its SHA-256 checksum from the [v1.0.0b14 release](../../releases/tag/v1.0.0b14). Follow the README in your download to install or upgrade. Windows uses a desktop Control Panel and SFXConfig. Linux uses browser-based Sysop controls.
 
 Optional SFX Doors and their installation guides are listed in the [Door catalog](doors/README.md).
 
-To build b13 from source, use the tagged source with the pinned inputs from the b7 Full Source archive as described in the build guide. See the [build guide](distribution/BUILDING.txt), [third-party notices](distribution/ThirdParty/) and [MIT license](LICENSE).
+To build b14 from source, use the tagged source with the pinned inputs from the b7 Full Source archive as described in the build guide. See the [build guide](distribution/BUILDING.txt), [third-party notices](distribution/ThirdParty/) and [MIT license](LICENSE).
 
 ![Spitfire-X BBS Windows Control Panel](screenshots/windows-control-panel-v1.0.0b1.png)
 

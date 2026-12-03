@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "90585E48B13F1067B7ACF8D4459CDE1AA8F4B008A7FC85F97776B2F75CCFCF31"
+      "sha256": "90A07EB3E51E57FF2F3987E972C362BE6CE9641809CFF1E254CF3C3620B885CB"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -22,7 +22,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "31008B959EAC530FD471DA9C87375A944D60F1514862D782B3D903E83720EBA4"
+      "sha256": "73571584C81C1A36859AAE50AF7971BC093007973554D88010523805C4F99D76"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -58,7 +58,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "75129EE4EDA0EC62724975C33297F9D541A2466D19B4F145CA0429E4E214585B"
+      "sha256": "99487CF78A08DE8F71B5A05DA6F2C6C27166A0F8ADCBD8C2B5469178562DA1F5"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",
@@ -82,7 +82,7 @@
     },
     {
       "path": "docs/sysop/updates-help.html",
-      "sha256": "1935550C438A6CC96A461F7D6A539B686477A49261FB2FCF03E2F47F05792363"
+      "sha256": "F9DCD86512E35CE44D04529161E6EAAE78A79E019A31FE4BF9793949A0114B50"
     },
     {
       "path": "docs/sysop/wiki.html",
@@ -90,7 +90,7 @@
     },
     {
       "path": "distribution/windows/README.txt",
-      "sha256": "61ADCE67D9EFE4AF581AE8DD03EFC0915B46902B8B9E3F19E535B7FA2F4190C1"
+      "sha256": "1C61D08292113CDA87D91AEA57BCABBEBD9808CE1259016C6224902DE28CBF92"
     }
   ]
 }
