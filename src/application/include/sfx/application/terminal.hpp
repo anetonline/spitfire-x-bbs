@@ -106,6 +106,7 @@ struct TerminalDisplayPresentationRequest {
     TerminalDisplayPagingPolicy paging;
     // Generated UI only. Authored artwork/message programs retain their styles.
     bool system_ui{false};
+    bool quit_playback_with_q{false};
 
     TerminalDisplayPresentationRequest(
         std::string request_identity,

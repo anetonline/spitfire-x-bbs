@@ -1480,6 +1480,12 @@ public:
                 TrustedDisplaySelector selector(*reader);return selector.select(request);
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
+            ports.vault_root=owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault";
+            ports.vault_display=[&](const TerminalDisplayProgram& program) {
+                TerminalDisplayPresentationRequest request{"vault.art",&program,{}};
+                request.quit_playback_with_q=true;
+                return terminal.present_display(request);
+            };
             ports.login_thoughts_file=[&]() -> std::string {
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
                 if (!reader) return {};

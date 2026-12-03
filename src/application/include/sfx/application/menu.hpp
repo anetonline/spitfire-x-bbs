@@ -25,7 +25,7 @@ enum class MenuAction : std::uint8_t {
     file_upload_remove, file_download_remove, file_both_remove,
     file_upload_clear, file_download_clear, file_both_clear,
     file_upload_begin, file_download_begin, file_private, file_both_add, file_settings, chat_dnd, chat_notices, page_sysop,
-    chat_room, chat_rooms, chat_text, sysop_utilities
+    chat_room, chat_rooms, chat_text, sysop_utilities, library_vault
 };
 struct MenuCommand {
     char key;
@@ -125,6 +125,7 @@ public:
     MenuInput feed(unsigned char byte);
     MenuInput idle(); // resolve a bare Escape at a transport poll boundary
     void reset(bool hotkey, bool numbered, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
+    void set_numeric_digits(unsigned digits) noexcept { numeric_digits_ = digits; }
     void enable_page_keys() noexcept { page_keys_=true; }
     void discard_pending() noexcept;
     // A completed modal action consumed its own acknowledgment. Keep CR/LF
@@ -140,6 +141,7 @@ private:
     bool hotkey_{false}, numbered_{false}, quick_goodbye_{false}, discard_lf_{false}, discard_enter_{false};
     bool arrow_activate_{}; // Door opt-in for Right-arrow selection.
     bool page_keys_{};
+    unsigned numeric_digits_{3};
     Escape escape_{Escape::none};
     bool invalid_{false};
     std::string text_;

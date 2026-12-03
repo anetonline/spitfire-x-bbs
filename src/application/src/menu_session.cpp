@@ -463,6 +463,10 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
                 location=*result==ChatExit::main_menu?MenuId::main:MenuId::chat;
                 break;
             }
+            case MenuAction::library_vault:
+                if (!run_library_vault(ports,*current)) return false;
+                input.completed_action();
+                break;
             case MenuAction::help: helping=true;help_key.reset();break;
             case MenuAction::unavailable: {
                 if(location==MenuId::main && key=='N') {

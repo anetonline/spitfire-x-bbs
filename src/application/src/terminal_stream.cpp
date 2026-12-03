@@ -611,6 +611,7 @@ TerminalOutcome StreamCallerTerminal::present_display(
     using namespace std::chrono_literals;
     std::uint32_t playback_bps = 0;
     Clock::time_point next_output;
+    auto next_key_poll = Clock::now() + 250ms;
     const auto write_display = [&](std::string_view bytes, bool split_text = false) {
         if (playback_bps == 0) return write_all(bytes);
         // A serial byte occupies ten bits with 8N1 framing. Use small text
@@ -619,6 +620,17 @@ TerminalOutcome StreamCallerTerminal::present_display(
         while (!bytes.empty()) {
             const auto piece = split_text ? bytes.substr(0, batch) : bytes;
             auto now = Clock::now();
+            if (request.quit_playback_with_q && now >= next_key_poll) {
+                auto key = take_buffered_input(1);
+                if (key.bytes.empty()) key = stream_.read_escape_tail(1);
+                if (key.outcome != InteractiveStreamOutcome::timed_out) {
+                    if (key.outcome != InteractiveStreamOutcome::completed) return output_outcome(key.outcome);
+                    if (!key.bytes.empty() && (key.bytes.front() == 'Q' || key.bytes.front() == 'q'))
+                        return TerminalOutcome::cancelled;
+                }
+                now = Clock::now();
+                next_key_poll = now + 250ms;
+            }
             if (now - next_output > 50ms) next_output = now;
             // Keep the cumulative deadline across small ANSI operations.
             // Check the session regularly even after a long sequence at 300 bps.

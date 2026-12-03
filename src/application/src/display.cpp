@@ -563,6 +563,13 @@ std::optional<std::string_view> menu_asset_content(const std::string_view bytes)
     return bytes.substr(0,size);
 }
 
+std::optional<std::string_view> art_content(std::string_view bytes, bool ansi) {
+    if (ansi && !(bytes.size() >= 128 && bytes.substr(bytes.size()-128,7) == "SAUCE00")) {
+        while (!bytes.empty() && bytes.back() == '\0') bytes.remove_suffix(1);
+    }
+    return menu_asset_content(bytes);
+}
+
 bool apply_named_format(
     const std::string_view named_format,
     std::string& value) {
@@ -718,7 +725,7 @@ std::optional<std::size_t> safe_ansi_sequence_length(
 class TrustedDisplayRenderer final {
 public:
     TrustedDisplayRenderer(
-        ITrustedDisplayAssetReader& reader,
+        ITrustedDisplayAssetReader* reader,
         const DisplayTokenRegistry& registry,
         const TrustedDisplaySelectionRequest& request) noexcept
         : reader_(reader), registry_(registry), request_(request) {}
@@ -753,6 +760,22 @@ public:
             ? std::optional<RenderedTrustedDisplayProgram>{
                   std::move(program)}
             : std::nullopt;
+    }
+
+    std::optional<TerminalDisplayProgram> art(std::string_view bytes, bool msg) {
+        const auto content = art_content(bytes,!msg);
+        if (!content || bytes.size() > kMaximumTrustedDisplaySourceBytes ||
+            (!msg && request_.graphics != GraphicsMode::ansi)) return {};
+        playback_bps_ = msg ? 0 : 76800;
+        if (msg ? !render_msg(*content) : !add_source_literal(*content,true)) return {};
+        if (msg) {
+            auto& ops = output_.operations;
+            ops.erase(std::remove_if(ops.begin(),ops.end(),[](const auto& op) {
+                return op.kind == TerminalDisplayOperationKind::pause;
+            }),ops.end());
+        }
+        if (!valid_terminal_display_program(output_)) return {};
+        return std::move(output_);
     }
 
 private:
@@ -1084,7 +1107,8 @@ private:
     TrustedDisplayAssetReadResult safe_read(
         const std::string_view logical_identity) {
         try {
-            return reader_.read_asset(
+            if (!reader_) return {};
+            return reader_->read_asset(
                 logical_identity, kMaximumTrustedDisplaySourceBytes);
         } catch (...) {
             return {TrustedDisplayAssetReadCode::unavailable, {}, {}, {}};
@@ -1126,7 +1150,7 @@ private:
         logical_stack_.push_back(logical);
         file_stack_.push_back(asset.stable_file_identity);
         bool valid = true;
-        const auto content = menu_asset_content(asset.bytes);
+        const auto content = art_content(asset.bytes, ansi_source);
         if (!content.has_value()) {
             file_stack_.pop_back(); logical_stack_.pop_back(); return false;
         }
@@ -1186,7 +1210,7 @@ private:
         return valid;
     }
 
-    ITrustedDisplayAssetReader& reader_;
+    ITrustedDisplayAssetReader* reader_;
     const DisplayTokenRegistry& registry_;
     const TrustedDisplaySelectionRequest& request_;
     TerminalDisplayProgram output_;
@@ -1451,6 +1475,16 @@ TrustedDisplaySelector::TrustedDisplaySelector(
     ITrustedDisplayAssetReader& reader) noexcept
     : reader_(reader) {}
 
+std::optional<TerminalDisplayProgram> render_library_art(std::string_view bytes, bool msg,
+        GraphicsMode graphics, unsigned columns) {
+    TrustedDisplaySelectionRequest request;
+    request.graphics = graphics;
+    request.context.columns = std::to_string(columns);
+    const DisplayTokenRegistry registry;
+    TrustedDisplayRenderer renderer(nullptr,registry,request);
+    return renderer.art(bytes,msg);
+}
+
 std::optional<std::string_view> display_asset_content(std::string_view bytes){return menu_asset_content(bytes);}
 
 TrustedDisplaySelectionResult TrustedDisplaySelector::select(
@@ -1524,7 +1558,7 @@ TrustedDisplaySelectionResult TrustedDisplaySelector::select(
                 last = TrustedDisplaySelectionCode::invalid;
                 continue;
             }
-            TrustedDisplayRenderer renderer(reader_, registry_, request);
+            TrustedDisplayRenderer renderer(&reader_, registry_, request);
             auto program = renderer.render(read, candidate.second);
             if (!program.has_value()) {
                 last = TrustedDisplaySelectionCode::invalid;

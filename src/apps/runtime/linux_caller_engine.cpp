@@ -543,6 +543,12 @@ public:
             return result;
         };
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
+        ports.vault_root=root/"display"/"libraryvault";
+        ports.vault_display=[&](const app::TerminalDisplayProgram& program) {
+            app::TerminalDisplayPresentationRequest request{"vault.art",&program,{}};
+            request.quit_playback_with_q=true;
+            return terminal.present_display(request);
+        };
         ports.login_thoughts_file=[&]() -> std::string {
             const auto reader=open_native_display_reader(root/"display");
             if (!reader) return {};

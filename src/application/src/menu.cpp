@@ -10,18 +10,15 @@ using Id = MenuId;
 using Action = MenuAction;
 const std::array<MenuDefinition,12> definitions{{
     {Id::main,"MAIN MENU","main",Id::main,{}, {
-        {'M',"Message Menu",Action::open,Id::messages},
-        {'F',"File Menu",Action::open,Id::files},
-        {'D',"Door Menu",Action::open,Id::doors},
-        {'B',"Bulletins",Action::open,Id::bulletins},
-        {'C',"Chat Menu",Action::open,Id::chat},
-        {'S',"Comment to Sysop",Action::comment_sysop}, {'L',"Locate a Caller",Action::locate_caller}, {'#',"List all Callers",Action::caller_directory},
-        {'W',"Who's On-line",Action::online}, {'P',"Page Sysop",Action::page_sysop},
-        {'Y',"Your Info / Settings",Action::open,Id::settings},
-        {'N',"BBS Newsletter"}, {'?',"System Help",Action::help},
-        {'O',"Other Bulletin Boards",Action::other_boards}, {'I',"This System's Info",Action::system_information},
-        {'G',"Goodbye / Logoff",Action::goodbye},
-        {'/',"Quick Goodbye / Logoff",Action::quick_goodbye},
+        {'M',"Message Menu",Action::open,Id::messages}, {'F',"File Menu",Action::open,Id::files},
+        {'D',"Door Menu",Action::open,Id::doors}, {'C',"Chat Lobby",Action::open,Id::chat},
+        {'B',"Bulletins",Action::open,Id::bulletins}, {'V',"Library Vault",Action::library_vault},
+        {'W',"Who's On-line",Action::online}, {'N',"BBS Newsletter"},
+        {'L',"Locate a Caller",Action::locate_caller}, {'#',"List all Callers",Action::caller_directory},
+        {'P',"Page Sysop",Action::page_sysop}, {'S',"Comment to Sysop",Action::comment_sysop},
+        {'?',"System Help",Action::help}, {'Y',"Your Info / Settings",Action::open,Id::settings},
+        {'O',"Other BBS Systems",Action::other_boards}, {'I',"This System's Info",Action::system_information},
+        {'G',"Goodbye & Logoff",Action::goodbye}, {'/',"Quick Goodbye",Action::quick_goodbye},
         {'@',"Sysop Utilities",Action::sysop_utilities,Id::main,true}}},
     {Id::messages,"MESSAGE MENU","msg",Id::main,{}, {
         {'L',"QWK / Offline Mail",Action::open,Id::qwk}, {'C',"Change Conference",Action::message_change}, {'R',"Read Messages",Action::message_read},
@@ -179,9 +176,12 @@ std::vector<MenuTextRow> builtin_menu_rows(const MenuSnapshot& snapshot,
     const bool two_columns = columns >= 80 && std::all_of(commands.begin(),commands.end(),
         [&](const std::string& text) { return text.size()+2 <= width; });
     for (std::size_t i=0; i<(two_columns ? left_count : commands.size()); ++i) {
-        auto row = commands[i];
-        if (two_columns && i+left_count < commands.size()) {
-            row.append(width-row.size(),' '); row += commands[i+left_count];
+        const bool row_order = two_columns && snapshot.menu == Id::main;
+        const auto left = row_order ? i * 2 : i;
+        const auto right = row_order ? left + 1 : i + left_count;
+        auto row = commands[left];
+        if (two_columns && right < commands.size()) {
+            row.append(width-row.size(),' '); row += commands[right];
         }
         rows.push_back({MenuTextRole::command,std::move(row)});
     }
@@ -399,7 +399,7 @@ MenuInput MenuInputDecoder::feed(unsigned char byte) {
         discard_enter_=true;
         return {MenuInputKind::command,byte};
     }
-    if (text_.size()>=3) invalid_=true;
+    if (text_.size() >= numeric_digits_) invalid_=true;
     else text_.push_back(static_cast<char>(byte));
     if(hotkey_ && numbered_ && !invalid_ && !text_.empty() &&
         std::all_of(text_.begin(),text_.end(),[](char c){return c>='0'&&c<='9';})) {

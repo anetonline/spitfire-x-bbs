@@ -126,6 +126,8 @@ def stock_menu_refresh(root):
         'ans': '57a1cad9e90195bbfa7807a5c083834f8d2f28ea7c21ee9ac8fbbbc02927ade6',
         'asc': '0e950dd9edc83dcf474a99c3e5beeb545e4c347df9aead9c632d72b7fc6308cd'})
     alternate_pairs = {
+        'main': {'ans': 'e39abb5d67f8cf1ad1ae9c5f18b38109c1ce31be00c342050494fa9e05afcba7', 'asc': '8c300fac36fcd8840beee19e7f2f75da0ce1a919287e1fc45b9ef2de92ffb096'},
+        'main999': {'ans': '7b987e97cbeb016fffdbee6d2fb81cd2fd12077f9dfd390cb678b4a82c8c8c16', 'asc': '8b0abeb06161bdca3e6bd2442523fbbe63dea3b1d033ffd526c0eefcca35bfaf'},
         'bulletin': {
             'ans': '0eca8eca68e26bc65346e7d34ad3cad06df8507155add2acefdb36b18682f23f',
             'asc': '8043eb04f820eccf2f91057ae6b1a1ee42136576f0fe6c271e8a75260cb619e1'},
@@ -1045,6 +1047,7 @@ def install(package, root, upgrade=False, recover=None, backup=False, allow_down
                     require(not target.exists() and not target.is_symlink(), 'A retired program file reappeared.')
                 else:
                     require(digest(target) == row['new'], 'Installed checksum verification failed.')
+            make_folders(root / "display" / "libraryvault", root)
             make_folders(ftn, root)
             flush_folder(root)
         except Exception:

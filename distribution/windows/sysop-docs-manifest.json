@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "E6FD4C9F4EE03A9BC9BEA5A783CBEB26C6075EBFDE21462305D212161F22AD43"
+      "sha256": "F155835AAB83AC978EFA3C1464944E24429F6ECB24D2EDCF39B93147D4D46F70"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -22,7 +22,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "58ADB9180719ABA767A018622F9C695C2D228A7246CB78A891F55A4944C0D24C"
+      "sha256": "FCD98BCA4C0716476D733EF273F2F09C1EA107A1583DA291A690E4C0809F4E3D"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -90,7 +90,7 @@
     },
     {
       "path": "distribution/windows/README.txt",
-      "sha256": "2D2A1AB2277F009F1BDC678C01553D359570539F6544A9B01CF7521CC60E8C4F"
+      "sha256": "68E2F5ECB488075B9F082B1B296CE468195BF7763E9C79E17FF64F638A89E943"
     }
   ]
 }

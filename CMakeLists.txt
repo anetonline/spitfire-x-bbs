@@ -155,6 +155,7 @@ add_library(sfx_application STATIC
     src/application/src/display.cpp
     src/application/src/bulletin_image.cpp
     src/application/src/menu.cpp
+    src/application/src/library_vault.cpp
     src/application/src/menu_session.cpp
     src/application/src/sysop_session.cpp
     src/application/src/caller_help.cpp

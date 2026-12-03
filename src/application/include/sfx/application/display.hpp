@@ -221,6 +221,8 @@ DisplayParseResult parse_display(
 bool valid_include_filename(std::string_view filename) noexcept;
 bool valid_trusted_display_filename(std::string_view filename) noexcept;
 // Shared legacy EOF/SAUCE framing; leaves the original captured bytes intact.
+std::optional<TerminalDisplayProgram> render_library_art(std::string_view bytes, bool msg,
+    GraphicsMode graphics, unsigned columns);
 std::optional<std::string_view> display_asset_content(std::string_view bytes);
 std::string_view trusted_menu_basename(TrustedDisplayIdentity identity) noexcept;
 bool valid_trusted_display_selection_request(
