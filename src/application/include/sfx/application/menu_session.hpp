@@ -86,6 +86,8 @@ struct MenuSessionPorts {
     std::function<std::optional<BulletinImage>(unsigned, unsigned, unsigned)> bulletin_jxl;
     std::function<std::string()> login_thoughts_file;
     std::filesystem::path vault_root;
+    std::filesystem::path jxl_cache_directory;
+    std::filesystem::path jxl_configuration;
     std::function<bool()> vault_supports_jxl;
     std::function<TerminalOutcome(const TerminalDisplayPresentationRequest&)> vault_display;
 };

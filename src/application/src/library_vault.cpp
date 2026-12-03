@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <filesystem>
 #include <memory>
+#include <set>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -28,9 +29,23 @@ std::string lower_ascii(std::string value) {
     return value;
 }
 std::string extension(const fs::path& name) { return lower_ascii(name.extension().u8string()); }
+bool jpeg_extension(std::string_view ext) { return ext == ".jpg" || ext == ".jpeg"; }
+
+void prefer_jpeg_originals(std::vector<Entry>& entries) {
+    std::set<std::string> originals;
+    for (const auto& entry : entries) {
+        if (!entry.directory && jpeg_extension(extension(entry.name)))
+            originals.insert(lower_ascii(entry.name.stem().u8string()));
+    }
+    entries.erase(std::remove_if(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return !entry.directory && extension(entry.name) == ".jxl" &&
+            originals.count(lower_ascii(entry.name.stem().u8string())) != 0;
+    }), entries.end());
+}
+
 bool eligible(const fs::path& name) {
     const auto ext = extension(name);
-    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".jxl";
+    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".jxl" || jpeg_extension(ext);
 }
 bool safe_leaf(const fs::path& name) {
     const auto s = name.u8string();
@@ -279,11 +294,16 @@ ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::st
 
 ViewExit view(Screen& s,const Entry& entry,std::string bytes,FileNavigation navigation) {
     const auto ext=extension(entry.name);
-    if (ext == ".jxl") {
-        if (!valid_jxl_display(bytes))
+    if (ext == ".jxl" || jpeg_extension(ext)) {
+        if (ext == ".jxl" && !valid_jxl_display(bytes))
             return view_art(s,nullptr,"This JPEG XL file could not be displayed.",navigation);
         if (!s.ansi || !s.p.vault_supports_jxl || !s.p.vault_supports_jxl())
             return view_art(s,nullptr,"This terminal does not report JPEG XL support.",navigation);
+        if (jpeg_extension(ext)) {
+            const auto program = fit_jpeg_for_jxl(bytes,static_cast<unsigned>(s.width+1),
+                static_cast<unsigned>(s.height),s.p.jxl_cache_directory,s.p.jxl_configuration);
+            return view_art(s,program ? &*program : nullptr,"This JPEG file could not be displayed.",navigation);
+        }
         auto program = jxl_still_program(std::move(bytes));
         return view_art(s,&program,{},navigation);
     }
@@ -339,6 +359,7 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
         Directory dir;
         std::vector<Entry> entries;
         if(!ports.vault_root.empty() && dir.open(ports.vault_root,route))entries=dir.list();
+        prefer_jpeg_originals(entries);
         std::sort(entries.begin(),entries.end(),[](const Entry& a,const Entry& b){
             if(a.directory!=b.directory)return a.directory;
             auto al=lower_ascii(a.label),bl=lower_ascii(b.label);
@@ -399,7 +420,10 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                 auto current = entries.begin() + cursor;
                 while (true) {
                     selected.back() = current->name;
-                    const auto limit = extension(current->name) == ".jxl" ? maximum_jxl_source_bytes : kMaximumTrustedDisplaySourceBytes;
+                    const auto ext = extension(current->name);
+                    auto limit = kMaximumTrustedDisplaySourceBytes;
+                    if (ext == ".jxl") limit = maximum_jxl_source_bytes;
+                    if (jpeg_extension(ext)) limit = maximum_jpeg_source_bytes;
                     auto bytes = dir.read(current->name,limit);
                     if (!bytes) { notice="File unavailable."; break; }
                     // Folders sort before all files, so adjacent files are direct neighbors.

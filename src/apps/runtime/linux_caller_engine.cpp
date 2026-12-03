@@ -543,6 +543,8 @@ public:
             return result;
         };
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
+        ports.jxl_cache_directory=root/"work";
+        ports.jxl_configuration=root/"config"/"jxl.ini";
         ports.vault_root=root/"display"/"libraryvault";
         ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
         ports.vault_display=[&](const app::TerminalDisplayPresentationRequest& request) {
@@ -562,7 +564,7 @@ public:
         ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
             const auto reader=open_native_display_reader(root/"display");
             return reader ? app::read_bulletin_jxl(*reader,number,terminal,columns,rows,
-                root/"work",root/"config"/"jxl.ini") : std::nullopt;
+                ports.jxl_cache_directory,ports.jxl_configuration) : std::nullopt;
         };
         ports.display=[&](const auto& program){
             const auto rows=assignment->snapshot().terminal_rows;

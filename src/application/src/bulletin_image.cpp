@@ -34,7 +34,6 @@ namespace {
 constexpr unsigned canvas_limit = 1024;
 constexpr std::string_view end_image{"\x1b\\"};
 constexpr std::size_t maximum_raster_source_bytes = 2U * 1024U * 1024U;
-constexpr std::size_t maximum_jpeg_source_bytes = 16U * 1024U * 1024U;
 constexpr std::string_view jxl_store{"\x1b_SyncTERM:C;S;"};
 constexpr std::string_view jxl_draw{"\x1b_SyncTERM:C;DrawJXL;"};
 constexpr std::string_view jxl_cache_prefix{"sfx-display-"};
@@ -638,6 +637,20 @@ std::optional<BulletinImage> read_jxl_display(ITrustedDisplayAssetReader& reader
     return make_jxl_program(std::move(asset));
 }
 
+std::optional<TerminalDisplayProgram> fit_jpeg_for_jxl(std::string_view source,
+    unsigned columns, unsigned rows, const std::filesystem::path& cache_directory,
+    const std::filesystem::path& configuration) {
+    if (source.size() > maximum_jpeg_source_bytes || !matches_format(source, ImageFormat::jpeg)) return {};
+    try {
+        const auto canvas = jxl_fit_canvas(columns, rows, jxl_height_percent(configuration));
+        auto image = cached_jpeg_as_jxl(source, canvas, cache_directory);
+        if (!image.empty()) return jxl_still_program(std::move(image));
+    } catch (const std::bad_alloc&) {
+        return {};
+    }
+    return {};
+}
+
 std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reader,
     unsigned number, ICallerTerminal& terminal, unsigned columns, unsigned rows,
     const std::filesystem::path& cache_directory, const std::filesystem::path& configuration) {
@@ -653,15 +666,8 @@ std::optional<BulletinImage> read_bulletin_jxl(ITrustedDisplayAssetReader& reade
         auto asset = reader.read_asset(leaf, maximum_jpeg_source_bytes);
         if (asset.code != TrustedDisplayAssetReadCode::available || !matches_format(asset.bytes, ImageFormat::jpeg))
             continue;
-        try {
-            const auto canvas = jxl_fit_canvas(columns, rows, jxl_height_percent(configuration));
-            auto jxl = cached_jpeg_as_jxl(asset.bytes, canvas, cache_directory);
-            if (jxl.empty()) continue;
-            asset.bytes = std::move(jxl);
-            return make_jxl_program(std::move(asset));
-        } catch (const std::bad_alloc&) {
-            return {};
-        }
+        if (auto program = fit_jpeg_for_jxl(asset.bytes, columns, rows, cache_directory, configuration))
+            return BulletinImage{asset.modified_utc_100ns, std::move(*program)};
     }
     return {};
 }

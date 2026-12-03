@@ -13,6 +13,10 @@ struct BulletinImage {
 
 bool is_bulletin_image_name(std::string_view filename) noexcept;
 bool is_jxl_display_name(std::string_view filename) noexcept;
+inline constexpr std::size_t maximum_jpeg_source_bytes = 16U * 1024U * 1024U;
+std::optional<TerminalDisplayProgram> fit_jpeg_for_jxl(std::string_view source,
+    unsigned columns, unsigned rows, const std::filesystem::path& cache_directory,
+    const std::filesystem::path& configuration);
 inline constexpr std::size_t maximum_jxl_source_bytes = 512U * 1024U;
 TerminalDisplayProgram jxl_still_program(std::string bytes);
 bool valid_jxl_display(std::string_view bytes) noexcept;

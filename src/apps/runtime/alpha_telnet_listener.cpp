@@ -1480,6 +1480,8 @@ public:
                 TrustedDisplaySelector selector(*reader);return selector.select(request);
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
+            ports.jxl_cache_directory=owner.database_path.parent_path().parent_path()/"Work";
+            ports.jxl_configuration=owner.database_path.parent_path().parent_path()/"Config"/"jxl.ini";
             ports.vault_root=owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault";
             ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
             ports.vault_display=[&](const TerminalDisplayPresentationRequest& request) {
@@ -1500,7 +1502,7 @@ public:
                 const auto board = owner.database_path.parent_path().parent_path();
                 const auto reader=open_native_display_reader(board/"Display");
                 return reader ? read_bulletin_jxl(*reader,number,terminal,columns,rows,
-                    board/"Work",board/"Config"/"jxl.ini") : std::nullopt;
+                    ports.jxl_cache_directory,ports.jxl_configuration) : std::nullopt;
             };
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));
