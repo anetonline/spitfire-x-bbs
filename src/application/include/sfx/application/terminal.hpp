@@ -78,8 +78,14 @@ enum class TerminalDisplayOperationKind : std::uint8_t {
     abort_disabled,
     abort_enabled,
     sixel_image,
-    jxl_image
+    jxl_image,
+    cp437_art_glyphs
 };
+
+// ANSI-BBS uses these five low CP437 bytes for a sun and four pointers.
+constexpr bool is_cp437_art_glyph(unsigned char byte) noexcept {
+    return (byte >= 0x0f && byte <= 0x11) || byte == 0x1e || byte == 0x1f;
+}
 
 struct TerminalDisplayOperation {
     TerminalDisplayOperationKind kind{TerminalDisplayOperationKind::cp437_text};
@@ -106,7 +112,8 @@ struct TerminalDisplayPresentationRequest {
     TerminalDisplayPagingPolicy paging;
     // Generated UI only. Authored artwork/message programs retain their styles.
     bool system_ui{false};
-    bool quit_playback_with_q{false};
+    // Optional Vault playback control. Receives B or Q only on keyboard cancellation.
+    char* vault_stop_key{nullptr};
 
     TerminalDisplayPresentationRequest(
         std::string request_identity,

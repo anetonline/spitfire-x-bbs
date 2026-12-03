@@ -10,19 +10,19 @@
   "files": {
     "main.ans": {
       "bytes": 1656,
-      "sha256": "438f4b250f1b8af194ba93fd38870f94eb1411a710b4d1a86e7874f840034b2f"
+      "sha256": "9a7719642c4dbb2ad879d6021950698dd0e5485a5fd3fd75958603715c011ad8"
     },
     "main.asc": {
       "bytes": 1016,
-      "sha256": "a3f965653faa3816c33e09d1cd09462dfbf1439c062fe2c231a4012d580fb697"
+      "sha256": "cf7c151d76893246496a45fbf55e5528a76e6c070424de5da3b33c5390e43f82"
     },
     "main999.ans": {
       "bytes": 1692,
-      "sha256": "29ad04f8ad316a51c7b59a23c0d76322bfcd877e88bac34aa3aa30115645e084"
+      "sha256": "f9077d8e32cd90029c02873ce4e41ffb027841375cbcda2bfa5bb084cdae0d93"
     },
     "main999.asc": {
       "bytes": 1016,
-      "sha256": "6ef0b7a2ab1f690c1a6aaf55e6c07813896f1ec94513f45c67bf22858f51fb0e"
+      "sha256": "310839ac1311bfef6f018487f7bc978140dff925e81485b0ccdc917057f28921"
     },
     "file.ans": {
       "bytes": 1522,

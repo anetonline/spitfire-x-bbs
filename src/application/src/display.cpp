@@ -767,7 +767,7 @@ public:
         if (!content || bytes.size() > kMaximumTrustedDisplaySourceBytes ||
             (!msg && request_.graphics != GraphicsMode::ansi)) return {};
         playback_bps_ = msg ? 0 : 76800;
-        if (msg ? !render_msg(*content) : !add_source_literal(*content,true)) return {};
+        if (msg ? !render_msg(*content) : !add_source_literal(*content, LiteralMode::vault_ansi)) return {};
         if (msg) {
             auto& ops = output_.operations;
             const auto initial_size = ops.size();
@@ -781,6 +781,8 @@ public:
     }
 
 private:
+    enum class LiteralMode { text, display_ansi, vault_ansi };
+
     struct MsgAttributes {
         unsigned foreground = 7U;
         unsigned background = 0U;
@@ -931,14 +933,14 @@ private:
 
     bool add_msg_text(const std::string_view literal) {
         if (literal.find_first_of("\x12\x1c") == std::string_view::npos) {
-            return add_source_literal(literal, false);
+            return add_source_literal(literal, LiteralMode::text);
         }
         // These CP437 artwork glyphs occupy control-byte positions on the wire.
         // Use printable box-drawing stand-ins so terminal control handling cannot consume them.
         std::string printable(literal);
         std::replace(printable.begin(), printable.end(), '\x12', '\xb3');
         std::replace(printable.begin(), printable.end(), '\x1c', '\xc0');
-        return add_source_literal(printable, false);
+        return add_source_literal(printable, LiteralMode::text);
     }
 
     bool add_operation(
@@ -969,7 +971,7 @@ private:
             output_.operations.push_back({kind, std::move(bytes), playback_bps_});
         }
         output_.output_byte_count += addition;
-        if(kind==TerminalDisplayOperationKind::cp437_text) {
+        if(kind==TerminalDisplayOperationKind::cp437_text || kind==TerminalDisplayOperationKind::cp437_art_glyphs) {
             text_column_ += addition;
             // Synchronet counts a full row as column zero for Ctrl-A /.
             // Let the terminal wrap rather than emitting an extra CRLF.
@@ -982,7 +984,8 @@ private:
 
     bool add_source_literal(
         const std::string_view literal,
-        const bool ansi_source) {
+        const LiteralMode mode) {
+        const bool ansi_source = mode != LiteralMode::text;
         std::string text;
         try {
             text.reserve(literal.size() +
@@ -1032,7 +1035,16 @@ private:
                 ++index;
                 continue;
             }
-            // Legacy ANSI art can contain a DLE filler byte. It has no SFX
+            if (mode == LiteralMode::vault_ansi && is_cp437_art_glyph(character)) {
+                if (!flush_text()) return false;
+                const auto start = index++;
+                while (index < literal.size() && is_cp437_art_glyph(
+                        static_cast<unsigned char>(literal[index]))) ++index;
+                if (!add_operation(TerminalDisplayOperationKind::cp437_art_glyphs,
+                        std::string(literal.substr(start, index - start)))) return false;
+                continue;
+            }
+            // Legacy ANSI display files can contain a DLE filler byte. It has no SFX
             // presentation meaning: consume it without sending a terminal control.
             if (ansi_source && character == 0x10U) { ++index; continue; }
             if(character==static_cast<unsigned char>('\t')) {
@@ -1171,7 +1183,7 @@ private:
         for (const auto& segment : parsed.segments) {
             if (!valid) break;
             if (segment.kind == DisplaySegmentKind::literal) {
-                valid = add_source_literal(segment.literal, ansi_source);
+                valid = add_source_literal(segment.literal, ansi_source ? LiteralMode::display_ansi : LiteralMode::text);
                 continue;
             }
             if (!segment.token.has_value()) {

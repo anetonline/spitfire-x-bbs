@@ -294,12 +294,19 @@ std::string render_menu_rows(const std::vector<MenuTextRow>& rows, bool ansi,
 
 MenuInputDecoder::MenuInputDecoder(bool hotkey, bool numbered, bool quick_goodbye, bool arrow_activate) noexcept
     : hotkey_(hotkey), numbered_(numbered), quick_goodbye_(quick_goodbye),arrow_activate_(arrow_activate) {}
+MenuInputDecoder MenuInputDecoder::for_activation_keys(char primary, char alternate) noexcept {
+    MenuInputDecoder decoder;
+    decoder.activation_key_=primary;
+    decoder.alternate_key_=alternate;
+    return decoder;
+}
 void MenuInputDecoder::discard_pending() noexcept {
     text_.clear(); invalid_=false; escape_=Escape::none; discard_enter_=false; discard_lf_=true;
 }
 void MenuInputDecoder::completed_action() noexcept { discard_enter_=false; }
 void MenuInputDecoder::reset(bool hotkey, bool numbered, bool quick_goodbye, bool arrow_activate) noexcept {
     hotkey_=hotkey; numbered_=numbered; quick_goodbye_=quick_goodbye;arrow_activate_=arrow_activate;page_keys_=false;
+    activation_key_=alternate_key_=0;
     text_.clear(); invalid_=false; escape_=Escape::none;
     numeric_choices_.clear();
     // Preserve coalesced CR/LF suppression across redraws and navigation.
@@ -362,6 +369,12 @@ MenuInput MenuInputDecoder::feed(unsigned char byte) {
     }
     if (byte=='\n' && discard_lf_) { discard_lf_=false; return {}; }
     discard_lf_=false;
+    if (activation_key_) {
+        if (byte==27) escape_=Escape::start;
+        if (byte=='\r') discard_lf_=true;
+        if (byte>='a' && byte<='z') byte=static_cast<unsigned char>(byte-'a'+'A');
+        return byte==activation_key_ || byte==alternate_key_ ? MenuInput{MenuInputKind::activate,byte} : MenuInput{};
+    }
     if (byte=='\r' || byte=='\n') {
         discard_lf_=byte=='\r';
         if (discard_enter_) { discard_enter_=false; return {}; }

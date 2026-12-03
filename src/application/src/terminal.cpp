@@ -268,6 +268,11 @@ bool valid_terminal_display_program(
                 if (!valid_cp437_display_text(operation.bytes)) return false;
                 addition = operation.bytes.size();
                 break;
+            case TerminalDisplayOperationKind::cp437_art_glyphs:
+                if (operation.bytes.empty() || !std::all_of(operation.bytes.begin(),
+                        operation.bytes.end(), is_cp437_art_glyph)) return false;
+                addition = operation.bytes.size();
+                break;
             case TerminalDisplayOperationKind::logical_newline:
             case TerminalDisplayOperationKind::paging_newline:
                 if (!operation.bytes.empty()) return false;

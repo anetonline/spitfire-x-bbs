@@ -122,6 +122,8 @@ std::string menu_input_echo(unsigned char byte, std::string_view before,
 class MenuInputDecoder final {
 public:
     explicit MenuInputDecoder(bool hotkey = false, bool numbered = false, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
+    // Only these keys (case insensitive) activate the prompt, without menu echo.
+    static MenuInputDecoder for_activation_keys(char primary, char alternate) noexcept;
     MenuInput feed(unsigned char byte);
     MenuInput idle(); // resolve a bare Escape at a transport poll boundary
     void reset(bool hotkey, bool numbered, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
@@ -141,6 +143,7 @@ private:
     bool hotkey_{false}, numbered_{false}, quick_goodbye_{false}, discard_lf_{false}, discard_enter_{false};
     bool arrow_activate_{}; // Door opt-in for Right-arrow selection.
     bool page_keys_{};
+    char activation_key_{}, alternate_key_{};
     unsigned numeric_digits_{3};
     Escape escape_{Escape::none};
     bool invalid_{false};

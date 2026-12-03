@@ -1,4 +1,5 @@
 #include "sfx/application/control_panel.hpp"
+#include "sfx/application/terminal.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -378,8 +379,7 @@ void ControlPanelTerminalMirror::consume(const std::string_view bytes) noexcept 
             // expansion by the original tab stop, not the clamped cursor.
             const auto count = 8U - column_ % 8U;
             for (std::size_t index = 0; index < count; ++index) put(0x20);
-        } else if (byte == 0x0fU) {
-            // Match ANSI-BBS SI display, including the caller music cleanup.
+        } else if (is_cp437_art_glyph(byte)) {
             put(byte);
         } else if (byte >= 0x20U && byte != 0x7fU) {
             put(byte);

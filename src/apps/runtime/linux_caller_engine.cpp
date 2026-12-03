@@ -544,9 +544,9 @@ public:
         };
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
         ports.vault_root=root/"display"/"libraryvault";
-        ports.vault_display=[&](const app::TerminalDisplayProgram& program) {
+        ports.vault_display=[&](const app::TerminalDisplayProgram& program,char& stop_key) {
             app::TerminalDisplayPresentationRequest request{"vault.art",&program,{}};
-            request.quit_playback_with_q=true;
+            request.vault_stop_key=&stop_key;
             return terminal.present_display(request);
         };
         ports.login_thoughts_file=[&]() -> std::string {

@@ -176,9 +176,23 @@ struct Screen {
         return p.write(out);
     }
 };
-std::string title(const Screen& s){
-    return s.ansi ? "\x1b[1;30m>>>>\x1b[0;37m SFX Library Vault \x1b[1;30m<<<<\x1b[0m" :
-        ">>>> SFX Library Vault <<<<";
+void draw_folder_heading(Rows& rows,bool ansi) {
+    const std::string label=" SFX Library Vault ";
+    const size_t inner_width=label.size()+10; // Eight chevrons and two margins.
+    if(ansi) {
+        const auto dark=menu_text_sgr(8),gray=menu_text_sgr(7),white=menu_text_sgr(15);
+        const std::string rule(inner_width,'\xcd');
+        rows[0]=dark+"\xd5"+rule+"\xb8\x1b[0m";
+        rows[1]=dark+"\xb3 >"+gray+">>"+white+">"+gray+label+
+            white+"<"+gray+"<<"+dark+"< \xb3\x1b[0m";
+        rows[2]=dark+"\xd4"+rule+"\xbe\x1b[0m";
+    } else {
+        rows[0]="+"+std::string(inner_width,'=')+"+";
+        rows[1]="| >>>>"+label+"<<<< |";
+        rows[2]=rows[0];
+    }
+    // The compact ASCII renderer skips empty strings. Keep the intended blank line.
+    rows[3]=" ";
 }
 using Key=MenuInputKind;
 bool quit(MenuInput k){ return k.kind==Key::command && k.value=='Q'; }
@@ -211,20 +225,28 @@ Rows text_lines(std::string_view source,size_t width,bool utf8) {
     }
     return lines;
 }
-bool view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,const std::string& bytes) {
+enum class ViewExit { folder, vault_menu, disconnected };
+ViewExit view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,const std::string& bytes) {
     const auto ext=extension(entry.name);
     const bool art=ext==".ans" || ext==".msg";
     Rows content;
     if(art){
         auto program=render_library_art(bytes,ext==".msg",s.ansi?GraphicsMode::ansi:GraphicsMode::ascii,static_cast<unsigned>(s.width+1));
         if(program && s.p.vault_display){
-            if(!s.p.write(s.ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n")) return false;
-            const auto outcome=s.p.vault_display(*program);
-            if(outcome==TerminalOutcome::cancelled) return true;
-            if(outcome!=TerminalOutcome::completed) return false;
-            const auto hint=[&](){return s.p.write(s.ansi ? "\x1b["+std::to_string(s.height)+";1H\x1b[0m\x1b[K[Q] Return to Library Vault" : "\r\n[Q] Return to Library Vault");};
-            if(!hint()) return false;
-            for(;;){auto key=s.p.read(decoder,hint);if(!key)return false;if(quit(*key)||back(*key))return true;}
+            if(!s.p.write(s.ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n")) return ViewExit::disconnected;
+            char stop_key{};
+            const auto outcome=s.p.vault_display(*program,stop_key);
+            if(outcome==TerminalOutcome::cancelled && stop_key=='Q') return ViewExit::vault_menu;
+            if(outcome==TerminalOutcome::cancelled && stop_key=='B') return ViewExit::folder;
+            if(outcome!=TerminalOutcome::completed) return ViewExit::disconnected;
+            const auto hint=[&](){return s.p.write(s.ansi ? "\x1b["+std::to_string(s.height)+";1H\x1b[0m\x1b[K[B] Back  [Q] Vault Main Menu" : "\r\n[B] Back  [Q] Vault Main Menu");};
+            if(!hint()) return ViewExit::disconnected;
+            auto return_key=MenuInputDecoder::for_activation_keys('B','Q');
+            for(;;) {
+                const auto key=s.p.read(return_key,hint);
+                if(!key)return ViewExit::disconnected;
+                if(key->kind==Key::activate)return key->value=='Q' ? ViewExit::vault_menu : ViewExit::folder;
+            }
         }
         content.push_back(!s.ansi && ext==".ans" ? "Enable ANSI graphics to view this artwork." : "This artwork could not be displayed.");
     }else content=text_lines(bytes,s.width,ext==".txt");
@@ -236,12 +258,13 @@ bool view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,const std::stri
         Rows rows(s.height);
         rows[0]=entry.label.substr(0,s.width);
         for(size_t i=0;i<page && top+i<content.size();++i) rows[2+i]=content[top+i];
-        rows[s.height-2]="Up/Down  PgUp/PgDn  [P] Prev  [N] Next  [Q] Back";
+        rows[s.height-2]=s.width>=70 ? "Up/Down  PgUp/PgDn  [P] Prev  [N] Next  [B] Back  [Q] Vault Main Menu" : "PgUp/Dn  [B] Back  [Q] Vault Main Menu";
         rows[s.height-2].resize(std::min(s.width,rows[s.height-2].size()));
-        if(!s.draw(rows))return false;
+        if(!s.draw(rows))return ViewExit::disconnected;
         auto key=s.p.read(decoder,[&]{return s.draw(rows,true);});
-        if(!key)return false;
-        if(quit(*key)||back(*key))return true;
+        if(!key)return ViewExit::disconnected;
+        if(quit(*key))return ViewExit::vault_menu;
+        if(back(*key))return ViewExit::folder;
         navigate(*key,top,last,page);
         if(key->kind==Key::redraw)top=std::min(last,top+page);
     }
@@ -251,9 +274,15 @@ bool view(Screen& s,MenuInputDecoder& decoder,const Entry& entry,const std::stri
 bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& state) {
     Screen screen{ports,state.graphics==GraphicsMode::ansi,std::clamp(state.columns,40U,200U)-1U,
         std::clamp(state.rows,10U,100U),{}};
-    const size_t page=screen.height-6;
+    const size_t footer_row=screen.height-3;
+    const size_t first_entry_row=std::min<size_t>(6,footer_row-2);
+    const size_t page=footer_row-first_entry_row;
+    Rows heading(screen.height);
+    draw_folder_heading(heading,screen.ansi);
+    if(first_entry_row>5)heading[5]=" ";
     Route route;
     std::vector<fs::path> selected(1);
+    const auto vault_main=[&]{route.clear();selected.resize(1);};
     MenuInputDecoder decoder(true,true);
     decoder.enable_page_keys();
     decoder.set_numeric_digits(5);
@@ -272,35 +301,41 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
         std::string crumb="Library Vault";
         for(const auto& leaf:route)crumb+=" / "+file_terminal_text(leaf.u8string(),255);
         if(crumb.size()>screen.width)crumb="..."+crumb.substr(crumb.size()-screen.width+3);
+        heading[4]=std::move(crumb);
+        const size_t number_width=std::to_string(entries.size()).size();
         screen.previous.clear();
         for(;;){
-            Rows rows(screen.height);
-            rows[0]=title(screen);rows[1]=crumb;
+            Rows rows=heading;
             size_t first=cursor/page*page;
             if(entries.empty()) {
                 const std::string message="This section of the Library is currently empty";
-                rows[3]=message.substr(0,screen.width);
-                if(message.size()>screen.width) rows[4]=message.substr(screen.width);
+                rows[first_entry_row]=message.substr(0,screen.width);
+                if(message.size()>screen.width) rows[first_entry_row+1]=message.substr(screen.width);
             }
             for(size_t i=first;i<std::min(entries.size(),first+page);++i){
-                std::string line=std::to_string(i+1)+". "+entries[i].label+(entries[i].directory?"/":"");
+                const auto number=std::to_string(i+1);
+                std::string line=std::string(number_width-number.size(),' ')+number+". "+
+                    entries[i].label+(entries[i].directory?"/":"");
                 line.resize(std::min(line.size(),screen.width-2));
                 const bool light=screen.ansi && state.lightbars_enabled && state.preferences.preferences.lightbar;
                 if(i==cursor && light)line=menu_text_sgr(state.selected_foreground,state.selected_background)+"  "+line+"\x1b[0m";
                 else line=(i==cursor?"> ":"  ")+line;
-                rows[3+i-first]=std::move(line);
+                rows[first_entry_row+i-first]=std::move(line);
             }
-            std::string footer=route.empty()?"[Q] Quit":"[B] Back  [Q] Quit";
+            std::string footer=route.empty()?"[Q] Quit the Vault":"[B] Back  [Q] Vault Main Menu";
             if(!entries.empty())footer=screen.width>=65 ? "Enter opens  # selects  PgUp/PgDn  "+footer : "Enter/#  "+footer;
-            rows[screen.height-3]=footer.substr(0,screen.width);
+            rows[footer_row]=footer.substr(0,screen.width);
             rows[screen.height-2]=notice.empty()?"Select: ":notice+"  Select: ";
             if(!screen.draw(rows))return false;
             auto key=ports.read(decoder,[&]{return screen.draw(rows,true);});
             if(!key)return false;
             notice.clear();
-            if(quit(*key))return true;
-            if(back(*key)){
+            if(quit(*key)){
                 if(route.empty())return true;
+                vault_main();decoder.completed_action();break;
+            }
+            if(back(*key)){
+                if(route.empty())continue;
                 route.pop_back();selected.pop_back();decoder.completed_action();break;
             }
             if(entries.empty())continue;
@@ -315,7 +350,11 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
             }else{
                 auto bytes=dir.read(entry.name);
                 if(!bytes)notice="File unavailable.";
-                else if(!view(screen,decoder,entry,*bytes))return false;
+                else {
+                    const auto result=view(screen,decoder,entry,*bytes);
+                    if(result==ViewExit::disconnected)return false;
+                    if(result==ViewExit::vault_menu)vault_main();
+                }
             }
             decoder.completed_action();
             break;

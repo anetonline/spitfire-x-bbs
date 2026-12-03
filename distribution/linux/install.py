@@ -135,6 +135,10 @@ def stock_menu_refresh(root):
             'ans': 'f0f87e321942b52205b7e6e2af5588fe3787c0c720298497206acfeb6dc22b98',
             'asc': '72ce0251b9495c531fa1ade62d093d69686d1bb94dfb4e20d18f85e94db6fc3a'},
     }
+    vault_rc2_pairs = {
+        'main': {'ans': '438f4b250f1b8af194ba93fd38870f94eb1411a710b4d1a86e7874f840034b2f', 'asc': 'a3f965653faa3816c33e09d1cd09462dfbf1439c062fe2c231a4012d580fb697'},
+        'main999': {'ans': '29ad04f8ad316a51c7b59a23c0d76322bfcd877e88bac34aa3aa30115645e084', 'asc': '6ef0b7a2ab1f690c1a6aaf55e6c07813896f1ec94513f45c67bf22858f51fb0e'},
+    }
     for stem, hashes in previous_pairs.items():
         pair = [stem + '.' + ext for ext in ('ans', 'asc')]
         found = [name for name in names if name.lower() in pair]
@@ -148,7 +152,7 @@ def stock_menu_refresh(root):
                     path = directory / (stem + '.' + ext)
                     checked_path(path)
                     actual[ext] = digest(path)
-                matched = actual in (hashes, alternate_pairs.get(stem))
+                matched = actual in (hashes, alternate_pairs.get(stem), vault_rc2_pairs.get(stem))
             except (OSError, RuntimeError):
                 matched = False
         if matched:
