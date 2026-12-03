@@ -291,7 +291,7 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                 rows[3+i-first]=std::move(line);
             }
             std::string footer=route.empty()?"[Q] Quit":"[B] Back  [Q] Quit";
-            if(!entries.empty())footer="Enter opens  # selects  PgUp/PgDn  "+footer;
+            if(!entries.empty())footer=screen.width>=65 ? "Enter opens  # selects  PgUp/PgDn  "+footer : "Enter/#  "+footer;
             rows[screen.height-3]=footer.substr(0,screen.width);
             rows[screen.height-2]=notice.empty()?"Select: ":notice+"  Select: ";
             if(!screen.draw(rows))return false;

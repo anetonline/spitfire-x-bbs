@@ -770,9 +770,11 @@ public:
         if (msg ? !render_msg(*content) : !add_source_literal(*content,true)) return {};
         if (msg) {
             auto& ops = output_.operations;
+            const auto initial_size = ops.size();
             ops.erase(std::remove_if(ops.begin(),ops.end(),[](const auto& op) {
                 return op.kind == TerminalDisplayOperationKind::pause;
             }),ops.end());
+            output_.output_byte_count -= (initial_size-ops.size()) * control_output_bytes(TerminalDisplayOperationKind::pause);
         }
         if (!valid_terminal_display_program(output_)) return {};
         return std::move(output_);
