@@ -2,26 +2,13 @@
 #include "sfx/application/file_presentation.hpp"
 #include <algorithm>
 #include "sfx/application/qwk.hpp"
-#include <cerrno>
 #include <filesystem>
-#include <memory>
 #include <set>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <dirent.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 namespace sfx::application {
 namespace {
 namespace fs = std::filesystem;
-struct Entry { fs::path name; std::string label; bool directory; };
+using Entry = VaultDirectoryEntry;
 using Route = std::vector<fs::path>;
 
 std::string lower_ascii(std::string value) {
@@ -47,124 +34,19 @@ bool eligible(const fs::path& name) {
     const auto ext = extension(name);
     return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".jxl" || jpeg_extension(ext);
 }
-bool safe_leaf(const fs::path& name) {
+} // namespace
+
+bool IVaultDirectory::safe_leaf(const fs::path& name) {
     const auto s = name.u8string();
     return !s.empty() && s.front() != '.' && s.find_first_of("\\/:") == s.npos &&
         std::none_of(s.begin(),s.end(),[](unsigned char c){return c < 32 || c == 127;});
 }
-void add_entry(std::vector<Entry>& entries, const fs::path& name, bool directory) {
+void IVaultDirectory::add_entry(std::vector<VaultDirectoryEntry>& entries, const fs::path& name, bool directory) {
     if (safe_leaf(name) && (directory || eligible(name)))
         entries.push_back({name,file_terminal_text(name.u8string(),255),directory});
 }
 
-// Keep directory handles open throughout each listing or read. A selected name
-// is always reopened beneath the Vault, including after a sysop moves a file.
-#ifdef _WIN32
-struct Close { void operator()(void* h) const { CloseHandle(h); } };
-using Handle = std::unique_ptr<void,Close>;
-Handle open_normal(const fs::path& path, bool directory) {
-    HANDLE h = CreateFileW(path.c_str(), directory ? FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES : GENERIC_READ,
-        FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT|
-        (directory ? FILE_FLAG_BACKUP_SEMANTICS : 0),nullptr);
-    if (h == INVALID_HANDLE_VALUE) return {};
-    Handle file(h);
-    BY_HANDLE_FILE_INFORMATION info{};
-    if (!GetFileInformationByHandle(h,&info) || GetFileType(h) != FILE_TYPE_DISK ||
-        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
-        !!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory) return {};
-    return file;
-}
-class Directory {
-    fs::path path_;
-    std::vector<Handle> held_;
-public:
-    bool open(const fs::path& root, const Route& route) {
-        path_ = root.parent_path();
-        held_.push_back(open_normal(path_,true));
-        if (!held_.back()) return false;
-        path_ /= root.filename();
-        held_.push_back(open_normal(path_,true));
-        for (const auto& part : route) {
-            if (!held_.back() || !safe_leaf(part)) return false;
-            path_ /= part;
-            held_.push_back(open_normal(path_,true));
-        }
-        return bool(held_.back());
-    }
-    std::vector<Entry> list() const {
-        std::vector<Entry> out;
-        WIN32_FIND_DATAW info{};
-        HANDLE scan = FindFirstFileW((path_/L"*").c_str(),&info);
-        if (scan == INVALID_HANDLE_VALUE) return out;
-        struct End { HANDLE h; ~End(){ FindClose(h); } } end{scan};
-        do {
-            if (!(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DEVICE|FILE_ATTRIBUTE_HIDDEN)))
-                add_entry(out,info.cFileName,(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)!=0);
-        } while (out.size() < 10000 && FindNextFileW(scan,&info));
-        return out;
-    }
-    std::optional<std::string> read(const fs::path& name, std::size_t limit) const {
-        auto file=open_normal(path_/name,false);
-        LARGE_INTEGER size{};
-        if (!file || !GetFileSizeEx(file.get(),&size) || size.QuadPart<0 ||
-            size.QuadPart>static_cast<LONGLONG>(limit)) return {};
-        std::string data(static_cast<size_t>(size.QuadPart),'\0');
-        DWORD count{};
-        if (!ReadFile(file.get(),data.data(),static_cast<DWORD>(data.size()),&count,nullptr) || count!=data.size()) return {};
-        return data;
-    }
-};
-#else
-class Directory {
-    int fd_{-1};
-public:
-    ~Directory(){ if(fd_>=0) close(fd_); }
-    bool open(const fs::path& root,const Route& route) {
-        constexpr int flags=O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC;
-        fd_=::open(root.parent_path().c_str(),flags);
-        const auto descend=[&](const fs::path& leaf) {
-            if(fd_<0 || !safe_leaf(leaf)) return false;
-            const int child=openat(fd_,leaf.c_str(),flags);
-            close(fd_);fd_=child;
-            return fd_>=0;
-        };
-        return descend(root.filename()) && std::all_of(route.begin(),route.end(),descend);
-    }
-    std::vector<Entry> list() const {
-        std::vector<Entry> out;
-        int copy=dup(fd_);
-        if(copy<0) return out;
-        DIR* scan=fdopendir(copy);
-        if(!scan){close(copy);return out;}
-        struct End { DIR* d; ~End(){closedir(d);} } end{scan};
-        while(out.size()<10000) {
-            const auto* e=readdir(scan);
-            if(!e) break;
-            struct stat st{};
-            if(fstatat(fd_,e->d_name,&st,AT_SYMLINK_NOFOLLOW)==0 && (S_ISREG(st.st_mode)||S_ISDIR(st.st_mode)))
-                add_entry(out,e->d_name,S_ISDIR(st.st_mode));
-        }
-        return out;
-    }
-    std::optional<std::string> read(const fs::path& name, std::size_t limit) const {
-        const int file=openat(fd_,name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
-        if(file<0) return {};
-        struct End {int fd;~End(){close(fd);} } end{file};
-        struct stat st{};
-        if(fstat(file,&st)!=0 || !S_ISREG(st.st_mode) || st.st_size<0 ||
-            static_cast<std::uint64_t>(st.st_size)>limit) return {};
-        std::string data(static_cast<size_t>(st.st_size),'\0');
-        for(size_t at=0;at<data.size();) {
-            const auto n=::read(file,data.data()+at,data.size()-at);
-            if(n<0 && errno==EINTR) continue;
-            if(n<=0) return {};
-            at+=static_cast<size_t>(n);
-        }
-        return data;
-    }
-};
-#endif
-
+namespace {
 using Rows=std::vector<std::string>;
 struct Screen {
     const MenuSessionPorts& p;
@@ -356,9 +238,8 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
     decoder.set_numeric_digits(5);
     std::string notice;
     for(;;){
-        Directory dir;
-        std::vector<Entry> entries;
-        if(!ports.vault_root.empty() && dir.open(ports.vault_root,route))entries=dir.list();
+        auto dir = ports.open_vault_directory ? ports.open_vault_directory(route) : nullptr;
+        auto entries = dir ? dir->list() : std::vector<Entry>{};
         prefer_jpeg_originals(entries);
         std::sort(entries.begin(),entries.end(),[](const Entry& a,const Entry& b){
             if(a.directory!=b.directory)return a.directory;
@@ -424,7 +305,7 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                     auto limit = kMaximumTrustedDisplaySourceBytes;
                     if (ext == ".jxl") limit = maximum_jxl_source_bytes;
                     if (jpeg_extension(ext)) limit = maximum_jpeg_source_bytes;
-                    auto bytes = dir.read(current->name,limit);
+                    auto bytes = dir->read(current->name,limit);
                     if (!bytes) { notice="File unavailable."; break; }
                     // Folders sort before all files, so adjacent files are direct neighbors.
                     const FileNavigation navigation{current!=entries.begin() && !(current-1)->directory,

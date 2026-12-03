@@ -85,7 +85,8 @@ struct MenuSessionPorts {
     std::function<bool()> supports_sixel;
     std::function<std::optional<BulletinImage>(unsigned, unsigned, unsigned)> bulletin_jxl;
     std::function<std::string()> login_thoughts_file;
-    std::filesystem::path vault_root;
+    std::function<std::unique_ptr<IVaultDirectory>(
+        const std::vector<std::filesystem::path>&)> open_vault_directory;
     std::filesystem::path jxl_cache_directory;
     std::filesystem::path jxl_configuration;
     std::function<bool()> vault_supports_jxl;

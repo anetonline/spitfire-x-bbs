@@ -77,4 +77,63 @@ application::TrustedDisplayAssetReadResult LinuxTrustedDisplayAssetReader::read_
             std::move(bytes),modified,application::ansi_playback_bps(root_ / *name)};
     }catch(...){return {Code::unavailable,{},{},{},{}};}
 }
+namespace {
+namespace fs = std::filesystem;
+class VaultDirectory final : public application::IVaultDirectory {
+    int fd_{-1};
+public:
+    ~VaultDirectory() override{ if(fd_>=0) close(fd_); }
+    bool open(const fs::path& root,const std::vector<fs::path>& route) {
+        constexpr int flags=O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC;
+        fd_=::open(root.parent_path().c_str(),flags);
+        const auto descend=[&](const fs::path& leaf) {
+            if(fd_<0 || !safe_leaf(leaf)) return false;
+            const int child=openat(fd_,leaf.c_str(),flags);
+            close(fd_);fd_=child;
+            return fd_>=0;
+        };
+        return descend(root.filename()) && std::all_of(route.begin(),route.end(),descend);
+    }
+    std::vector<application::VaultDirectoryEntry> list() const override {
+        std::vector<application::VaultDirectoryEntry> out;
+        int copy=dup(fd_);
+        if(copy<0) return out;
+        DIR* scan=fdopendir(copy);
+        if(!scan){close(copy);return out;}
+        struct End { DIR* d; ~End(){closedir(d);} } end{scan};
+        while(out.size()<10000) {
+            const auto* e=readdir(scan);
+            if(!e) break;
+            struct stat st{};
+            if(fstatat(fd_,e->d_name,&st,AT_SYMLINK_NOFOLLOW)==0 && (S_ISREG(st.st_mode)||S_ISDIR(st.st_mode)))
+                add_entry(out,e->d_name,S_ISDIR(st.st_mode));
+        }
+        return out;
+    }
+    std::optional<std::string> read(const fs::path& name, std::size_t limit) const override {
+        const int file=openat(fd_,name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+        if(file<0) return {};
+        struct End {int fd;~End(){close(fd);} } end{file};
+        struct stat st{};
+        if(fstat(file,&st)!=0 || !S_ISREG(st.st_mode) || st.st_size<0 ||
+            static_cast<std::uint64_t>(st.st_size)>limit) return {};
+        std::string data(static_cast<size_t>(st.st_size),'\0');
+        for(size_t at=0;at<data.size();) {
+            const auto n=::read(file,data.data()+at,data.size()-at);
+            if(n<0 && errno==EINTR) continue;
+            if(n<=0) return {};
+            at+=static_cast<size_t>(n);
+        }
+        return data;
+    }
+};
+} // namespace
+
+std::unique_ptr<application::IVaultDirectory> open_vault_directory(
+    const std::filesystem::path& root, const std::vector<std::filesystem::path>& route) {
+    auto directory = std::make_unique<VaultDirectory>();
+    if (!directory->open(root, route)) return {};
+    return directory;
+}
+
 } // namespace sfx::platform::linux_host

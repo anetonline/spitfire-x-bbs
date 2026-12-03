@@ -1,6 +1,7 @@
 #include "netmail_center.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
 #include "linux_caller_engine.hpp"
+#include "sfx/platform/linux/trusted_display_asset_reader.hpp"
 #include "linux_hostname_lookup.hpp"
 #include "../product_version.h"
 #include "linux_caller_registry.hpp"
@@ -545,7 +546,9 @@ public:
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
         ports.jxl_cache_directory=root/"work";
         ports.jxl_configuration=root/"config"/"jxl.ini";
-        ports.vault_root=root/"display"/"libraryvault";
+        ports.open_vault_directory = [vault_root = root/"display"/"libraryvault"](const auto& route) {
+                return platform::linux_host::open_vault_directory(vault_root, route);
+            };
         ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
         ports.vault_display=[&](const app::TerminalDisplayPresentationRequest& request) {
             return terminal.present_display(request);

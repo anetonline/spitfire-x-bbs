@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 
 #include "alpha_telnet_listener.hpp"
+#include "sfx/platform/win32/trusted_display_asset_reader.hpp"
 #include "alpha_telnet_stream.hpp"
 #include "caller_configuration.hpp"
 #include "sfx/application/password_change_prompt.hpp"
@@ -1482,7 +1483,9 @@ public:
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
             ports.jxl_cache_directory=owner.database_path.parent_path().parent_path()/"Work";
             ports.jxl_configuration=owner.database_path.parent_path().parent_path()/"Config"/"jxl.ini";
-            ports.vault_root=owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault";
+            ports.open_vault_directory = [vault_root = owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault"](const auto& route) {
+                return platform::win32::open_vault_directory(vault_root, route);
+            };
             ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
             ports.vault_display=[&](const TerminalDisplayPresentationRequest& request) {
                 return terminal.present_display(request);

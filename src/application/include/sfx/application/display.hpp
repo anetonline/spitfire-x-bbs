@@ -1,4 +1,6 @@
 #pragma once
+#include <filesystem>
+#include <memory>
 
 #include "sfx/application/presentation.hpp"
 #include "sfx/application/terminal.hpp"
@@ -168,6 +170,26 @@ public:
         const TrustedDisplaySelectionRequest& request) = 0;
     virtual TrustedDisplaySelectionResult select_for_terminal(
         const TrustedDisplaySelectionRequest& request, ICallerTerminal&) { return select(request); }
+};
+
+// A Vault listing and its reads use the same opened directory. Native adapters
+// keep selection inside the board's display tree while the caller browses.
+struct VaultDirectoryEntry {
+    std::filesystem::path name;
+    std::string label;
+    bool directory;
+};
+
+class IVaultDirectory {
+public:
+    virtual ~IVaultDirectory() = default;
+    virtual std::vector<VaultDirectoryEntry> list() const = 0;
+    virtual std::optional<std::string> read(const std::filesystem::path& name,
+                                            std::size_t limit) const = 0;
+protected:
+    static bool safe_leaf(const std::filesystem::path& name);
+    static void add_entry(std::vector<VaultDirectoryEntry>& entries,
+                          const std::filesystem::path& name, bool directory);
 };
 
 enum class TrustedDisplayAssetReadCode : std::uint8_t {

@@ -5,6 +5,9 @@
 #include <memory>
 
 namespace sfx::platform::linux_host {
+std::unique_ptr<application::IVaultDirectory> open_vault_directory(
+    const std::filesystem::path& root, const std::vector<std::filesystem::path>& route);
+
 class LinuxTrustedDisplayAssetReader final:public application::ITrustedDisplayAssetReader {
 public:
     static std::unique_ptr<LinuxTrustedDisplayAssetReader> open(std::filesystem::path);
