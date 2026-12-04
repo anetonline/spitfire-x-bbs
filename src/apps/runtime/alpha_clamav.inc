@@ -1,8 +1,8 @@
-// Optional definitions ownership belongs to this Runtime instance, not caller
-// workers or the upload-scanning switch. No daemon/global scheduled task.
+// Runtime owns scheduled definition checks while caller scanning is enabled.
 application::AlphaControlResponse AlphaRuntimeHost::manual_clamav_notice(const application::ManualClamAvNotice& notice){
     namespace app=application;namespace native=platform::win32;
     if(!native::clamav_available())return {app::LocalControlResponseCode::invalid_request,"optional_component_unavailable_on_this_os"};
+    if(clamav_stop_.load())return {app::LocalControlResponseCode::invalid_request,"clamav_scanning_disabled"};
     if(app::encode_manual_clamav_notice(notice).empty())return {app::LocalControlResponseCode::invalid_request,"clamav_notice_invalid"};
     std::lock_guard<std::mutex> lock(clamav_notice_mutex_);
     native::ClamAvStatus verified_status;
@@ -36,6 +36,7 @@ application::AlphaControlResponse AlphaRuntimeHost::manual_clamav_notice(const a
         notice.phase==app::ManualClamAvPhase::cancelled?"Manual ClamAV definition update cancelled":"Manual ClamAV definition update failed";
     context.diagnostic_code=notice.phase==app::ManualClamAvPhase::started?"clamav_manual_started":notice.diagnostic;
     if(notice.phase==app::ManualClamAvPhase::verified){
+        if(!clamav_stop_.load())clamav_scan_ready_->store(true);
         context.resource_name="Manual ClamAV: "+native::clamav_change_text(verified_status.change);
         if(verified_status.databases[1])context.resource_name+="; daily "+std::to_string(verified_status.databases[1]->version);
         journal_->clamav_health(false,true,true,{});
@@ -62,26 +63,27 @@ bool AlphaRuntimeHost::initialize_clamav_locked(){
             }
             return true; // No component probe, directories, vendor process or updater thread.
         }
-        if(!native::clamav_available())return true;
-        if(!native::clamav_installed(installation_root_))return true;
-        // Revision1 is the untouched seed. Every explicit saved policy advances
-        // it, including saving Off unchanged; never reset a saved choice.
-        auto configuration=storage_->file_configuration({true,{}});
-        if(!configuration||!configuration.value)return false;
-        if(configuration.value->policy.revision==1){
-            application::FileConfigurationChange change;change.operation=identifiers_.generate();
-            change.action=application::FileConfigurationAction::policy;change.expected_catalog_revision=configuration.value->policy.catalog_revision;
-            change.policy=configuration.value->policy;change.policy.scan_uploads=true;
-            if(!storage_->change_file_configuration({true,{}},change))return false;
-        }
-        // The saved scan policy is essential; optional engine/definition work
-        // starts on its own worker after core initialization has completed.
     }catch(...){
         application::OperationalContext context;context.resource_id=1;context.resource_name="ClamAV unavailable; verify component/configuration in Setup";context.diagnostic_code="clamav_component_unavailable";
         journal_->clamav_health(false,false,false,"clamav_component_unavailable");
         journal_->emit({application::OperationalKind::file_maintenance_problem,application::OperationalOutcome::unavailable,std::move(context)});
     }
     return true;
+}
+void AlphaRuntimeHost::sync_clamav_locked(){
+    const auto configuration=storage_->file_configuration({true,{}});
+    if(!configuration||!configuration.value||!configuration.value->policy.scan_uploads){
+        stop_clamav();
+        return;
+    }
+    if(clamav_thread_.joinable()||!platform::win32::clamav_available()||!platform::win32::clamav_installed(installation_root_))return;
+    try{
+        clamav_stop_.store(false);
+        clamav_thread_=std::thread([this]{clamav_loop();});
+    }catch(...){
+        clamav_stop_.store(true);
+        journal_->clamav_health(false,false,false,"clamav_worker_failed");
+    }
 }
 void AlphaRuntimeHost::clamav_loop()noexcept{
     try{
@@ -98,6 +100,7 @@ void AlphaRuntimeHost::clamav_loop()noexcept{
                 lock.unlock();
                 {application::OperationalContext context;context.resource_id=1;context.resource_name="Automatic ClamAV definition check started";context.diagnostic_code="clamav_automatic_started";journal_->emit({application::OperationalKind::file_maintenance,application::OperationalOutcome::normal,std::move(context)});}
                 const auto update=platform::win32::update_clamav_definitions(installation_root_,owner_sid_,clamav_installation_id_,now,[this]{return clamav_stop_.load()||scheduler_paused_.load();});
+                if(clamav_stop_.load())return;
                 if(update.attempted||update.diagnostic=="clamav_update_already_attempted_today")completed_day=now/86400;
                 else retry_after=now+3600; // admission failure cannot create a tight retry loop
                 {
@@ -109,20 +112,27 @@ void AlphaRuntimeHost::clamav_loop()noexcept{
                     journal_->emit({problem?application::OperationalKind::file_maintenance_problem:application::OperationalKind::file_maintenance,
                         update.succeeded?application::OperationalOutcome::normal:update.cancelled?application::OperationalOutcome::cancelled:application::OperationalOutcome::unavailable,std::move(context)});
                 }
-                if(update.succeeded)journal_->clamav_health(false,true,true,{});
+                if(update.succeeded){
+                    clamav_scan_ready_->store(true);
+                    journal_->clamav_health(false,true,true,{});
+                }
                 else if(!update.cancelled&&update.diagnostic!="clamav_update_already_attempted_today"){
                     const auto status=platform::win32::inspect_clamav_status(installation_root_,owner_sid_,clamav_installation_id_);
                     journal_->clamav_health(false,false,status.definitions_verified,update.diagnostic);
                 }else if(update.diagnostic=="clamav_update_already_attempted_today"){
                     const auto status=platform::win32::inspect_clamav_status(installation_root_,owner_sid_,clamav_installation_id_);
+                    if(status.definitions_verified&&status.last_success>0&&status.last_success/86400==now/86400)
+                        clamav_scan_ready_->store(true);
                     if(!status.definitions_verified)journal_->clamav_health(false,false,false,"clamav_definitions_unavailable");
                 }
                 lock.lock();
             }
             clamav_wake_.wait_for(lock,std::chrono::seconds(60),[this]{return clamav_stop_.load();});
         }
-    }catch(...){try{application::OperationalContext context;context.resource_id=1;context.resource_name="ClamAV daily updater stopped; restart after checking logs";context.diagnostic_code="clamav_worker_failed";journal_->emit({application::OperationalKind::file_maintenance_problem,application::OperationalOutcome::internal_failure,std::move(context)});const auto status=platform::win32::inspect_clamav_status(installation_root_,owner_sid_,clamav_installation_id_);journal_->clamav_health(false,false,status.definitions_verified,"clamav_worker_failed");}catch(...){}}
+    }catch(...){if(!clamav_stop_.load())try{journal_->clamav_health(false,false,false,"clamav_worker_failed");}catch(...){}}
 }
 void AlphaRuntimeHost::stop_clamav()noexcept{
-    clamav_stop_.store(true);clamav_wake_.notify_all();if(clamav_thread_.joinable())clamav_thread_.join();
+    clamav_stop_.store(true);clamav_scan_ready_->store(false);clamav_wake_.notify_all();
+    if(clamav_thread_.joinable())clamav_thread_.join();
+    clamav_scan_ready_->store(false);
 }

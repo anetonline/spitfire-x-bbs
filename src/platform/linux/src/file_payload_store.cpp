@@ -33,9 +33,12 @@ void require(bool value,const char* why){if(!value)throw std::runtime_error(why)
 std::recursive_mutex operations;
 std::map<dev_t,std::uint64_t> reserved;
 bool same_object(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
-bool same_stamp(const struct stat& a,const struct stat& b){
+bool same_content_stamp(const struct stat& a,const struct stat& b){
     return same_object(a,b)&&a.st_size==b.st_size&&a.st_mtim.tv_sec==b.st_mtim.tv_sec&&
-        a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
+        a.st_mtim.tv_nsec==b.st_mtim.tv_nsec;
+}
+bool same_stamp(const struct stat& a,const struct stat& b){
+    return same_content_stamp(a,b)&&a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
 }
 struct stat status(int fd){struct stat result{};require(fstat(fd,&result)==0,"file_stat_failed");return result;}
 std::string leaf(std::string_view name){
@@ -87,7 +90,7 @@ struct DirectoryMutation {
 struct IsolatedPayload {
     int parent;std::string source,container;FileDescriptor directory;struct stat bound{},captured{};
     bool contains{};
-    IsolatedPayload(int p,std::string name,const std::function<void()>& before):parent(p),source(std::move(name)){
+    IsolatedPayload(int p,int pinned,std::string name,const std::function<void()>& before):parent(p),source(std::move(name)){
         require(sodium_init()>=0,"file_isolation_random_unavailable");std::array<unsigned char,16> random{};
         randombytes_buf(random.data(),random.size());std::array<char,33> hex{};sodium_bin2hex(hex.data(),hex.size(),random.data(),random.size());
         container=".sfx-payload-"+std::string(hex.data());
@@ -98,8 +101,15 @@ struct IsolatedPayload {
         require(fsync(parent)==0,"file_isolation_parent_flush_failed");
         if(before)before();
         require(rename_without_replacement(parent,source.c_str(),directory.get(),"payload")==0,"file_source_capture_failed");contains=true;
-        require(fstatat(directory.get(),"payload",&captured,AT_SYMLINK_NOFOLLOW)==0,"file_capture_stat_failed");
         require(fsync(parent)==0&&fsync(directory.get())==0,"file_capture_flush_failed");
+        // UFS can flush the directory before publishing the inode's new ctime.
+        // Flush the pinned file before recording the capture's stable stamp.
+#if defined(__FreeBSD__)
+        require(fsync(pinned)==0,"file_capture_inode_flush_failed");
+#else
+        (void)pinned;
+#endif
+        require(fstatat(directory.get(),"payload",&captured,AT_SYMLINK_NOFOLLOW)==0,"file_capture_stat_failed");
     }
     void verify_directory()const{
         struct stat named{};require(fstatat(parent,container.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0&&same_object(bound,named),"file_isolation_directory_changed");
@@ -116,8 +126,7 @@ struct IsolatedPayload {
     }
     void require_original(const struct stat& original){
         verify_capture();
-        if(!same_object(captured,original)||!S_ISREG(captured.st_mode)||captured.st_nlink!=1||
-            captured.st_size!=original.st_size||captured.st_mtim.tv_sec!=original.st_mtim.tv_sec||captured.st_mtim.tv_nsec!=original.st_mtim.tv_nsec){
+        if(!same_content_stamp(captured,original)||!S_ISREG(captured.st_mode)||captured.st_nlink!=1){
             restore();throw std::runtime_error("file_source_substituted_preserved");
         }
     }
@@ -466,20 +475,31 @@ void FilePayloadLease::rename_to(const FilePayloadDirectory& destination,std::st
     impl_->seal();DirectoryMutation source_lock(impl_->directory->directory.get());
     std::unique_ptr<DirectoryMutation> destination_lock;if(!same_object(impl_->directory->bound,destination.impl_->bound))destination_lock=std::make_unique<DirectoryMutation>(destination.impl_->directory.get());
     impl_->live();const auto old=impl_->path;
-    IsolatedPayload isolated(impl_->directory->directory.get(),impl_->name,impl_->directory->before_capture);isolated.require_original(impl_->stamp);
+    IsolatedPayload isolated(impl_->directory->directory.get(),impl_->file.get(),impl_->name,impl_->directory->before_capture);isolated.require_original(impl_->stamp);
     if(rename_without_replacement(isolated.directory.get(),"payload",destination.impl_->directory.get(),n.c_str())!=0){
         isolated.restore();impl_->stamp=status(impl_->file.get());throw std::runtime_error("file_rename_no_overwrite_failed");
     }
     isolated.contains=false;
     require(fsync(isolated.directory.get())==0&&fsync(destination.impl_->directory.get())==0,"file_rename_durability_failed");
     isolated.remove_empty();
-    impl_->directory=destination.impl_;impl_->name=n;impl_->path=destination.path()/n;impl_->stamp=status(impl_->file.get());impl_->live();
+#if defined(__FreeBSD__)
+    require(fsync(impl_->file.get())==0,"file_rename_inode_flush_failed");
+#endif
+    impl_->directory=destination.impl_;impl_->name=n;impl_->path=destination.path()/n;
+    impl_->validate();
+    const auto renamed=status(impl_->file.get());
+    require(same_content_stamp(impl_->stamp,renamed),"file_renamed_payload_changed");
     impl_->directory->bindings->moved(old,impl_->path,impl_->file.get(),impl_->logical);
+    // Take the new lease stamp after the destination lookup and durable map
+    // update. FreeBSD may publish the rename's ctime during those steps.
+    impl_->stamp=status(impl_->file.get());
+    require(same_content_stamp(renamed,impl_->stamp),"file_renamed_payload_changed");
+    impl_->live();
 }
 void FilePayloadLease::remove_exact(){
     std::lock_guard<std::recursive_mutex> guard(operations);impl_->live();require(impl_->mutation,"file_delete_not_authorized");
     DirectoryMutation namespace_lock(impl_->directory->directory.get());impl_->live();
-    IsolatedPayload isolated(impl_->directory->directory.get(),impl_->name,impl_->directory->before_capture);isolated.require_original(impl_->stamp);isolated.verify_capture();
+    IsolatedPayload isolated(impl_->directory->directory.get(),impl_->file.get(),impl_->name,impl_->directory->before_capture);isolated.require_original(impl_->stamp);isolated.verify_capture();
     require(unlinkat(isolated.directory.get(),"payload",0)==0,"file_delete_failed");isolated.contains=false;
     impl_->removed=true;impl_->release();require(fsync(isolated.directory.get())==0,"file_delete_durability_failed");isolated.remove_empty();
     struct stat named{};require(fstatat(impl_->directory->directory.get(),impl_->name.c_str(),&named,AT_SYMLINK_NOFOLLOW)<0&&errno==ENOENT,"file_delete_absence_unconfirmed");

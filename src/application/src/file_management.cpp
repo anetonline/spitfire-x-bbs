@@ -69,7 +69,19 @@ FileManagementReadSnapshot LocalFileManagementQueries::snapshot(const FileManage
         else if(q.kind==FileManagementQueryKind::detail){const auto read=storage_.managed_file(owner,q.selection);if(!read||!read.value){result.code=management_read_code(read.status.code);return result;}result.records.push_back(*read.value);}
         else if(q.kind==FileManagementQueryKind::operations){const auto read=storage_.pending_file_operations(owner,q.pending_after,kFileManagementPendingPage+1);if(!read||!read.value){result.code=management_read_code(read.status.code);return result;}for(const auto& row:*read.value){if(result.pending.size()==kFileManagementPendingPage){result.pending_next=result.pending.back().operation;break;}result.pending.push_back({row.request.operation,row.request.file,row.request.destination,static_cast<std::uint8_t>(row.state),static_cast<std::uint8_t>(row.request.action),row.source.file.name,sanitize_file_text(row.detail,512,false)});}}
         else if(q.kind==FileManagementQueryKind::imports){const auto read=storage_.pending_file_imports(owner,q.pending_after,kFileManagementPendingPage+1);if(!read||!read.value){result.code=management_read_code(read.status.code);return result;}for(const auto& row:*read.value){if(result.pending.size()==kFileManagementPendingPage){result.pending_next=result.pending.back().operation;break;}result.pending.push_back({row.request.registration.operation,{},row.request.registration.area,static_cast<std::uint8_t>(row.state),0,row.request.registration.filename,sanitize_file_text(row.detail,512,false)});}}
-        else {const auto read=storage_.pending_file_intake(owner,kFileManagementPendingPage+1,q.pending_after);if(!read||!read.value){result.code=management_read_code(read.status.code);return result;}for(const auto& row:*read.value){if(result.pending.size()==kFileManagementPendingPage){result.pending_next=result.pending.back().operation;break;}result.pending.push_back({row.operation,row.accepted_file,row.area,static_cast<std::uint8_t>(row.state),0,row.filename,sanitize_file_text(row.scan.detail,512,false)});}}
+        else {
+            const auto read=storage_.pending_file_intake(owner,kFileManagementPendingPage+1,q.pending_after);
+            if(!read||!read.value){result.code=management_read_code(read.status.code);return result;}
+            for(const auto& row:*read.value){
+                if(result.pending.size()==kFileManagementPendingPage){result.pending_next=result.pending.back().operation;break;}
+                auto detail=row.scan.detail;
+                if(row.state==FileIntakeState::held){
+                    if(detail.empty())detail="Held for Sysop review";
+                    if(row.transfer_complete)detail=std::to_string(row.payload.bytes)+" bytes. "+detail;
+                }
+                result.pending.push_back({row.operation,row.accepted_file,row.area,static_cast<std::uint8_t>(row.state),0,row.filename,sanitize_file_text(detail,512,false)});
+            }
+        }
         result.code=LocalAccountResultCode::ok;if(!valid_file_management_read_snapshot(result))return {LocalAccountResultCode::storage_failure};return result;
     }catch(...){return {};}
 }

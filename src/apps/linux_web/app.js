@@ -1298,20 +1298,29 @@ async function saveStatistics(){
 }
 function avControls(){
   const running=!!antivirus&&(antivirus.active||antivirus.queued||antivirus.busy);
-  $('antivirus-update').disabled=busy||avBusy||hasDraft()||!antivirus?.component_verified||running;
+  $('antivirus-update').disabled=busy||avBusy||hasDraft()||!antivirus?.scanning||!antivirus?.component_verified||running;
   $('antivirus-cancel').disabled=busy||avBusy||!antivirus||!(antivirus.active||antivirus.queued)||!antivirus.operation||antivirus.operation==='0';
   $('antivirus-refresh').disabled=avBusy;$('antivirus-view-log').disabled=avBusy;
+  $('antivirus-install').hidden=!antivirus?.install_supported||antivirus.installed;
+  $('antivirus-install').disabled=avBusy||busy||hasDraft()||running;
 }
 function avTime(seconds){if(!Number.isSafeInteger(seconds)||seconds<=0)return 'Unavailable';const value=new Date(seconds*1000);return Number.isNaN(value.getTime())?'Unavailable':value.toISOString().replace('T',' ').replace('.000Z',' UTC');}
 function renderAntivirus(value){
   const active=value.active||value.queued||value.busy;
+  if(!value.scanning){
+    const lines=[value.installed?'Portable ClamAV is installed.':'Portable ClamAV is not installed.',
+      'Upload scanning and definition checks are off. Save Scan caller uploads on to check the engine and definitions.'];
+    if(value.installing&&active)lines.push('Downloading ClamAV. Cancel Update is available.');
+    else if(value.completed_operation&&value.completed_operation!=='0')lines.push(value.update_succeeded?'ClamAV download verified and installed.':value.update_cancelled?'ClamAV download cancelled.':'ClamAV installation did not complete.');
+    $('antivirus-status').replaceChildren(...lines.map(line=>element('p',line)));avControls();return;
+  }
   const lines=[!value.installed?'Portable ClamAV: Not installed.':!value.component_verified?'Portable ClamAV: Installation could not be verified. Use the matched installer to repair it.':'Portable ClamAV: Verified engine '+value.engine_version,
     'Definitions: '+(active?'Check in progress; readiness is not confirmed.':value.definitions_verified?'Verified against the last successful vendor check.':value.definitions_present?'Present, but not verified.':'Not ready or unavailable.'),
     'Last successful check/update: '+avTime(value.last_success),'Last attempt: '+avTime(value.last_attempt)+(value.history_available?(value.manual?' (manual)':' (automatic)'):''),
     'Last result: '+(value.last_result||'Unavailable'),'Last definition change: '+avTime(value.last_change)];
   if(value.definitions_verified&&!active)lines.push('Definition result: '+(['Unavailable','Initial definitions installed','Definitions updated','Definitions already current'][value.change]||'Unavailable'));
   for(const [index,name] of ['Main','Daily','Bytecode'].entries()){const database=value.databases?.[index];lines.push(name+': '+(!active&&value.definitions_verified&&database?'version '+database.version+'; '+avTime(database.published):'Version/date unavailable (not verified).'));}
-  if(active)lines.push((value.queued?'Update queued.':'Checking definitions / waiting for another scan or update.')+' Elapsed '+Math.floor((value.elapsed_milliseconds||0)/1000)+' seconds. Cancel Update is available.');
+  if(active)lines.push(value.installing?'Installing ClamAV and verifying definitions. Cancel Update is available.':(value.queued?'Update queued.':'Checking definitions / waiting for another scan or update.')+' Elapsed '+Math.floor((value.elapsed_milliseconds||0)/1000)+' seconds. Cancel Update is available.');
   else if(value.completed_operation&&value.completed_operation!=='0')lines.push(value.update_cancelled?'Update cancelled.':value.update_succeeded?'Latest update completed and verified.':'Latest update did not complete: '+(value.update_diagnostic||'Result unavailable.'));
   if(value.paused)lines.push('Automatic updates are paused for maintenance.');
   if(value.cleanup_complete===false)lines.push('Update working files were preserved for recovery. Check the update log.');
@@ -1324,9 +1333,17 @@ async function refreshAntivirus(){
   catch(error){if(generation===avLoad){antivirus=null;$('antivirus-status').textContent='ClamAV status unavailable. '+error.message;avControls();}}
   finally{avPolling=false;}
 }
+async function installAntivirus(){
+  if(avBusy||busy||hasDraft()||!antivirus?.install_supported||antivirus.installed||antivirus.active||antivirus.queued)return;
+  if(!await offlineAsk('Install ClamAV?','Download the verified scanner for this board.','Save Scan caller uploads on to check the engine and get definitions.','Install ClamAV'))return;
+  const generation=++avLoad;avBusy=true;avControls();
+  try{await api('/api/antivirus/install',{});if(generation===avLoad)$('antivirus-result').textContent='ClamAV installation requested.';}
+  catch(error){if(generation===avLoad)$('antivirus-result').textContent=error.message;}
+  finally{avBusy=false;if(generation===avLoad)await refreshAntivirus();}
+}
 async function updateAntivirus(cancel=false){
   if(avBusy||busy||page!=='config'||route!=='security.clamav'||!antivirus)return;
-  if(cancel?!(antivirus.active||antivirus.queued):hasDraft()||!antivirus.component_verified||antivirus.active||antivirus.queued||antivirus.busy)return;
+  if(cancel?!(antivirus.active||antivirus.queued):hasDraft()||!antivirus.scanning||!antivirus.component_verified||antivirus.active||antivirus.queued||antivirus.busy)return;
   const generation=++avLoad,operation=antivirus.operation;avBusy=true;avControls();
   try{await api(cancel?'/api/antivirus/cancel':'/api/antivirus/update',cancel?{operation}:{});
     if(generation===avLoad)$('antivirus-result').textContent=cancel?'Cancellation requested. Waiting for the supervised updater to finish safely.':'Definition check requested. No success is claimed until verification completes.';
@@ -1449,7 +1466,7 @@ for(const [id,direction] of [['security-review-previous',-1],['security-review-n
   for(const key of ['security-review-previous','security-review-next','security-remove-confirm'])$(key).disabled=true;
   try{await removalPage(offset);}catch(error){$('security-removal-result').textContent=error.message;}
 };
-$('antivirus-refresh').onclick=refreshAntivirus;$('antivirus-update').onclick=()=>updateAntivirus();$('antivirus-cancel').onclick=()=>updateAntivirus(true);$('antivirus-view-log').onclick=viewAntivirusLog;
+$('antivirus-refresh').onclick=refreshAntivirus;$('antivirus-update').onclick=()=>updateAntivirus();$('antivirus-cancel').onclick=()=>updateAntivirus(true);$('antivirus-view-log').onclick=viewAntivirusLog;$('antivirus-install').onclick=installAntivirus;
 $('confirm-delete-record').onclick=()=>answerDeleteRecord(true);$('cancel-delete-record').onclick=()=>answerDeleteRecord(false);$('delete-record-dialog').addEventListener('cancel',event=>{event.preventDefault();answerDeleteRecord(false);});
 $('control-tab').onclick=()=>navigate('panel').catch(e=>notice(e.message));$('config-tab').onclick=()=>navigate('config').catch(e=>notice(e.message));
 $('start').onclick=()=>action(()=>api('/api/start',{}));$('stop').onclick=()=>action(()=>stopBbs(''));
@@ -2614,9 +2631,12 @@ function fmClear(){++fmGeneration;fmOpen=false;fmBusy=false;fmJob=null;fmData=nu
 function fmError(error){if(error.status===401)lockWebAccess();else if(authenticated)$('fm-detail').textContent=error.message;}
 function fmButton(parent,label,action,disabled=false){const b=element('button',label);b.type='button';b.disabled=disabled;b.onclick=()=>Promise.resolve(action()).catch(fmError);parent.append(b);return b;}
 function fmBlocked(){return fmBusy||busy||maintenanceActive||!!(fmJob?.submitted&&(!fmJob.known||fmJob.status?.running));}
-function fmControls(){const blocked=fmBlocked()||!!fmBatch;for(const id of ['fm-browse','fm-search','fm-pending','fm-offline','fm-unfinished','fm-next','fm-select-page','fm-select-all','fm-rename','fm-move','fm-remove','fm-details','fm-contents','fm-hatch'])$(id).disabled=blocked;
-  $('fm-next').disabled=blocked||!fmData?.next;$('fm-select-page').disabled=$('fm-select-all').disabled=blocked||fmLocation.kind!=='records';$('fm-select-all').disabled=blocked||fmLocation.kind!=='records'||!fmLocation.area;
-  for(const id of ['fm-rename','fm-move','fm-details','fm-contents','fm-hatch'])$(id).disabled=blocked||fmSelected.size!==1;$('fm-remove').disabled=blocked||!fmSelected.size;
+function fmControls(){const blocked=fmBlocked()||!!fmBatch;for(const id of ['fm-browse','fm-search','fm-pending','fm-offline','fm-held','fm-unfinished','fm-next','fm-select-page','fm-select-all','fm-rename','fm-move','fm-remove','fm-details','fm-contents','fm-hatch'])$(id).disabled=blocked;
+  const held=fmLocation.kind==='held',files=fmLocation.kind==='records';
+  $('fm-next').disabled=blocked||!fmData?.next;$('fm-select-page').disabled=blocked||!(files||held);$('fm-select-all').disabled=blocked||!files||!fmLocation.area;
+  for(const id of ['fm-rename','fm-move','fm-details','fm-contents','fm-hatch'])$(id).disabled=blocked||!files||fmSelected.size!==1;
+  $('fm-remove').disabled=blocked||!(held||files)||!fmSelected.size;
+  $('fm-remove').textContent=held?'Purge':'Remove';
   for(const box of $('fm-body').querySelectorAll('input'))if(box.dataset.fileId){box.checked=fmSelected.has(box.dataset.fileId);box.disabled=blocked;}
   $('fm-selection').textContent=fmSelected.size+' selected';
 }
@@ -2644,13 +2664,25 @@ async function fmRun(choices,confirm=true,summary=''){
 }
 async function fmBrowse(location={kind:'groups'},continuing=false){if(fmBlocked()||!authenticated)return;const generation=++fmGeneration;fmBusy=true;fmControls();
   try{let path;if(location.kind==='groups'||location.kind==='areas'){const params=new URLSearchParams(location.query||{});if(location.kind==='areas')params.set('group',location.group);path='/api/config/files/catalog?'+params;}
-    else{const params=new URLSearchParams({kind:location.kind==='records'?'records':location.kind,area:location.area||'0',search:location.search||'',after:location.after||'0',selection:location.selection||'0'});if(location.pending_after)params.set('pending_after',location.pending_after);path='/api/files/read?'+params;}
+    else{const params=new URLSearchParams({kind:location.kind==='held'?'intake':location.kind,area:location.area||'0',search:location.search||'',after:location.after||'0',selection:location.selection||'0'});if(location.pending_after)params.set('pending_after',location.pending_after);path='/api/files/read?'+params;}
     const data=await api(path);if(generation!==fmGeneration||!authenticated)return;if(data.ok===false)throw new Error('The file list could not be read. Refresh before taking action.');
-    if(!continuing)fmSelected.clear();fmLocation=location;fmData=data;fmHatch=null;$('fm-editor').replaceChildren();const body=$('fm-body');body.replaceChildren();
+    if(!continuing||location.kind==='held')fmSelected.clear();fmLocation=location;fmData=data;fmHatch=null;$('fm-editor').replaceChildren();const body=$('fm-body');body.replaceChildren();
     if(location.kind==='groups'){body.append(element('h3','Choose a File Group'));for(const row of data.groups)fmButton(body,row.name+(row.enabled?'':' (disabled)'),()=>fmBrowse({kind:'areas',group:row.id,group_name:row.name}));fmData.next=data.next?{...location,query:data.next}:null;}
     else if(location.kind==='areas'){body.append(element('h3',location.group_name||'File Areas'));for(const row of data.areas){fmAreas.set(row.id,row);fmButton(body,row.number+' — '+row.name+(row.enabled?'':' (disabled)'),()=>fmBrowse({kind:'records',area:row.id,area_name:row.name}));}fmData.next=data.next?{...location,query:data.next}:null;}
     else if(location.kind==='records'){body.append(element('h3',location.area_name||'Filename search'));const table=element('table','','cp-data-table'),head=element('tr');for(const title of ['Select','Filename','Description','Bytes','Area / state'])head.append(element('th',title));table.append(head);
       for(const row of data.records){const tr=element('tr'),cell=element('td'),box=document.createElement('input');box.type='checkbox';box.dataset.fileId=row.id;box.setAttribute('aria-label','Select '+row.name);box.checked=fmSelected.has(row.id);box.disabled=row.purged;box.onchange=()=>{if(box.checked)fmSelected.set(row.id,row);else fmSelected.delete(row.id);fmControls();};cell.append(box);tr.append(cell,element('td',row.name),element('td',row.short),element('td',row.bytes),element('td',(fmAreas.get(row.area)?.name||row.area)+' / '+(['Available','Removed','Missing'][row.state]||'Unknown')+(row.pending?' / unfinished':'')));table.append(tr);}body.append(table);if(!data.records.length)body.append(element('p','No matching files.'));fmData.next=data.next!=='0'?{...location,after:data.next}:null;
+    }else if(location.kind==='held'){
+      body.append(element('h3','Held Uploads'));
+      const held=data.pending.filter(row=>row.held);
+      for(const row of held){
+        const item=element('section','','card'),label=element('label',row.name||'Unnamed upload','checkbox-label'),box=document.createElement('input');
+        box.type='checkbox';box.dataset.fileId=row.operation;
+        box.onchange=()=>{if(box.checked)fmSelected.set(row.operation,row);else fmSelected.delete(row.operation);fmControls();};
+        label.prepend(box);item.append(label,element('p',row.detail));
+        body.append(item);
+      }
+      if(!held.length)body.append(element('p','No held uploads on this page.'));
+      fmData.next=data.pending_next?{...location,pending_after:data.pending_next}:null;
     }else{body.append(element('h3','Unfinished '+location.kind));for(const row of data.pending){const item=element('section','','card');item.append(element('h4',row.name||row.operation),element('pre',row.detail+(row.hatch?'\n'+JSON.stringify(row.hatch,null,2):''),'cp-log-text'));
         const action=location.kind==='operations'?'retry_operation':location.kind==='imports'?'retry_import':location.kind==='intake'?'retry_intake':'retry_hatch';fmButton(item,'Review Original Retry...',()=>fmRun({action,target:row.operation},true,row.name+'\n'+row.detail+(row.hatch?'\n'+JSON.stringify(row.hatch,null,2):'')));
         if(location.kind==='operations'||location.kind==='imports')fmButton(item,'Review Cancel Intent...',()=>fmRun({action:location.kind==='operations'?'cancel_operation':'cancel_import',target:row.operation},true,row.name+'\n'+row.detail));body.append(item);}if(!data.pending.length)body.append(element('p','No unfinished work found.'));fmData.next=data.pending_next?{...location,pending_after:data.pending_next}:null;}
@@ -2665,11 +2697,43 @@ async function fmRename(move){const row=[...fmSelected.values()][0];if(!row||fmB
     fmButton(editor,'Review '+(move?'Move':'Rename')+'...',()=>{const target=move?areas.find(a=>a.id===destination.value):source;if(!target)throw new Error('Choose a destination.');return fmRun({action:move?'move':'rename',file:row.id,revision:row.revision,destination:target.id,destination_revision:target.revision,filename:name.value},true,row.name+' → '+name.value+'\n'+source.name+' → '+target.name);});fmButton(editor,'Cancel Edit',()=>editor.replaceChildren());
   }catch(e){fmError(e);}finally{fmBusy=false;fmControls();}}
 async function fmSelectAll(){if(fmBlocked()||!fmLocation.area)return;const generation=fmGeneration,selected=new Map();fmBusy=true;fmControls();try{let after='0';do{const data=await api('/api/files/read?area='+fmLocation.area+'&after='+after);if(generation!==fmGeneration||!authenticated)return;if(!data.ok)throw new Error('Selection could not be completed. Nothing newly selected.');for(const row of data.records)if(!row.purged)selected.set(row.id,row);if(selected.size>100000)throw new Error('This area exceeds the 100,000-file display limit. Narrow the search.');after=data.next;}while(after!=='0');fmSelected=selected;$('fm-detail').textContent='Selected all '+selected.size+' current files in this File Area, including other pages.';}catch(e){fmError(e);}finally{fmBusy=false;fmControls();}}
-async function fmRemove(){const rows=[...fmSelected.values()];if(!rows.length||fmBlocked()||fmBatch)return;const generation=fmGeneration;fmBusy=true;fmControls();try{if(!await offlineAsk('Remove selected files?',rows.map(r=>r.name+' [record '+r.id+']').join('\n'),'Permanently delete these '+rows.length+' managed files from disk. Stops on an uncertain result. Completed deletions remain.','Remove Files'))return;if(generation!==fmGeneration||!authenticated)return;fmBatch={rows,index:0,removed:0,handle:null};}finally{fmBusy=false;fmControls();}await fmAdvanceBatch();}
+async function fmRemove(){const rows=[...fmSelected.values()];if(!rows.length||fmBlocked()||fmBatch)return;
+  if(fmLocation.kind==='held'){
+    fmBatch={rows,index:0,removed:0,handle:null,phase:'preview',previews:[]};fmControls();await fmAdvanceBatch();return;
+  }
+  const generation=fmGeneration;fmBusy=true;fmControls();try{if(!await offlineAsk('Remove selected files?',rows.map(r=>r.name+' [record '+r.id+']').join('\n'),'Permanently delete these '+rows.length+' managed files from disk. Stops on an uncertain result. Completed deletions remain.','Remove Files'))return;if(generation!==fmGeneration||!authenticated)return;fmBatch={rows,index:0,removed:0,handle:null,phase:'remove'};}finally{fmBusy=false;fmControls();}await fmAdvanceBatch();}
 async function fmAdvanceBatch(){const batch=fmBatch;if(!batch||fmBusy)return;
-  if(batch.handle){if(fmJob?.handle!==batch.handle||!fmJob.known){fmBatch=null;$('fm-detail').textContent='Batch stopped because the current outcome is uncertain. Check the same job; no remaining files were attempted.';fmControls();return;}if(fmJob.status.running)return;if(fmJob.status.state!=='Completed'||!fmJob.status.ok){fmBatch=null;$('fm-detail').textContent='Batch stopped: '+fmJob.status.detail;fmControls();return;}fmSelected.delete(batch.rows[batch.index].id);++batch.index;++batch.removed;batch.handle=null;}
-  if(batch.index>=batch.rows.length){fmBatch=null;$('fm-detail').textContent='Confirmed removed: '+batch.removed+'. Refresh the file list.';fmControls();return;}
-  const row=batch.rows[batch.index],result=await fmRun({action:'remove',file:row.id,revision:row.revision},false);if(fmBatch!==batch)return;
+  if(batch.handle){
+    if(fmJob?.handle!==batch.handle||!fmJob.known){fmBatch=null;$('fm-detail').textContent='Batch stopped because the current outcome is uncertain. Check the same job; no remaining files were attempted.';fmControls();return;}
+    if(fmJob.status.running)return;
+    if(fmJob.status.state!=='Completed'||!fmJob.status.ok||(batch.phase==='preview'&&!fmJob.status.purge_preview)){
+      fmBatch=null;$('fm-detail').textContent='Batch stopped. Confirmed complete: '+batch.removed+'. '+fmJob.status.detail;fmControls();return;
+    }
+    const row=batch.rows[batch.index];
+    if(batch.phase==='preview')batch.previews.push(fmJob.status.purge_preview);
+    else {fmSelected.delete(batch.phase==='purge'?row.operation:row.id);++batch.removed;}
+    ++batch.index;batch.handle=null;
+  }
+  if(batch.index>=batch.rows.length&&batch.phase==='preview'){
+    const total=batch.previews.reduce((sum,entry)=>sum+BigInt(entry.bytes),0n);
+    const lines=batch.rows.map((row,i)=>(row.name||'Unnamed upload')+' — '+(batch.previews[i].missing?'File missing; close record':batch.previews[i].bytes+' bytes'));
+    fmBusy=true;fmControls();
+    try{
+      const approved=await offlineAsk('Purge selected held uploads?',lines.join('\n'),
+        `Selected: ${batch.rows.length}. Total retained: ${total} bytes. Permanently remove the retained files and close these records?`,'Purge');
+      if(!approved||fmBatch!==batch||!authenticated){if(fmBatch===batch)fmBatch=null;return;}
+      batch.phase='purge';batch.index=0;
+    }finally{fmBusy=false;fmControls();}
+  }
+  if(batch.index>=batch.rows.length){
+    fmBatch=null;
+    if(batch.phase==='purge')await fmBrowse({kind:'held'});
+    $('fm-detail').textContent=(batch.phase==='purge'?'Held upload records closed: ':'Confirmed removed: ')+batch.removed+'.';fmControls();return;
+  }
+  const row=batch.rows[batch.index];
+  const task=batch.phase==='preview'?{action:'preview_intake_purge',target:row.operation,new_review:batch.index===0}:
+    batch.phase==='purge'?{action:'purge_intake',target:row.operation}:{action:'remove',file:row.id,revision:row.revision};
+  const result=await fmRun(task,false);if(fmBatch!==batch)return;
   if(!result?.found){fmBatch=null;$('fm-detail').textContent='Batch stopped. Confirmed removed: '+batch.removed+'. Check the current job before continuing.';fmControls();return;}batch.handle=result.handle;if(!result.known||!result.status.running)await fmAdvanceBatch();
 }
 function fmRenderView(v,parent){fmView=v;parent.append(element('h3',v.filename+(v.member?' — '+v.member:'')));if(v.archive){const table=element('table','','cp-data-table');for(const entry of v.entries){const row=element('tr'),name=element('td');fmButton(name,entry.name,()=>fmRun({action:'member',target:v.cursor,page:String(entry.index)},false),!entry.readable||entry.directory||entry.encrypted);row.append(name,element('td',entry.bytes+' bytes'+(entry.encrypted?' (encrypted)':'')));table.append(row);}parent.append(table);}else{const screen=element('div','','bbs-preview');const cells=v.cells.slice();while(cells.length<2000)cells.push([32,7]);screen.append(...previewCells(cells));parent.append(screen);fmButton(parent,'ZIP Directory',()=>fmRun({action:'index',target:v.cursor,page:'0'},false));}
@@ -2684,8 +2748,12 @@ async function fmHatchForm(){if(!fmHatch||fmBlocked())return;const row=fmHatch.r
 }
 $('cp-open-files').onclick=async()=>{fmOpen=true;$('fm-panel').hidden=false;await fmCheck(true);if(!fmData)await fmBrowse();};
 $('fm-close').onclick=()=>{fmOpen=false;$('fm-panel').hidden=true;};$('fm-browse').onclick=()=>fmBrowse();$('fm-next').onclick=()=>fmData?.next&&fmBrowse(fmData.next,true);
+$('fm-held').onclick=()=>fmBrowse({kind:'held'});
 $('fm-search').onclick=()=>fmBrowse({kind:'records',search:$('fm-pattern').value});$('fm-pending').onclick=()=>fmRun({action:'pending'},true,'Register unlisted files in every configured File Area, using FILE_ID.DIZ or No Description.');$('fm-offline').onclick=()=>fmRun({action:'offline'},true,'Remove confirmed-missing listings in every File Area. Inaccessible locations are skipped.');
-$('fm-unfinished').onclick=()=>fmBrowse({kind:$('fm-unfinished-kind').value});$('fm-select-page').onclick=()=>{for(const row of fmData?.records||[])if(!row.purged)fmSelected.set(row.id,row);fmControls();};$('fm-select-all').onclick=fmSelectAll;
+$('fm-unfinished').onclick=()=>fmBrowse({kind:$('fm-unfinished-kind').value});$('fm-select-page').onclick=()=>{
+  if(fmLocation.kind==='held'){for(const row of fmData?.pending||[])if(row.held)fmSelected.set(row.operation,row);}
+  else {for(const row of fmData?.records||[])if(!row.purged)fmSelected.set(row.id,row);}
+  fmControls();};$('fm-select-all').onclick=fmSelectAll;
 $('fm-rename').onclick=()=>fmRename(false);$('fm-move').onclick=()=>fmRename(true);$('fm-remove').onclick=fmRemove;$('fm-details').onclick=fmDetails;$('fm-contents').onclick=()=>fmRun({action:'view',file:[...fmSelected.values()][0].id},false);$('fm-hatch').onclick=()=>fmHatchBegin().catch(fmError);
 
 

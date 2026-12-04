@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""Run the Spitfire-X Sysop Console on the board host."""
+
+import argparse
+from collections import deque
+from contextlib import closing, suppress
+import curses
+from datetime import datetime
+import http.client
+import json
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import textwrap
+import time
+from urllib.parse import urlsplit
+
+
+class ManagementError(Exception):
+    pass
+
+
+class Management:
+    def __init__(self, board):
+        self.title = "Spitfire-X Sysop Console"
+        with suppress(OSError, ValueError, AttributeError):
+            receipt = json.loads((board / ".sfx-installed.json").read_text(encoding="utf-8"))
+            version = receipt.get("version", "")
+            if isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+b\d+(?:-rc\d+)?", version):
+                self.title += " v" + version
+        try:
+            launch = subprocess.run(
+                [board / "spitfire-x", "--print-url"], capture_output=True,
+                text=True, timeout=20, check=True,
+            )
+        except subprocess.CalledProcessError as error:
+            raise ManagementError((error.stderr or "SFX management could not start.").strip()) from None
+        except (OSError, subprocess.TimeoutExpired):
+            raise ManagementError("The SFX management launcher could not be reached.") from None
+        url = urlsplit(launch.stdout.strip())
+        token = re.fullmatch(r"launch=([0-9a-f]{64})", url.fragment)
+        if url.scheme != "http" or url.netloc != f"127.0.0.1:{url.port}" or not url.port or not token:
+            raise ManagementError("The launcher did not return a private SFX management link.")
+        self.port = url.port
+        self.headers = {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/json"}
+        session, cookie = self.exchange("/api/launch", {"token": token[1]})
+        if not cookie or not session.get("csrf"):
+            raise ManagementError("SFX management did not authorize the console.")
+        self.headers.update(Cookie=cookie.split(";", 1)[0], **{"X-SFX-CSRF": session["csrf"]})
+
+    def exchange(self, path, payload=None):
+        try:
+            with closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)) as connection:
+                connection.request(
+                    "GET" if payload is None else "POST", path,
+                    None if payload is None else json.dumps(payload), self.headers,
+                )
+                response = connection.getresponse()
+                result = json.loads(response.read())
+                cookie = response.getheader("Set-Cookie")
+        except (OSError, http.client.HTTPException, ValueError):
+            detail = "Check the current state before trying the action again." if payload is not None else "SFX management did not respond."
+            raise ManagementError(detail) from None
+        if response.status == 401:
+            raise ManagementError("Management session ended. Quit and reopen sfx-top.")
+        if response.status != 200:
+            raise ManagementError(result.get("detail") or result.get("diagnostic") or
+                                  f"SFX management refused the request ({response.status}).")
+        return result, cookie
+
+    def get(self, path):
+        return self.exchange(path)[0]
+
+    def post(self, path, payload):
+        return self.exchange(path, payload)[0]
+
+
+def printable(value):
+    return "".join(character if character.isprintable() else " " for character in str(value or ""))
+
+
+def duration(seconds):
+    hours, remaining = divmod(max(0, int(seconds)), 3600)
+    return f"{hours}:{remaining // 60:02}:{remaining % 60:02}"
+
+
+def memory(value):
+    return f"{int(value) / 1024**3:.1f} GiB" if value is not None else "--"
+
+
+def freebsd_host_counters():
+    try:
+        output = subprocess.check_output([
+            "/sbin/sysctl", "-n", "kern.cp_time", "hw.physmem", "hw.pagesize",
+            "vm.stats.vm.v_free_count", "vm.stats.vm.v_inactive_count",
+        ], text=True, stderr=subprocess.DEVNULL, timeout=1)
+        user, nice, system, interrupt, idle, total, page_size, free, inactive = map(int, output.split())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    busy = user + nice + system + interrupt
+    available = min(total, (free + inactive) * page_size)
+    return busy + idle, idle, {"used": total - available, "total": total}
+
+
+class Console:
+    def __init__(self, screen, management):
+        self.screen = screen
+        self.api = management
+        self.view = "nodes"
+        self.selected = 1
+        self.status = None
+        self.metrics = {}
+        self.host_cpu_sample = None
+        self.observations = {}
+        self.message = ""
+        self.chat = {}
+        self.chat_lines = deque(maxlen=80)
+        self.ack = "0"
+        self.draft = ""
+        self.screen.keypad(True)
+        self.screen.timeout(180)
+        self.normal = curses.A_NORMAL
+        self.muted = curses.A_DIM
+        self.bright = curses.A_BOLD
+        self.band = curses.A_REVERSE
+        self.cpu_color = self.ram_color = self.alert_color = self.bright
+        with suppress(curses.error):
+            curses.curs_set(0)
+        if curses.has_colors():
+            try:
+                curses.init_pair(1, curses.COLOR_WHITE, curses.COLOR_BLACK)
+                curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_WHITE)
+                curses.init_pair(5, curses.COLOR_CYAN, curses.COLOR_BLACK)
+                curses.init_pair(6, curses.COLOR_GREEN, curses.COLOR_BLACK)
+                curses.init_pair(7, curses.COLOR_YELLOW, curses.COLOR_BLACK)
+                if curses.COLORS >= 16:
+                    curses.init_pair(3, 8, curses.COLOR_BLACK)
+                    curses.init_pair(4, 15, curses.COLOR_BLACK)
+            except curses.error:
+                pass
+            else:
+                self.normal = curses.color_pair(1)
+                self.band = curses.color_pair(2)
+                self.muted = curses.color_pair(3) if curses.COLORS >= 16 else self.normal | curses.A_DIM
+                self.bright = curses.color_pair(4) if curses.COLORS >= 16 else self.normal | curses.A_BOLD
+                self.cpu_color = curses.color_pair(5) | curses.A_BOLD
+                self.ram_color = curses.color_pair(6) | curses.A_BOLD
+                self.alert_color = curses.color_pair(7) | curses.A_BOLD
+                self.screen.bkgd(" ", self.normal)
+
+    def line(self, row, text, style=None, column=0):
+        height, width = self.screen.getmaxyx()
+        if 0 <= row < height and 0 <= column < width - 1:
+            with suppress(curses.error):
+                self.screen.addnstr(
+                    row, column, printable(text), width - column - 1,
+                    self.normal if style is None else style,
+                )
+
+    def meter(self, column, label, fraction, value, style):
+        bar_width = 16
+        bars = round(bar_width * min(1, max(0, fraction))) if fraction is not None else 0
+        self.line(2, label + " [", self.bright, column)
+        self.line(2, "|" * bars, style, column + 5)
+        self.line(2, "." * (bar_width - bars), self.muted, column + 5 + bars)
+        self.line(2, "] " + value, self.normal, column + 5 + bar_width)
+
+    def shortcut_bar(self, row):
+        column = 0
+        for key, label in (("B", "BBS Controls"), ("C", "Chat"), ("M", "Message"), ("L", "Events"), ("Q", "Quit")):
+            self.line(row, f" {key} ", self.band, column)
+            self.line(row, " " + label, self.bright, column + 3)
+            column += len(label) + 6
+
+    def input_key(self):
+        try:
+            key = self.screen.get_wch()
+        except curses.error:
+            return None
+        return key
+
+    def ask(self, label, prompt, limit=0):
+        value = ""
+        while True:
+            height, width = self.screen.getmaxyx()
+            self.screen.erase()
+            self.line(0, self.api.title, self.bright)
+            self.line(2, label)
+            if limit:
+                self.line(4, prompt + value[-max(1, width - len(prompt) - 1):])
+                self.line(height - 2, "[Enter] Review    [Esc] Cancel")
+            else:
+                for row, text in enumerate(textwrap.wrap(printable(prompt), max(1, width - 1))[:max(1, height - 6)], 4):
+                    self.line(row, text)
+                self.line(height - 2, "[Y] Confirm    [N/Enter/Esc] Cancel")
+            self.screen.refresh()
+            key = self.input_key()
+            if key == "\x1b":
+                return None
+            if key in ("\r", "\n", curses.KEY_ENTER):
+                return value.strip() if limit else False
+            if not limit and isinstance(key, str) and key.lower() in ("y", "n"):
+                return key.lower() == "y"
+            if limit:
+                if key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
+                    value = value[:-1]
+                elif isinstance(key, str) and key.isprintable() and len(value) < limit:
+                    value += key
+
+    def refresh_status(self):
+        try:
+            value = self.api.get("/api/status")
+            self.status = value if "nodes" in value and not value.get("maintenance") else None
+            if self.status is None:
+                self.message = "SFX management is in maintenance."
+        except ManagementError as error:
+            self.status = None
+            self.message = str(error)
+
+    def refresh_extras(self):
+        try:
+            self.metrics = self.api.get("/api/control/monitor")
+        except ManagementError:
+            self.metrics = {}
+        if sys.platform.startswith("freebsd"):
+            counters = freebsd_host_counters()
+            if counters is not None:
+                total, idle, ram = counters
+                previous = self.host_cpu_sample
+                self.host_cpu_sample = total, idle
+                self.metrics["memory"] = ram
+                if previous is not None and total > previous[0]:
+                    percent = 100 * (1 - (idle - previous[1]) / (total - previous[0]))
+                    self.metrics["cpu"] = {"percent": min(100, max(0, percent))}
+        try:
+            self.observations = self.api.get("/api/control/observations")
+        except ManagementError:
+            self.observations = {}
+
+    def node_numbers(self):
+        if not self.status or self.status.get("setup_required") or self.status.get("recovery_required"):
+            return range(0)
+        return range(1, self.status["configured_nodes"] + 1)
+
+    def draw_nodes(self, height, width):
+        if not self.status:
+            self.line(3, "Waiting for SFX status.")
+            return
+        metrics = self.metrics
+        cpu = metrics.get("cpu", {}).get("percent")
+        ram = metrics.get("memory", {})
+        bbs_uptime = metrics.get("uptime", {}).get("bbs_ms")
+        today = self.observations.get("statistics", {}).get("logons", {}).get("today")
+        uptime = duration(int(bbs_uptime) // 1000) if bbs_uptime is not None else "--"
+        cpu_value = f"{cpu:.0f}%" if cpu is not None else "--"
+        calls = today if today is not None else "--"
+        used, total = ram.get("used"), ram.get("total")
+        ram_value = f"{memory(used)}/{memory(total)}"
+        tele = self.status.get("telnet_port") or "--"
+        ssh = self.status.get("ssh_port") or "--"
+        if width >= 76:
+            self.meter(0, "CPU", cpu / 100 if cpu is not None else None, cpu_value, self.cpu_color)
+            self.meter(37, "RAM", int(used) / int(total) if used is not None and int(total or 0) else None, ram_value, self.ram_color)
+            self.line(3, f"Calls today {calls}   BBS uptime {uptime}   Telnet {tele}   SSH {ssh}")
+        else:
+            self.line(2, f"CPU {cpu_value}   RAM {ram_value}   Calls today {calls}")
+            self.line(3, f"BBS uptime {uptime}   Telnet {tele}   SSH {ssh}")
+        if self.status.get("setup_required"):
+            self.line(5, "Finish Set Up Your BBS in the Control Panel first.")
+            return
+        if self.status.get("recovery_required"):
+            self.line(5, "SFX needs recovery. Open the Control Panel for details.")
+            return
+        numbers = self.node_numbers()
+        if self.selected not in numbers:
+            self.selected = numbers[0] if numbers else 1
+        nodes = {node["number"]: node for node in self.status["nodes"]}
+        header = f"   {'NODE':>4}  {'CALLER':<20} {'LINK':<9} {'TIME':<8} ACTIVITY"
+        self.line(5, header.ljust(width - 1), self.band)
+        capacity = max(1, height - 10)
+        start = min(max(0, self.selected - capacity), max(0, len(numbers) - capacity))
+        for row, number in enumerate(numbers[start:start + capacity], 6):
+            node = nodes.get(number, {})
+            connected = node.get("connected", False)
+            if connected:
+                activity = node["activity"]
+            elif not self.status["running"]:
+                activity = "Stopped"
+            elif not node.get("enabled", True):
+                activity = "Disabled"
+            else:
+                activity = "Waiting for caller"
+            caller = printable(node["caller"])[:20] if connected else "--"
+            transport = printable(node["transport"])[:9] if connected else "--"
+            online = duration(node["seconds"]) if connected else "--"
+            selected = number == self.selected
+            mark = ">" if selected else " "
+            style = self.bright if selected else self.normal if connected else self.muted
+            prefix = f" {mark} {number:>4}  {caller:<20} {transport:<9} {online:<8} "
+            self.line(row, prefix, style)
+            self.line(row, activity, self.ram_color if connected else style, len(prefix))
+
+    def render(self):
+        height, width = self.screen.getmaxyx()
+        self.screen.erase()
+        if height < 11 or width < 45:
+            self.line(0, "Use a larger terminal. Q quits.")
+            self.screen.refresh()
+            return
+        status = self.status or {}
+        running = "Draining" if status.get("draining") else "Running" if status.get("running") else "Stopped" if status else "Unavailable"
+        clock = datetime.now().strftime("%H:%M:%S")
+        clock_column = width - len(clock) - 1
+        self.line(0, self.api.title, self.bright)
+        if len(self.api.title) + 2 <= clock_column:
+            self.line(0, clock, self.bright, clock_column)
+        board_name = printable(status.get("bbs_name") or "SFX")[:max(3, width - 33)]
+        badge = f" [{running.upper()}] "
+        badge_color = self.alert_color if status.get("draining") else self.ram_color if status.get("running") else self.normal
+        self.line(1, board_name, self.bright)
+        self.line(1, badge, badge_color, len(board_name) + 1)
+        self.line(1, f"{status.get('callers', 0)}/{status.get('configured_nodes', 0)} nodes", self.normal, len(board_name) + len(badge) + 2)
+        footer = "[B] BBS Controls   [C] Chat   [M] Message   [L] Events   [Q] Quit"
+        separator_row = height - 4
+        if self.view == "nodes":
+            self.draw_nodes(height, width)
+        elif self.view == "controls":
+            self.line(3, "BBS Controls", curses.A_BOLD)
+            if status.get("running"):
+                self.line(5, "[S] Stop BBS")
+                self.line(6, "[R] Restart BBS")
+                self.line(7, "[X] Cancel graceful shutdown" if status.get("draining") else "[G] Graceful shutdown (5 minutes)")
+                if status.get("draining"):
+                    self.line(9, "Shutdown in " + duration((int(status.get("drain_remaining_ms", 0)) + 999) // 1000))
+            elif status:
+                self.line(5, "[S] Start BBS")
+            footer = "[Esc] Back"
+        elif self.view == "events":
+            self.line(3, "Recent Events", curses.A_BOLD)
+            events = self.observations.get("events", [])
+            if not events:
+                self.line(5, "No recent events available.")
+            for row, event in enumerate(events[-max(1, height - 8):], 5):
+                clock = datetime.fromtimestamp(int(event["utc"])).strftime("%H:%M:%S")
+                self.line(row, f"{clock} {event['component']}  {event['message']}")
+            footer = "[Esc] Back"
+        elif self.view == "chat":
+            composing = self.chat.get("active", False)
+            phase = "Waiting for caller" if self.chat.get("pending") else "Connected" if composing else "Chat ended"
+            self.line(3, f"Caller Chat   {self.chat.get('name', '')}   {phase}", curses.A_BOLD)
+            if composing:
+                separator_row -= 1
+            transcript_rows = separator_row - 5
+            for row, text in enumerate(list(self.chat_lines)[-transcript_rows:], 5):
+                self.line(row, text)
+            if composing:
+                self.line(separator_row + 1, "You: " + self.draft[-max(1, width - 6):])
+            footer = "[Enter] Send   [Esc] End chat" if composing else "[Esc] Back"
+        self.line(separator_row, "-" * (width - 1), self.muted)
+        self.line(height - 3, self.message)
+        if self.view == "nodes" and width >= 65:
+            self.shortcut_bar(height - 2)
+        else:
+            self.line(height - 2, footer)
+        self.screen.refresh()
+
+    def target(self):
+        if self.status:
+            for node in self.status["nodes"]:
+                if node["number"] == self.selected and node["connected"] and int(node["account"]):
+                    identity = dict(node=node["number"], epoch=self.status["epoch"], generation=node["generation"])
+                    return identity, node["caller"]
+        raise ManagementError("Select a signed-in caller first.")
+
+    def lifecycle(self, key):
+        if not self.status:
+            return
+        run = self.status["run"]
+        if key == "s" and not self.status["running"]:
+            result = self.api.post("/api/start", {})
+            self.message = result.get("detail", "BBS started.")
+        elif self.status["running"] and key in ("s", "r"):
+            restart = key == "r"
+            action = "Restart" if restart else "Stop"
+            if not self.ask("BBS Controls", f"{action} the BBS?"):
+                return
+            current = self.api.get("/api/status")
+            if current.get("run") != run or not current.get("running"):
+                raise ManagementError("The BBS run changed. Review the current status.")
+            path = "/api/control/restart" if restart else "/api/stop"
+            payload = {"run": run, "confirmation": ""} if restart else {}
+            result = self.api.post(path, payload)
+            if result.get("confirmation"):
+                try:
+                    proceed = self.ask("BBS Controls", f"{result['callers']} caller(s) online. {action} now?")
+                except BaseException:
+                    with suppress(ManagementError):
+                        self.api.post("/api/stop/cancel", {})
+                    raise
+                if not proceed:
+                    self.api.post("/api/stop/cancel", {})
+                    return
+                payload["confirmation"] = result["confirmation"]
+                self.api.post(path, payload)
+            self.message = "BBS restarted." if restart else "BBS stopped."
+        elif self.status["running"] and key in ("g", "x"):
+            wanted = key == "g"
+            if wanted == self.status.get("draining"):
+                return
+            self.api.post("/api/control/drain", {"run": run, "seconds": 300 if wanted else 0})
+            self.message = "Graceful shutdown scheduled." if wanted else "Graceful shutdown canceled."
+        self.refresh_status()
+
+    def notice(self):
+        target, name = self.target()
+        text = self.ask(f"Message to {name}", "Message: ", 160)
+        if not text:
+            return
+        review = self.api.post("/api/control/notice/prepare", {
+            "target": target, "room": 0, "text": text, "override_dnd": False,
+        })
+        handle = review["handle"]
+        sent = False
+        try:
+            if self.ask(f"Message to {name}", "Send this message? " + text):
+                sent = True
+                result = self.api.post("/api/control/notice/send", {"handle": handle})
+                self.message = result.get("detail", "Check the message result.")
+        finally:
+            if not sent:
+                with suppress(ManagementError):
+                    self.api.post("/api/control/notice/cancel", {"handle": handle})
+
+    def chat_start(self):
+        target, name = self.target()
+        if not self.ask("Caller Chat", f"Invite {name} to chat?"):
+            return
+        result = self.api.post("/api/control/chat/start", {
+            "target": target, "page": "0", "override_dnd": False,
+        })
+        if not result.get("present") or not (result.get("pending") or result.get("active")):
+            raise ManagementError(result.get("detail", "Chat could not start."))
+        self.chat_lines.clear()
+        self.ack = "0"
+        self.draft = ""
+        self.chat = result
+        self.view = "chat"
+        self.message = result.get("detail", "")
+
+    def chat_refresh(self):
+        result = self.api.get("/api/control/chat?ack=" + self.ack)
+        if result.get("handle") != self.chat.get("handle"):
+            self.chat = {}
+            return
+        self.chat = result
+        for line in result.get("lines", []):
+            if int(line["sequence"]) > int(self.ack):
+                self.chat_lines.append(line["text"])
+                self.ack = line["sequence"]
+
+    def chat_close(self):
+        handle = self.chat.get("handle")
+        if handle and (self.chat.get("pending") or self.chat.get("active")):
+            self.api.post("/api/control/chat/end", {"handle": handle})
+        self.chat = {}
+        self.draft = ""
+        self.view = "nodes"
+
+    def chat_key(self, key):
+        if key == "\x1b":
+            self.chat_close()
+        elif self.chat.get("active"):
+            if key in ("\r", "\n", curses.KEY_ENTER) and self.draft.strip():
+                text, self.draft = self.draft, ""
+                self.api.post("/api/control/chat/send", {
+                    "handle": self.chat["handle"], "sequence": self.chat["next_send"], "text": text,
+                })
+                self.chat_refresh()
+            elif key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
+                self.draft = self.draft[:-1]
+            elif isinstance(key, str) and key.isprintable() and len(self.draft) < 512:
+                self.draft += key
+
+    def handle(self, key):
+        if self.view == "chat":
+            self.chat_key(key)
+        elif key == "\x1b":
+            self.view = "nodes"
+        elif self.view == "controls":
+            if isinstance(key, str):
+                self.lifecycle(key.lower())
+        elif self.view == "nodes":
+            if key in (curses.KEY_UP, curses.KEY_DOWN):
+                numbers = self.node_numbers()
+                if numbers:
+                    step = 1 if key == curses.KEY_DOWN else -1
+                    self.selected = max(numbers[0], min(numbers[-1], self.selected + step))
+            if isinstance(key, str):
+                letter = key.lower()
+                if letter == "b":
+                    self.view = "controls"
+                elif letter == "l":
+                    self.refresh_extras()
+                    self.view = "events"
+                elif letter == "m":
+                    self.notice()
+                elif letter == "c":
+                    self.chat_start()
+
+    def run(self):
+        next_status = next_extras = next_chat = 0
+        try:
+            while True:
+                now = time.monotonic()
+                if now >= next_status:
+                    next_status = now + 1
+                    self.refresh_status()
+                if now >= next_extras:
+                    next_extras = now + 5
+                    self.refresh_extras()
+                try:
+                    if self.view == "chat" and self.chat and now >= next_chat:
+                        next_chat = now + .5
+                        self.chat_refresh()
+                    self.render()
+                    key = self.input_key()
+                    height, width = self.screen.getmaxyx()
+                    usable = height >= 11 and width >= 45
+                    if key in ("q", "Q") and (self.view != "chat" or not usable):
+                        break
+                    if key == "\x1b" or (key is not None and usable):
+                        self.handle(key)
+                except ManagementError as error:
+                    self.message = str(error)
+        finally:
+            with suppress(ManagementError):
+                self.chat_close()
+
+
+def interrupted(signum, frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        parser.exit(1, "sfx-top needs an interactive terminal. Allocate one with ssh -t.\n")
+    board = Path(__file__).resolve().parent.parent
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGHUP, interrupted)
+    try:
+        management = Management(board)
+        curses.wrapper(lambda screen: Console(screen, management).run())
+    except KeyboardInterrupt:
+        return
+    except (ManagementError, curses.error) as error:
+        parser.exit(1, f"sfx-top: {printable(error)}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -21,6 +21,39 @@ int main(){try{
     check(page["records"][0]["bytes"]=="18446744073709551615"&&page["records"][0]["id"]=="9007199254740993","lossless metadata");check(page.dump().find("private-")==std::string::npos,"native custody not exposed");
     app::FileManagementViewPage v;v.cursor=job;v.cells.push_back({27,7});current.view=v;const auto status=web::web_file_status(current);check(status["view"]["cells"][0][0]==27,"preview is inert cell data");
     actions.clear();check(!actions.current("owner"),"restore clears reviews");
+    const std::string first_id="01000000000000000000000000000000",second_id="02000000000000000000000000000000";
+    unsigned purged{};
+    web::WebFileActions held(clock,[&](const auto& request){
+        app::FileManagementJobStatus reply;
+        reply.job=request.job;reply.code=app::LocalAccountResultCode::ok;reply.state=app::FileManagementJobState::completed;
+        if(request.kind==app::FileManagementTaskKind::preview_intake_purge){
+            app::FileIntakePurge proof;proof.operation=request.target;
+            if(request.target==job){app::FilePayloadIdentity payload;payload.bytes=2048;proof.staging=payload;}
+            reply.purge_preview=proof;
+        }else{
+            ++purged;
+            check(request.purge.staging.has_value()==(request.purge.operation==job),"each purge gets only its own server proof");
+        }
+        return reply;
+    },[&](auto){return current;},[&](auto){return current;});
+    for(const auto& id:{first_id,second_id}){
+        const Json choice={{"action","preview_intake_purge"},{"target",id},{"new_review",id==first_id}};
+        const auto before=held.prepare("owner",web::web_file_task(choice,job,op),choice);
+        check(before.has_value(),"bulk held review prepared");
+        const auto proof=held.act("owner",before->handle,"submit");
+        check(proof&&proof->known&&web::web_file_status(proof->status)["purge_preview"]["bytes"]==(id==first_id?"2048":"0"),"review reports exact retained bytes");
+    }
+    check(purged==0,"review alone removes nothing");
+    for(const auto& id:{first_id,second_id}){
+        const Json choice={{"action","purge_intake"},{"target",id}};
+        const auto purge_task=web::web_file_task(choice,job,op);
+        check(!held.prepare("other",purge_task,choice),"bulk proof is bound to the reviewing owner session");
+        const auto before=held.prepare("owner",purge_task,choice);
+        check(before.has_value(),"selected held proof survives other previews in same review");
+        check(held.act("owner",before->handle,"submit")->known,"purge records terminal receipt");
+        check(!held.prepare("owner",purge_task,choice),"used proof cannot create a second purge request");
+    }
+    check(purged==2,"two exact held records submitted");
     bool abandoned_done=false;web::WebFileActions abandoned(clock,[&](const auto& t){auto s=current;s.job=t.job;s.state=app::FileManagementJobState::running;return s;},[&](auto id){auto s=current;s.job=id;s.state=abandoned_done?app::FileManagementJobState::completed:app::FileManagementJobState::running;return s;},[&](auto){return current;});
     for(unsigned i=0;i<32;++i){auto t=task;t.job.bytes[1]=static_cast<std::uint8_t>(i);auto r=abandoned.prepare("owner"+std::to_string(i),t,rename);check(r.has_value(),"owner slot allocated");abandoned.act("owner"+std::to_string(i),r->handle,"submit");}
     clock.now+=600001;check(!abandoned.prepare("new",task,rename),"genuinely running abandoned jobs retained at cap");abandoned_done=true;check(abandoned.prepare("new",task,rename).has_value(),"expired abandoned jobs refreshed and confirmed completion releases slots");

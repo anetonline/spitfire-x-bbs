@@ -5,6 +5,7 @@
 #include "sfx/platform/linux/private_files.hpp"
 #include "sfx/platform/linux/other_board_text_file.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
+#include <atomic>
 #include <mutex>
 
 namespace sfx::apps::runtime {
@@ -53,6 +54,7 @@ public:
     application::IPasswordKdf& password_kdf() noexcept { return kdf_; }
     platform::linux_host::LinuxSecureIdentifierGenerator& identifiers() noexcept { return identifiers_; }
     std::shared_ptr<platform::linux_host::LinuxFilePayloadBindings> file_bindings() const noexcept { return file_bindings_; }
+    std::atomic_bool& clamav_scan_ready() noexcept { return clamav_scan_ready_; }
 
 private:
     application::AlphaConfigurationUpdateResult update_configuration(const application::AlphaConfigurationUpdateRequest&,bool publish);
@@ -63,9 +65,8 @@ private:
     void provision();
     bool persistent_state() const;
     bool boundary_intact() const;
-    void finish_first_run_clamav_policy();
-
     std::filesystem::path root_;
+    std::atomic_bool clamav_scan_ready_{false};
     application::ISessionRevocationSink& revocations_;
     application::IClock& clock_;
     std::function<bool()> verified_starter_doors_;

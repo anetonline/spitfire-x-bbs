@@ -203,7 +203,7 @@ Json transfer_policy_page(const app::FilePolicy& policy,std::string_view operati
 }
 Json clamav_policy_page(const app::FilePolicy& policy,std::string_view operation){
     auto page=transfer_policy_page(policy,operation);Fields fields;bool scan=policy.scan_uploads;
-    fields.boolean("scan_uploads","Scan caller uploads",scan,"Scanning Off does not stop daily definition updates. When scanning is On, unavailable or incomplete scans hold new uploads privately. Sysop imports are not automatically scanned.");
+    fields.boolean("scan_uploads","Scan caller uploads",scan,"Off pauses ClamAV checks and updates. When enabled, new uploads stay private until a required scan completes.");
     page["route"]="security.clamav";page["title"]="clamav";page["category"]="Security";page["activation"]="Scanning saves separately from transfer limits. Updates never change this choice.";page["fields"]=fields.items;page["active_fields"]=fields.items;return page;
 }
 app::FileConfigurationChange transfer_policy_update(const Json& request,const app::FilePolicy& current,bool scanning){

@@ -67,7 +67,8 @@ public:
         std::array<std::uint64_t, application::kAlphaNodePoolCapacity> previous_generations = {},
         std::shared_ptr<AlphaOperationalJournal> journal = {},
         std::shared_ptr<AlphaDurableJournal> durable_journal = {},
-        std::shared_ptr<AlphaBotGateFeed> feed = {});
+        std::shared_ptr<AlphaBotGateFeed> feed = {},
+        std::shared_ptr<const std::atomic_bool> clamav_scan_ready = {});
     ~AlphaTelnetListener();
 
     AlphaTelnetListener(const AlphaTelnetListener&) = delete;

@@ -152,6 +152,7 @@ public:
     LinuxClamAvWorkerSnapshot clamav_status();
     std::optional<std::string> clamav_update_log();
     std::uint64_t request_clamav_update();
+    std::uint64_t request_clamav_install();
     bool cancel_clamav_update(std::uint64_t);
     void pause_clamav_automatic(bool);
     application::LocalFileConfigurationSnapshot file_configuration_snapshot(const application::LocalFileConfigurationQuery&);
@@ -250,7 +251,7 @@ private:
     std::array<std::uint64_t,application::kAlphaNodePoolCapacity> generations_{};
     void retain_generations(const LinuxCallerListenerStatus&);
     bool ensure_journals();
-    void ensure_clamav();
+    void ensure_clamav(bool install=false);
     void start_ftn();
     void stop_ftn();
     void ensure_jobs();

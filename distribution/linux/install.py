@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 import shutil
 import shlex
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -598,7 +599,7 @@ def retired_program_files(root, receipt, manifest):
     shipped = {row['path'].casefold() for row in manifest['files']}
     retired = []
     for name, value in sorted(receipt.get('program_files', {}).items()):
-        if name.casefold() in shipped:
+        if name.casefold() in shipped or name.casefold().startswith('bin/clamav/'):
             continue
         rel = relative(name)
         target = root / rel
@@ -1152,6 +1153,7 @@ def main():
     parser.add_argument('--prefix', help='Full SFX folder; omit to choose interactively (default: ~/sfx)')
     parser.add_argument('--upgrade', action='store_true', help='Update program files; keep existing board data and fresh-install seeds')
     parser.add_argument('--check', action='store_true', help='Report what --upgrade would do for an existing board; change nothing')
+    parser.add_argument('--clamav', action='store_true', help='Opt in to downloading ClamAV on a fresh Linux install')
     parser.add_argument('--no-backup', action='store_true', help='Skip the automatic pre-upgrade snapshot (only if you have your own backup)')
     parser.add_argument('--allow-downgrade', action='store_true', help='Permit installing an older package over a newer board')
     parser.add_argument('--rollback-update', metavar='FOLDER', help='Restore a retained incomplete update in the chosen SFX folder')
@@ -1159,6 +1161,8 @@ def main():
                         help='Restore a pre-upgrade snapshot from the board backup folder')
     parser.add_argument('--set-aside', metavar='FOLDER', help='Unused sibling folder for the board contents before restore')
     args = parser.parse_args()
+    if args.clamav and (installer_platform() != 'linux-amd64' or args.upgrade or args.check or args.rollback_update or args.restore_snapshot):
+        parser.error('--clamav applies only to fresh Linux x86-64 installs')
     if args.restore_snapshot is not None and (args.upgrade or args.check or args.rollback_update is not None):
         parser.error('--restore-snapshot cannot be combined with --upgrade, --check or --rollback-update')
     if args.set_aside is not None and args.restore_snapshot is None:
@@ -1184,6 +1188,16 @@ def main():
                        backup=args.upgrade and not args.no_backup, allow_downgrade=args.allow_downgrade)
         print('Update rolled back.' if args.rollback_update else
               ('Spitfire-X updated in ' if args.upgrade else 'Spitfire-X installed in ') + str(root))
+        clamav_installer = root / 'bin/tools/install-clamav'
+        fresh_linux = (not args.upgrade and not args.rollback_update and installer_platform() == 'linux-amd64'
+                       and clamav_installer.is_file() and (root / 'spitfire-x').is_file())
+        if fresh_linux:
+            try:
+                opt_in = args.clamav or (sys.stdin.isatty() and input('Install ClamAV for caller uploads now? [y/N] ').strip().lower() in ('y', 'yes'))
+                if opt_in and subprocess.run([sys.executable, str(clamav_installer)], check=False).returncode:
+                    print('ClamAV could not be installed. You can retry later from SFXConfig.')
+            except (EOFError, KeyboardInterrupt, OSError):
+                print('\nClamAV setup did not finish. You can retry later from SFXConfig.')
         if (root / 'spitfire-x').is_file():
             if installer_platform() == 'freebsd-amd64':
                 print('Open the private SFX Control Panel with this command on FreeBSD:')

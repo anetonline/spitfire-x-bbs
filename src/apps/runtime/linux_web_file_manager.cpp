@@ -43,6 +43,12 @@ app::FileManagementTask web_file_task(const Json& j,app::Identifier128 job,app::
     }else if(action=="hatch"){
         keys(j,{"action","file","revision","catalog_revision","network","tag","origin","description","destinations"});t.kind=K::hatch_file;auto& h=t.hatch;h.operation=operation;h.file={integer(j.at("file"))};h.file_revision=integer(j.at("revision"));h.configuration_revision=integer(j.at("catalog_revision"));h.network=text(j.at("network"),48);h.tag=text(j.at("tag"),128);h.origin=text(j.at("origin"),96);h.description=text(j.at("description"),4096);
         require(j.at("destinations").is_array()&&j.at("destinations").size()<=app::kFtnHatchMaximumDestinations);for(const auto& d:j.at("destinations"))h.destinations.push_back(text(d,64));
+    }else if(action=="purge_intake"){
+        keys(j,{"action","target"});t.kind=K::purge_intake;t.purge.operation=identifier(j.at("target"));
+    }else if(action=="preview_intake_purge"){
+        if(j.contains("new_review")){keys(j,{"action","target","new_review"});require(j.at("new_review").is_boolean());}
+        else keys(j,{"action","target"});
+        t.kind=K::preview_intake_purge;t.target=identifier(j.at("target"));
     }else{
         keys(j,{"action","target"});t.target=identifier(j.at("target"));
         if(action=="retry_operation")t.kind=K::reconcile_operation;else if(action=="cancel_operation")t.kind=K::cancel_operation;else if(action=="retry_import")t.kind=K::reconcile_import;else if(action=="cancel_import")t.kind=K::cancel_import;else if(action=="retry_intake")t.kind=K::reconcile_intake;else if(action=="retry_hatch")t.kind=K::reconcile_hatch;else require(false);
@@ -52,7 +58,7 @@ app::FileManagementTask web_file_task(const Json& j,app::Identifier128 job,app::
 Json web_file_snapshot(const app::FileManagementReadSnapshot& s){
     Json rows=Json::array(),pending=Json::array();
     for(const auto& r:s.records){const auto& f=r.file;rows.push_back({{"id",std::to_string(f.id.value)},{"area",std::to_string(f.area.value)},{"revision",std::to_string(f.revision)},{"name",f.name},{"short",f.descriptions.short_text},{"long",f.descriptions.long_text},{"uploader",f.public_uploader},{"bytes",std::to_string(f.bytes)},{"downloads",std::to_string(f.downloads)},{"uploaded",std::to_string(f.uploaded_utc)},{"state",static_cast<unsigned>(f.state)},{"pending",r.operation_pending},{"purged",r.purged},{"sysop_only",f.sysop_only}});}
-    for(const auto& p:s.pending)pending.push_back({{"operation",id_text(p.operation)},{"file",std::to_string(p.file.value)},{"area",std::to_string(p.area.value)},{"name",p.filename},{"detail",p.detail},{"state",p.state},{"action",p.action},{"hatch",p.hatch?hatch(*p.hatch):Json(nullptr)}});
+    for(const auto& p:s.pending)pending.push_back({{"operation",id_text(p.operation)},{"file",std::to_string(p.file.value)},{"area",std::to_string(p.area.value)},{"name",p.filename},{"detail",p.detail},{"state",p.state},{"action",p.action},{"held",s.kind==app::FileManagementQueryKind::intake&&p.state==static_cast<unsigned>(app::FileIntakeState::held)},{"hatch",p.hatch?hatch(*p.hatch):Json(nullptr)}});
     return {{"ok",s.code==app::LocalAccountResultCode::ok},{"records",rows},{"pending",pending},{"next",std::to_string(s.next.value)},{"pending_next",s.pending_next.valid()?Json(id_text(s.pending_next)):Json(nullptr)}};
 }
 Json web_file_status(const app::FileManagementJobStatus& s){
@@ -61,7 +67,13 @@ Json web_file_status(const app::FileManagementJobStatus& s){
         view={{"cursor",id_text(v.cursor)},{"file",std::to_string(v.file.value)},{"revision",std::to_string(v.revision)},{"filename",v.filename},{"member",v.member},{"archive",v.archive},{"page",v.page},{"total",v.total},{"entries",entries},{"cells",cells}};}
     if(s.inspection){inspection=web_file_snapshot(s.inspection->catalog);inspection["presence"]=Json::array();for(auto p:s.inspection->presence)inspection["presence"].push_back(static_cast<unsigned>(p));}
     if(s.report)report={{"page",s.report->page},{"pages",s.report->pages}};
-    return {{"ok",s.code==app::LocalAccountResultCode::ok},{"job",id_text(s.job)},{"state",state<6?states[state]:"Unknown"},{"running",s.state==app::FileManagementJobState::running},{"detail",s.detail},{"bytes_done",std::to_string(s.bytes_done)},{"bytes_total",std::to_string(s.bytes_total)},{"elapsed_ms",std::to_string(s.elapsed_millis)},{"cancel_requested",s.cancellation_requested},{"journal_confirmed",s.journal_confirmed},{"result",std::to_string(s.result.value)},{"view",view},{"inspection",inspection},{"report",report}};
+    const auto& purge=s.purge_preview;
+    Json purge_info=nullptr;
+    if(purge){
+        const auto bytes=(purge->staging?purge->staging->bytes:0)+(purge->placed?purge->placed->bytes:0);
+        purge_info={{"missing",!purge->staging&&!purge->placed},{"bytes",std::to_string(bytes)}};
+    }
+    return {{"ok",s.code==app::LocalAccountResultCode::ok},{"job",id_text(s.job)},{"state",state<6?states[state]:"Unknown"},{"running",s.state==app::FileManagementJobState::running},{"detail",s.detail},{"bytes_done",std::to_string(s.bytes_done)},{"bytes_total",std::to_string(s.bytes_total)},{"elapsed_ms",std::to_string(s.elapsed_millis)},{"cancel_requested",s.cancellation_requested},{"journal_confirmed",s.journal_confirmed},{"result",std::to_string(s.result.value)},{"view",view},{"inspection",inspection},{"report",report},{"purge_preview",purge_info}};
 }
 Json web_hatch_catalog(const app::FtnHatchCatalog& c){Json networks=Json::array(),echoes=Json::array(),destinations=Json::array();for(const auto& n:c.networks)networks.push_back({{"code",n.code},{"name",n.name},{"addresses",n.addresses},{"enabled",n.enabled}});for(const auto& e:c.echoes)echoes.push_back({{"network",e.network},{"tag",e.tag},{"area",std::to_string(e.file_area)}});for(const auto& d:c.destinations)destinations.push_back({{"network",d.network},{"tag",d.echo},{"link",d.link},{"name",d.name}});return {{"revision",std::to_string(c.revision)},{"networks",networks},{"echoes",echoes},{"destinations",destinations}};}
 WebFileActions::WebFileActions(app::IClock& clock,Start start,Read status,Read cancel):clock_(clock),start_(std::move(start)),status_(std::move(status)),cancel_(std::move(cancel)){}
@@ -72,10 +84,34 @@ std::optional<WebFileReview> WebFileActions::prepare(std::string owner,app::File
     const auto prior=states_.find(owner);if(prior!=states_.end()){refresh(prior->second);if(prior->second.review.submitted&&!terminal(prior->second.review))return {};}
     if(prior==states_.end()&&states_.size()>=32)return {};
     using K=app::FileManagementTaskKind;
+    const bool retaining_previews=task.kind==K::preview_intake_purge||task.kind==K::purge_intake;
+    const bool new_review=task.kind==K::preview_intake_purge&&choices.is_object()&&choices.value("new_review",false);
+    if(retaining_previews&&!new_review&&prior!=states_.end()){
+        const auto& last=prior->second.review;
+        const auto& preview=last.status.purge_preview;
+        if(last.task.kind==K::preview_intake_purge&&last.known&&last.status.state==app::FileManagementJobState::completed&&
+           last.status.code==app::LocalAccountResultCode::ok&&preview&&!preview->completed&&preview->operation==last.task.target){
+            auto& previews=prior->second.purge_previews;
+            const auto key=id_text(preview->operation);
+            if(previews.find(key)!=previews.end()||previews.size()<100)previews[key]=*preview;
+        }
+    }
+    if(task.kind==K::purge_intake){
+        if(prior==states_.end())return {};
+        auto& previews=prior->second.purge_previews;
+        const auto preview=previews.find(id_text(task.purge.operation));
+        if(preview==previews.end())return {};
+        task.purge=preview->second;
+        previews.erase(preview);
+    }
     if(task.kind==K::page_view||task.kind==K::read_view_member||task.kind==K::view_archive_index||task.kind==K::close_view){if(prior==states_.end()||!prior->second.review.status.view||!(prior->second.review.status.view->cursor==task.target))return {};}
     if(task.kind==K::scan_report){if(prior==states_.end())return {};const auto& old=prior->second.review.task;if(!(task.target==(old.kind==K::scan_report?old.target:old.job)))return {};}
     if(task.kind==K::hatch_file){if(prior==states_.end()||!prior->second.review.status.inspection)return {};const auto& p=*prior->second.review.status.inspection;bool matched{};for(std::size_t i=0;i<p.catalog.records.size()&&i<p.presence.size();++i){const auto& f=p.catalog.records[i];if(f.file.id==task.hatch.file&&f.file.revision==task.hatch.file_revision&&!f.operation_pending&&!f.purged&&f.file.state==app::FileCatalogState::available&&p.presence[i]==app::FilePayloadPresence::present)matched=true;}if(!matched)return {};}
-    auto& s=states_[std::move(owner)];s={WebFileReview{browser_token(),std::move(task),std::move(choices),false,false,{}},clock_.monotonic_millis()};return s.review;
+    auto& s=states_[std::move(owner)];
+    if(!retaining_previews||new_review)s.purge_previews.clear();
+    s.review={browser_token(),std::move(task),std::move(choices),false,false,{}};
+    s.touched=clock_.monotonic_millis();
+    return s.review;
 }
 std::optional<WebFileReview> WebFileActions::current(std::string_view owner){std::lock_guard<std::mutex> lock(mutex_);expire();const auto i=states_.find(std::string(owner));if(i==states_.end())return {};refresh(i->second);i->second.touched=clock_.monotonic_millis();return i->second.review;}
 std::optional<WebFileReview> WebFileActions::act(std::string_view owner,std::string_view handle,std::string_view action){

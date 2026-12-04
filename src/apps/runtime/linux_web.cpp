@@ -534,8 +534,13 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
         const auto result=runtime.save_configuration(rt::web::operational_update(route,parse(request),*current));
         json_response(response,{{"ok",result.code==Code::ok},{"diagnostic",result.diagnostic_code},{"detail",result.detail}},result.code==Code::ok?200:409);});
     api_get("/api/antivirus",[&](const auto&,auto& response){const auto value=runtime.clamav_status();const auto& av=value.status;Json databases=Json::array();
+#if defined(__linux__) && defined(__x86_64__)
+        constexpr bool install_supported=true;
+#else
+        constexpr bool install_supported=false;
+#endif
         for(const auto& database:av.databases)if(database)databases.push_back({{"version",database->version},{"signatures",database->signatures},{"published",database->published}});else databases.push_back(nullptr);
-        json_response(response,{{"installed",av.installed},{"component_verified",av.verified},{"definitions_present",av.definitions_present},{"definitions_verified",av.definitions_verified},
+        json_response(response,{{"installed",av.installed},{"install_supported",install_supported},{"installing",value.installing},{"scanning",value.scanning},{"component_verified",av.verified},{"definitions_present",av.definitions_present},{"definitions_verified",av.definitions_verified},
             {"history_available",av.history_available},{"busy",av.busy},{"engine_version",av.version},{"diagnostic",av.diagnostic},{"last_result",av.last_result},
             {"last_attempt",av.last_attempt},{"last_success",av.last_success},{"last_change",av.last_change},{"change",static_cast<unsigned>(av.change)},
             {"manual",av.last_mode==host::LinuxClamAvUpdateMode::manual},{"databases",databases},{"active",value.active},{"queued",value.queued},{"paused",value.paused},
@@ -543,6 +548,8 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
             {"cleanup_complete",value.last_update.cleanup_complete},{"update_succeeded",value.last_update.succeeded},{"update_cancelled",value.last_update.cancelled},{"update_diagnostic",value.last_update.diagnostic}});});
     api_get("/api/antivirus/log",[&](const auto&,auto& response){const auto log=runtime.clamav_update_log();json_response(response,{{"available",log.has_value()},{"text",log.value_or("")},{"detail",log?"Latest update output, at most 64 KiB. Older output is not kept here.":"No readable update log is available. It may be missing, busy or unsafe to read."}});});
     api_post("/api/antivirus/update",[&](const auto& request,auto& response){require_keys(parse(request),{});const auto operation=runtime.request_clamav_update();
+        json_response(response,{{"ok",operation!=0},{"operation",std::to_string(operation)}},operation?202:409);});
+    api_post("/api/antivirus/install",[&](const auto& request,auto& response){require_keys(parse(request),{});const auto operation=runtime.request_clamav_install();
         json_response(response,{{"ok",operation!=0},{"operation",std::to_string(operation)}},operation?202:409);});
     api_post("/api/antivirus/cancel",[&](const auto& request,auto& response){const auto value=parse(request);require_keys(value,{"operation"});const auto cancelled=runtime.cancel_clamav_update(number(value.at("operation").template get<std::string>()));
         json_response(response,{{"ok",cancelled}},cancelled?200:409);});

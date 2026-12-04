@@ -8,7 +8,7 @@
                         ____      Personal Computers     ____
                            _______________________________
                              ____                    ____
-                               _____    1.0.0b15     ____
+                               _____    1.0.0b16     ____
                                  ___________________
 
 
@@ -19,12 +19,12 @@
                                Sysop Quick Start
                                   MIT License
                                    
-                         Linux AMD64 v1.0.0b15 Beta
+                         Linux AMD64 v1.0.0b16 Beta
 
 
 
                      ------------------------------------------
-                      >>> Release Date   December 1, 2026   <<<
+                      >>> Release Date   December 4, 2026   <<<
                      ------------------------------------------
 
 
@@ -92,8 +92,8 @@
         Linux desktop in your download folder, extract it once, then enter its
         versioned folder. For this release:
 
-            tar -xzf spitfire-x-1.0.0b15-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b15-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b16-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b16-linux-x86_64
             python3 install.py
 
              Keep two folders separate. The extracted versioned folder is
@@ -176,8 +176,9 @@
         File Manager, backup, restore, sounds, services and copied boards. The
         Wiki works offline.
 
-             Fresh installs include SFX Guess a Number, NewsWire-X RSS and the
-        existing X-Gate Game Server gateway menu entry. Updates preserve your
+             Fresh installs include SFX Guess a Number and NewsWire-X RSS.
+        BBS Transporter lists X-Gate Game Server and Spitfire-X HQ at
+        x-bit.org:10023. Updates preserve your
         menus and Door settings. Original DOS games and their emulator are not
         included in this package.
 
@@ -187,14 +188,12 @@
         22.04 AMD64 profile. Mint checks reused a compatible installed runtime.
         Read the Doors guide and test your game before opening it to callers.
 
-             The portable ClamAV 1.4.7 engine is included. Initial definitions
-        need an Internet connection. Check Security > ClamAV for the actual
-        update result; having the engine alone does not mean definitions are
-        ready. If a required scan cannot finish, SFX does not publish the
-        upload. An already received file can remain held privately for Sysop
-        review. An ordinary stopped update with this matched package can
-        repair its engine. Existing definitions and your saved scan choice
-        are preserved.
+             ClamAV upload scanning is optional. Choose Yes at fresh setup
+        or Install ClamAV in Security > ClamAV later to download the engine.
+        Save Scan caller uploads on to check definitions. Review the result before accepting uploads that
+        require scanning. A failed required scan holds the upload privately.
+        To review or remove one, open File Manager > Held Uploads. Upgrades
+        preserve the installed engine, definitions and saved scan choice.
 
 
 
@@ -205,8 +204,8 @@
         -----------------------------------------------------------------------
 
              docs/thirdparty contains the original software credits and
-        licenses. The matching transfer-helper and upstream ClamAV source
-        companions are separate downloads supplied with this package; they are
+        licenses. The matching transfer-helper source and the upstream
+        ClamAV source for the optional download are separate downloads; they are
         not needed to run your BBS.
 
              The original SPITFIRE Bulletin Board System was created by Mike
@@ -264,7 +263,7 @@
              Download the new single .tar.gz and compare its checksum with
         the SHA-256 published with the release:
 
-            sha256sum spitfire-x-1.0.0b15-linux-x86_64.tar.gz
+            sha256sum spitfire-x-1.0.0b16-linux-x86_64.tar.gz
 
              The installer takes its own verified snapshot of the board
         (see 5.3), but a second copy costs little. In the Control Panel,
@@ -289,8 +288,8 @@
         inside your board. Ask the new installer what it would do. --check
         reads your board and changes nothing:
 
-            tar -xzf spitfire-x-1.0.0b15-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b15-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b16-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b16-linux-x86_64
             python3 install.py --prefix "$HOME/sfx" --check
 
              The report shows the installed and new versions, how many
@@ -374,6 +373,13 @@
         result before starting. Preparation does not recreate missing files
         or overwrite changed files. See Linux Controls for the separate Core
         Restore and missing-only File Contents restore steps.
+
+        SYSOP CONSOLE FROM THE SHELL
+
+        Run "$HOME/sfx/spitfire-x" --console from a terminal or SSH.
+        On an initialized board, use B for BBS Controls, C for caller chat,
+        M for a notice, L for Events and Q to return to your shell.
+        The console uses Python with curses and the local SFX management process.
 
         6.0 - SSH ACCESS FROM ANOTHER COMPUTER
         ----------------------------------------

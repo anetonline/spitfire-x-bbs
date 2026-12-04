@@ -1537,7 +1537,14 @@ bool execute(const Plan& plan, const Options& options, HWND window, Progress out
         const auto predecessor=retain_existing_clamav?platform::win32::confirmed_preparation_predecessor(*plan.previous):std::nullopt;
         require(!retain_existing_clamav||platform::win32::clamav_upgrade_required(plan.root,operator_sid(),
             plan.previous->id,predecessor.value_or(std::wstring{})),"clamav_engine_upgrade_not_selected");
-        downloaded=DownloadedClamAv::fetch(progress,pump);clamav_package=downloaded->path();
+        try{
+            downloaded=DownloadedClamAv::fetch(progress,pump);clamav_package=downloaded->path();
+        }catch(const ClamAvDownloadCancelled&){throw;}
+        catch(const std::exception&){
+            clamav_install_failed=true;
+            retained_clamav_message=L"ClamAV could not be downloaded or verified. Retry in SFXConfig > Security > ClamAV.";
+            progress(retained_clamav_message);
+        }
     }
     if(!clamav_package.empty()){require(platform::win32::clamav_available(),"optional_component_unavailable_on_this_os");require(!removing(plan.operation),"clamav_uninstall_option_invalid");platform::win32::verify_clamav_package(clamav_package);}
     const auto who = operator_sid(); auto token = process_token(); const auto anchors = protect_ancestors(plan.root, token.get());

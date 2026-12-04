@@ -925,6 +925,8 @@ MutationResult SqliteAccountRepository::complete_first_run(
                     const auto starters=request.starter_doors_eligible
                         ?application::fresh_install_starter_doors(platform):std::vector<application::DoorDefinition>{};
 #endif
+                    constexpr application::DoorMenuId transporter_menu=2;
+                    std::int64_t transporter_number=1;
                     for (const auto& door:starters) {
                         const auto bytes=application::encode_door_definition(door);
                         if(bytes.empty()) return SQLITE_ABORT;
@@ -932,10 +934,13 @@ MutationResult SqliteAccountRepository::complete_first_run(
                             "INSERT INTO sfx_door_definitions VALUES(?1,?2)",
                             "create fresh installation starter Door");
                         definition.bind(1,door.id); definition.bind(2,bytes); definition.step();
+                        const bool transporter=door.kind!=application::DoorExecutionKind::local;
                         SqliteStatement placement(database,
-                            "INSERT INTO sfx_door_entries VALUES(?1,1,0,?1,?2,'')",
+                            "INSERT INTO sfx_door_entries VALUES(?1,?2,0,?3,?4,'')",
                             "place fresh installation starter Door");
-                        placement.bind(1,door.id); placement.bind(2,door.name); placement.step();
+                        placement.bind(1,transporter?transporter_menu:door.id);
+                        placement.bind(2,transporter?transporter_number++:1);
+                        placement.bind(3,door.id); placement.bind(4,door.name); placement.step();
                     }
                     SqliteStatement revision(database,
                         "UPDATE sfx_door_policy SET revision=revision+1 WHERE singleton_id=1 AND revision=1",

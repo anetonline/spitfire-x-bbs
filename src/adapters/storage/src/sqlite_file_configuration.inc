@@ -1,6 +1,6 @@
 namespace file_detail {
 bool path_text_valid(std::string_view path) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     if(path.size()>2048)return false;
     if(!path.empty()&&path.front()=='/'){
         if(path.size()==1||path[1]=='/'||path.find_first_of("\\:")!=path.npos)return false;

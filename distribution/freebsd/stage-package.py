@@ -35,14 +35,14 @@ def native_executable(source):
 
 
 def want_stock(name):
-    if name in ("spitfire-x", "prepare-sfx"):
+    if name in ("spitfire-x", "prepare-sfx", "bin/sfx-top"):
         return True
     if name.startswith(("bin/tzdata/", "config/", "display/", "web/")):
         return True
     return name.startswith("docs/") and not name.startswith("docs/thirdparty/clamav/")
 
 
-def stage(project, build, starters, starter_source, asset_tar, output, revision):
+def stage(project, build, starters, starter_source, asset_tar, output, revision, dos=None):
     mapping = json.loads((project / "distribution/linux/package-inputs.json").read_text())
     version = mapping["version"]
     if not re.fullmatch(r"1\.0\.0b\d+(?:-rc\d+)?", version):
@@ -80,6 +80,10 @@ def stage(project, build, starters, starter_source, asset_tar, output, revision)
 
     for name in ("sfxruntime", "sfxweb"):
         payload[f"bin/{name}"] = (native_executable(build / name), "always", "0700")
+    if dos is not None:
+        for name in ("sfx-dos-door", "libdosbox.so.2"):
+            payload[f"bin/tools/{name}"] = (native_executable(dos / name), "always", "0700")
+        payload["docs/thirdparty/libdosbox/copying"] = ((dos / "COPYING").read_bytes(), "always", "0600")
     for name, directory, digest_header in (
         ("sfxfiletransfer", "freebsd-file-transfer", "sfx_file_helper_hash.hpp"),
         ("sfxqwktransfer", "freebsd-qwk-transfer", "sfx_qwk_helper_hash.hpp"),
@@ -123,11 +127,12 @@ def main():
     parser.add_argument("--linux-asset-tar", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--revision", default=1, type=int)
+    parser.add_argument("--dos-dir", type=Path, help="Built FreeBSD DOS bridge, libdosbox.so.2, and corresponding COPYING")
     args = parser.parse_args()
     if args.revision < 1:
         parser.error("revision must be positive")
     stage(Path(__file__).resolve().parents[2], args.build_dir, args.starter_dir,
-          args.starter_source, args.linux_asset_tar, args.output, args.revision)
+          args.starter_source, args.linux_asset_tar, args.output, args.revision, args.dos_dir)
 
 
 if __name__ == "__main__":

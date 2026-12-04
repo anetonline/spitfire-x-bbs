@@ -30,7 +30,14 @@ app::LocalFileConfigurationResult LinuxRuntimeHost::change_file_configuration(co
         file_administration_.reset();
     }
     platform::linux_host::LinuxFileConfigurationPaths paths(root_,store_.file_bindings(),!bbs_owned());
-    return app::LocalFileAdministration(*store_.storage(),app::LocalAccountAuthority::installation_owner,&paths).execute(change);
+    auto result=app::LocalFileAdministration(*store_.storage(),app::LocalAccountAuthority::installation_owner,&paths).execute(change);
+    if(change.action==app::FileConfigurationAction::policy&&result.code==app::LocalAccountResultCode::ok){
+        const auto latest=store_.storage()->file_configuration({true,{}});
+        const bool scanning=latest&&latest.value&&latest.value->policy.scan_uploads;
+        if(clamav_&&clamav_->snapshot().scanning!=scanning)clamav_.reset();
+        if(scanning)ensure_clamav();
+    }
+    return result;
 }
 app::FileManagementReadSnapshot LinuxRuntimeHost::query_file_management(const app::FileManagementReadRequest& query){
     std::lock_guard<std::recursive_mutex> lock(operations_);if(!store_ready())return {};

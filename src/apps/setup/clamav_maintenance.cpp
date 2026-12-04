@@ -1,10 +1,8 @@
 #include "clamav_maintenance.hpp"
 #include "sfx/platform/win32/alpha_runtime_platform.hpp"
-#include "sfx/platform/win32/clamav_update.hpp"
 #include <shellapi.h>
 #include <sddl.h>
 #include <algorithm>
-#include <chrono>
 
 namespace sfx::apps::setup {
 namespace {
@@ -21,13 +19,6 @@ struct Channel {
     std::string receive(){DWORD n{};transfer(&n,4,false);require(n&&n<=4096,"clamav_maintenance_packet");std::string s(n,'\0');transfer(s.data(),n,false);require(std::all_of(s.begin(),s.end(),[](char c){return c=='\n'||(c>=32&&c<127);}),"clamav_maintenance_packet");return s;}
 };
 ins::Receipt reviewed(const Path& root,const std::wstring& owner){const auto r=ins::read_receipt(root,owner);ins::verify_structure(r);require(r.committed&&r.program_count==ins::current_program_count,"clamav_maintenance_update_sfx_first");return r;}
-void initial_definitions(const Path& root,const ins::Receipt& receipt,const ClamAvDownloadProgress& progress,const ClamAvDownloadPump& pump){
-    win::initialize_clamav_data(root,receipt.owner);progress(L"Checking initial definitions. Daily updates remain owned by Runtime.");
-    const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    const auto result=win::update_clamav_definitions(root,receipt.owner,receipt.id,now,[&]{return pump&&!pump();},[&](std::uint64_t){if(pump)(void)pump();},180000,win::ClamAvUpdateMode::manual);
-    if(!result.succeeded)throw std::runtime_error("Portable ClamAV is installed. Definitions are not confirmed ready: "+result.diagnostic+". Use Update definitions now to retry; scanning errors hold uploads privately.");
-    progress(L"Portable ClamAV installed; definitions verified. No scanning-policy choice was changed.");
-}
 }
 bool install_portable_clamav(const Path& input,HWND window,const ClamAvDownloadProgress& progress,const ClamAvDownloadPump& pump){
     require(win::clamav_available(),"optional_component_unavailable_on_this_os");
@@ -35,7 +26,11 @@ bool install_portable_clamav(const Path& input,HWND window,const ClamAvDownloadP
     const auto token=ins::process_token();const auto anchors=ins::protect_ancestors(root,token.get());const auto receipt=reviewed(root,owner);
     win::OfflineInstallationGuard guard;require(guard.acquire(root,owner).succeeded(),"clamav_maintenance_stop_bbs_first");
     const bool upgrading=win::clamav_upgrade_required(root,owner,receipt.id);
-    if(win::clamav_installed(root)&&!upgrading){win::verify_clamav_installation(root,owner,receipt.id);initial_definitions(root,receipt,progress,pump);return true;}
+    if(win::clamav_installed(root)&&!upgrading){
+        win::verify_clamav_installation(root,owner,receipt.id);
+        progress(L"Portable ClamAV engine verified. Save Scan caller uploads on to check definitions.");
+        return true;
+    }
     auto downloaded=DownloadedClamAv::fetch(progress,pump);
     const auto current=reviewed(root,owner);require(ins::encode_receipt(current)==ins::encode_receipt(receipt),"clamav_maintenance_review_changed");
     const auto worker=root/L"Bin"/ins::programs[ins::maintenance_program_index];auto pinned=ins::open_object(worker,false,GENERIC_READ|READ_CONTROL,FILE_SHARE_READ);
@@ -50,9 +45,7 @@ bool install_portable_clamav(const Path& input,HWND window,const ClamAvDownloadP
     progress(L"Installing the verified Portable ClamAV component...");for(;;){const auto reply=channel.receive();if(reply=="BUSY"){channel.send("CONTINUE");continue;}require(reply=="INSTALLED","clamav_maintenance_install_failed");break;}
     channel.send("ACK");require(WaitForSingleObject(channel.peer.get(),10000)==WAIT_OBJECT_0,"clamav_maintenance_worker_exit_unconfirmed");DWORD exit{};require(GetExitCodeProcess(channel.peer.get(),&exit)&&exit==0,"clamav_maintenance_worker_failed");
     win::verify_clamav_installation(root,owner,receipt.id);
-    if(upgrading&&win::inspect_clamav_status(root,owner,receipt.id).definitions_verified)
-        progress(L"Portable ClamAV 1.4.7 installed. Existing definitions are verified. The scanning policy was preserved.");
-    else initial_definitions(root,receipt,progress,pump);
+    progress(L"Portable ClamAV engine installed and verified. Save Scan caller uploads on to check definitions.");
     return true;
 }
 int clamav_maintenance_worker(const std::wstring& name,DWORD parent)noexcept{

@@ -358,7 +358,8 @@ public:
         const std::array<std::uint64_t, application::kAlphaNodePoolCapacity>& previous_generations,
         std::shared_ptr<AlphaOperationalJournal> journal_value,
         std::shared_ptr<AlphaDurableJournal> durable_value,
-        std::shared_ptr<AlphaBotGateFeed> feed_value)
+        std::shared_ptr<AlphaBotGateFeed> feed_value,
+        std::shared_ptr<const std::atomic_bool> clamav_scan_ready_value)
         : storage(storage_value), authentication(authentication_value), kdf(kdf_value),
           identifiers(identifiers_value), configuration(std::move(configuration_value)),
           statistics(std::move(initial_statistics)),
@@ -370,6 +371,7 @@ public:
               configuration.maximum_connections_per_source, UINT64_MAX, previous_generations,
               configuration.source_connection_exceptions) {
         feed=std::move(feed_value);
+        clamav_scan_ready=std::move(clamav_scan_ready_value);
         rules=std::make_shared<AlphaBotGateRules>(installation_root_value,installation_owner_sid,configuration.botgate,
             [weak=std::weak_ptr<AlphaOperationalJournal>(journal)]{if(const auto j=weak.lock())j->sound(application::SoundEvent::security_alert);});
         for (std::uint16_t index = 0; index < configuration.logical_nodes; ++index) {
@@ -2825,6 +2827,7 @@ public:
     std::shared_ptr<AlphaOperationalJournal> journal;
     std::shared_ptr<AlphaDurableJournal> durable;
     std::shared_ptr<AlphaBotGateFeed> feed;
+    std::shared_ptr<const std::atomic_bool> clamav_scan_ready;
     std::shared_ptr<AlphaBotGateRules> rules;
     bool owns_durable{false}, durable_started{false};
     application::HostIndependentAccountSessionAdmissionCoordinator admission;
@@ -2886,11 +2889,11 @@ AlphaTelnetListener::AlphaTelnetListener(
     application::NodeEnablement enabled, application::Identifier128 runtime_epoch,
     std::array<std::uint64_t, application::kAlphaNodePoolCapacity> previous_generations,
     std::shared_ptr<AlphaOperationalJournal> journal, std::shared_ptr<AlphaDurableJournal> durable,
-    std::shared_ptr<AlphaBotGateFeed> feed)
+    std::shared_ptr<AlphaBotGateFeed> feed, std::shared_ptr<const std::atomic_bool> clamav_scan_ready)
         : impl_(std::make_unique<Impl>(storage, authentication, kdf, identifiers,
           std::move(configuration), std::move(initial_statistics), std::move(installation_root),
           std::move(installation_owner_sid), std::move(ssh_backend), std::move(interlock), enabled,
-          runtime_epoch, previous_generations, std::move(journal), std::move(durable),std::move(feed))) {}
+          runtime_epoch, previous_generations, std::move(journal), std::move(durable),std::move(feed),std::move(clamav_scan_ready))) {}
 
 void AlphaTelnetListener::attach_sysop_ftn(std::shared_ptr<AlphaFtnEngine> engine){std::lock_guard<std::mutex> lock(impl_->state_mutex);impl_->sysop_ftn=std::move(engine);}
 AlphaTelnetListener::~AlphaTelnetListener() {

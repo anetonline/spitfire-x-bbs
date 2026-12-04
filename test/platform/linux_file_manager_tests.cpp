@@ -91,7 +91,8 @@ void publication_failure(const std::filesystem::path& root,unsigned mode){
 }
 }
 int main(int argc,char** argv){try{
-    check(argc==2,"new isolated root required");const auto fixture=std::filesystem::absolute(argv[1]);check(!std::filesystem::exists(fixture),"never overwrite or reuse fixture");const auto root=fixture/"Install";
+    const bool held_only=argc==3&&std::string_view(argv[2])=="--held-uploads";
+    check(argc==2||held_only,"new isolated root required");const auto fixture=std::filesystem::absolute(argv[1]);check(!std::filesystem::exists(fixture),"never overwrite or reuse fixture");const auto root=fixture/"Install";
 
     for(const auto& path:{fixture,root,fixture/"Input",root/"files",root/"files"/"general",root/"files"/"uploads",root/"files"/"uploadtosysop",root/"config",root/"data",root/"data"/"fileremoved",root/"data"/"fileintake"})check(std::filesystem::create_directory(path)&&chmod(path.c_str(),0700)==0,"new private fixture directory");
     const auto config_directory=native::open_owned_directory(root/"config");const std::string intent="SFX_LINUX_FIRST_RUN=1\n";
@@ -119,6 +120,32 @@ int main(int argc,char** argv){try{
     const auto copied=manager.execute(copy);check(copied.completed&&!(copied.result==original),"native independent copy and catalog commit");
     const auto original_identity=uploads.read("source.txt").identity(),copy_identity=general.read("copy.txt").identity();
     check(original_identity.sha256==copy_identity.sha256&&original_identity.file_id!=copy_identity.file_id,"copy content exact and native objects independent");
+    if(held_only){
+        const auto staging=native::FilePayloadDirectory::private_store(root/"data"/"fileintake",bindings);
+        for(const auto missing:{false,true}){
+            const auto operation=id(operations++);
+            const auto begun=db.begin_file_intake(caller,{operation,{2},false,"2026-10-17"});
+            check(begun.succeeded(),"new held-upload fixture");
+            {
+            auto payload=staging.create(begun.value->stage_key,128);
+            check(db.bind_file_intake_object(caller,operation,false,payload.object_identity()).succeeded(),"staging bound to upload record");
+            const std::string text="held private payload";
+            payload.append(reinterpret_cast<const std::uint8_t*>(text.data()),text.size());
+            app::FileIntakeReceived received;received.operation=operation;received.filename=missing?"missing.txt":"held.txt";
+            received.payload=payload.identity();received.transfer_complete=true;
+            received.scan={app::FileScanVerdict::error,{},"Synthetic scan error"};
+            check(db.record_file_intake(caller,received).succeeded(),"record held payload");
+            check(db.resolve_file_intake(owner,operation,received.payload,false,"Explicit test HOLD").succeeded(),"hold the upload privately");
+            if(missing)payload.remove_exact();
+            }
+            const auto preview=manager.preview_intake_purge(operation);
+            check(preview&&preview->staging.has_value()!=missing&&!preview->placed,"preview distinguishes retained and missing files");
+            check(manager.purge_held_intake(*preview).completed&&staging.absent(begun.value->stage_key),"confirmed purge closes only the held upload");
+        }
+        check(!uploads.absent("source.txt")&&!general.absent("copy.txt"),"ordinary library files remain available");
+        std::cout<<"PASS "<<checks<<" native held-upload and missing-payload checks\n";
+        return 0;
+    }
     auto move=request(original,app::FileOperationAction::move,{1},"reviewed.txt");check(manager.execute(move).completed&&uploads.absent("source.txt")&&!general.absent("reviewed.txt"),"atomic actual review move to final area");
     check(db.managed_file(owner,original).value->file.uploaded_utc==old.uploaded_utc&&db.managed_file(owner,original).value->file.publication_sequence>old.publication_sequence,"original upload retained and final availability newly published");
     auto rename=request(original,app::FileOperationAction::rename,{1},"renamed.txt");check(manager.execute(rename).completed&&general.absent("reviewed.txt")&&!general.absent("renamed.txt"),"actual rename preserves catalog identity");
