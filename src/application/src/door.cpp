@@ -29,9 +29,14 @@ std::vector<DoorDefinition> fresh_install_starter_doors(StarterDoorPlatform plat
     gateway.rlogin.port=5130; gateway.rlogin.terminal_type="xtrn_sec=xtrn_sec";
     gateway.rlogin.prompt_credential=true; gateway.rlogin.quiet=true;
     gateway.rlogin.pause=false;
-    if(!local_programs)return {std::move(gateway)};
+    DoorDefinition hq;
+    hq.id=4; hq.name="Spitfire-X HQ"; hq.code="SFXHQ";
+    hq.kind=DoorExecutionKind::telnet; hq.enabled=true;
+    hq.security_level=10; hq.execution.level=10;
+    hq.telnet.host="x-bit.org"; hq.telnet.port=10023;
+    if(!local_programs)return {std::move(gateway),std::move(hq)};
     auto news=local(3,"NewsWire-X RSS","NEWSWIRE",native_linux?"doors/newswire-x-rss":"Doors/NewsWire-X-RSS",native_linux?"newswire-x-rss":"NewsWire-X-RSS.exe");
-    return {std::move(game),std::move(gateway),std::move(news)};
+    return {std::move(game),std::move(gateway),std::move(news),std::move(hq)};
 }
 std::optional<DoorCatalog> without_door_category(DoorCatalog c,DoorMenuId id) {
     if(!id||!find_door_menu(c,id)||!validate_door_catalog(c).valid())return {};

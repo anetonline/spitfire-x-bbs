@@ -565,12 +565,6 @@ AlphaControlResponse AlphaRuntimeHost::start() {
         });
     if (!prior_state || !prior_state.value) return fail_recovery_locked(prior_state.status.operation);
     fresh_setup_allowed_ = !*prior_state.value;
-    if(fresh_setup_allowed_&&platform::win32::clamav_available()&&platform::win32::clamav_installed(installation_root_)){
-        // First setup must not adopt component metadata without trusted media.
-        try{const auto receipt=platform::win32::installation::read_receipt(installation_root_,owner_sid_);
-            platform::win32::verify_clamav_installation(installation_root_,owner_sid_,receipt.id);}
-        catch(...){return fail_recovery_locked("clamav_initial_component_unverified");}
-    }
     const auto close_file = [](void* handle) { if (handle) CloseHandle(handle); };
     std::unique_ptr<void, decltype(close_file)> existing_database(nullptr, close_file);
     const auto initial_config = platform::win32::read_operational_configuration_file(installation_root_);
@@ -749,10 +743,7 @@ AlphaControlResponse AlphaRuntimeHost::start() {
     }
     if (presentation_state_ != AlphaRuntimePresentationState::recovery_required)
         journal_->emit({application::OperationalKind::runtime_started, {}, {}});
-    if(presentation_state_!=AlphaRuntimePresentationState::recovery_required&&
-       platform::win32::clamav_available()&&platform::win32::clamav_installed(installation_root_)&&!clamav_thread_.joinable()){
-        clamav_stop_.store(false);clamav_thread_=std::thread([this]{clamav_loop();});
-    }
+    if(presentation_state_==AlphaRuntimePresentationState::ready)sync_clamav_locked();
     return presentation_state_ == AlphaRuntimePresentationState::recovery_required
         ? AlphaControlResponse{LocalControlResponseCode::recovery_required, diagnostic_code_}
         : AlphaControlResponse{presentation_state_ == AlphaRuntimePresentationState::setup_required
@@ -807,7 +798,7 @@ bool AlphaRuntimeHost::start_listener_locked(const bool fault_on_failure) {
     telnet_listener_ = std::make_shared<AlphaTelnetListener>(
         *storage_, *authentication_, kdf_, identifiers_, *configuration_, statistics_,
         installation_root_, owner_sid_, ssh_backend_, caller_interlock_, nodes_enabled_, runtime_epoch_,
-        previous_generations_, journal_, durable_journal_, botgate_feed_);
+        previous_generations_, journal_, durable_journal_, botgate_feed_, clamav_scan_ready_);
     revocations_.attach(telnet_listener_);telnet_listener_->attach_sysop_ftn(ftn_engine_);
     telnet_listener_->set_external_event_gate(true, 0);
     if (!telnet_listener_->start()) {
@@ -1521,7 +1512,10 @@ application::LocalDoorResult AlphaRuntimeHost::change_door_bulletin(const applic
 application::LocalFileConfigurationResult AlphaRuntimeHost::change_file_configuration(const application::FileConfigurationChange& change){
     std::lock_guard<std::mutex> lock(mutex_);if(!storage_||!configuration_||presentation_state_!=AlphaRuntimePresentationState::ready)return {};
     platform::win32::WindowsFileConfigurationPaths paths(installation_root_,owner_sid_);
-    return application::LocalFileAdministration(*storage_,application::LocalAccountAuthority::installation_owner,&paths).execute(change);
+    auto result=application::LocalFileAdministration(*storage_,application::LocalAccountAuthority::installation_owner,&paths).execute(change);
+    if(change.action==application::FileConfigurationAction::policy&&result.code==application::LocalAccountResultCode::ok)
+        sync_clamav_locked();
+    return result;
 }
 application::FileManagementJobStatus AlphaRuntimeHost::start_file_management(const application::FileManagementTask& task){
     std::lock_guard<std::mutex> lock(mutex_);if(!storage_||!configuration_||presentation_state_!=AlphaRuntimePresentationState::ready)return {};

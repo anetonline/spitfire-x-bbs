@@ -8,11 +8,16 @@ void clam_buttons(State& s){const bool busy=clam_busy(s),known=s.clam_status_rea
     const bool upgrade=s.clam_status.diagnostic=="clamav_engine_upgrade_required";
     SetWindowTextW(s.clam_install,upgrade?L"Upgrade Portable ClamAV...":L"Install Portable ClamAV...");
     EnableWindow(s.clam_install,available&&known&&!busy&&!maintenance&&(!s.clam_status.installed||upgrade)&&s.mode==State::ConnectionMode::offline);
-    EnableWindow(s.clam_update,available&&known&&!busy&&!maintenance&&s.clam_status.verified);
+    EnableWindow(s.clam_update,available&&known&&!busy&&!maintenance&&s.file_editor.ready&&s.file_editor.policy.scan_uploads&&s.clam_status.verified);
     EnableWindow(s.clam_cancel,busy&&!s.clam_job->done&&!s.clam_job->cancel);
     EnableWindow(s.clam_log,!s.system_recovery_only&&known&&s.clam_status.installed);
 }
 void render_clam(State& s){const auto& c=s.clam_status;std::wstring detail;
+    if(s.file_editor.ready&&!s.file_editor.policy.scan_uploads&&!clam_busy(s)){
+        detail=c.installed?L"Portable ClamAV is installed. Upload scanning and definition checks are off.":L"Portable ClamAV is not installed. Upload scanning is off.";
+        detail+=L"\r\n\r\nSave Scan caller uploads on to check the engine and definitions.";
+        SetWindowTextW(s.clam_detail,detail.c_str());clam_buttons(s);return;
+    }
     if(s.clam_status_read!=State::ClamStatusRead::ready){
         switch(s.clam_status_read){
         case State::ClamStatusRead::checking:detail=s.clam_job&&s.clam_job->updating?L"Updating definitions. ClamAV status will be checked after the operation reaches its safe cleanup boundary.":L"Checking ClamAV status...";break;
@@ -33,7 +38,7 @@ void render_clam(State& s){const auto& c=s.clam_status;std::wstring detail;
     detail+=L"\r\nLast definition change: "+clam_time(c.last_change);
     const std::array<const wchar_t*,3> database_names{{L"Main",L"Daily",L"Bytecode"}};
     for(std::size_t n=0;n<3;++n){detail+=L"\r\n"+std::wstring(database_names[n])+L": ";if(c.definitions_verified&&c.databases[n])detail+=L"version "+std::to_wstring(c.databases[n]->version)+L"; published "+clam_time(c.databases[n]->published);else detail+=L"Version/date unavailable (not verified).";}
-    detail+=L"\r\n\r\nAutomatic updater owner: Runtime — daily UTC attempt, independent of Scan caller uploads.\r\n";
+    detail+=L"\r\n\r\nRuntime checks definitions daily while upload scanning is enabled.\r\n";
     detail+=s.mode==State::ConnectionMode::online?L"Runtime is running; maintenance pause, shared admission and vendor cooldown apply.":L"BBS stopped: automatic checks wait for Runtime. Manual update is available with a verified engine.";
     if(!c.diagnostic.empty()&&c.diagnostic!="clamav_not_installed")detail+=L"\r\nStatus diagnostic: "+utf8_to_wide(c.diagnostic);
     detail+=L"\r\n\r\nInstall later requires the BBS and Control Panel stopped. Config may stay open. Manual update works with Runtime running or stopped; it cannot override vendor cooldown.";
@@ -65,6 +70,7 @@ void start_clam_job(State& s,bool update){
     if(!win32::clamav_available())return;
     if(clam_busy(s)||clam_maintenance_active(s)||s.system_recovery_only)return;
     if(update&&!load_editor_state(s)){set_status(s,L"Update refused — current installation/Runtime ownership could not be verified.");return;}
+    if(!s.file_editor.ready||!s.file_editor.policy.scan_uploads)return;
     if(s.clam_job){if(s.clam_job->thread.joinable())s.clam_job->thread.join();s.clam_job.reset();}
     const bool offline=s.mode==State::ConnectionMode::offline;app::Identifier128 event_operation;
     if(update&&!offline)try{win32::WindowsSecureIdentifierGenerator generator;event_operation=generator.generate();}catch(...){set_status(s,L"Update not started — secure activity identity unavailable.");return;}
@@ -78,8 +84,25 @@ void start_clam_job(State& s,bool update){
         if(update&&offline&&!guard.acquire(root,owner).succeeded()){win32::ClamAvUpdateResult refused;refused.diagnostic="clamav_update_installation_in_use";job->result=refused;job->status=win32::inspect_clamav_status(root,owner,id);job->done=true;return;}
         std::int64_t attempt_utc{};
         if(update){const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();attempt_utc=now;
-            if(!offline)job->events_complete=deliver_clam_notice(root,receipt,{event_operation,app::ManualClamAvPhase::started,0,{}});
-            job->result=win32::update_clamav_definitions(root,owner,id,now,[&]{return job->cancel.load();},[&](std::uint64_t elapsed){std::lock_guard<std::mutex> lock(job->mutex);job->progress=L"Checking definitions / waiting for shared admission... "+std::to_wstring(elapsed/1000)+L" seconds. No success is claimed yet.";},180000,win32::ClamAvUpdateMode::manual);}
+            const app::ManualClamAvNotice started{event_operation,app::ManualClamAvPhase::started,0,{}};
+            if(!offline){
+                job->events_complete=deliver_clam_notice(root,receipt,started);
+                if(!job->events_complete){
+                    win32::ClamAvUpdateResult refused;refused.diagnostic="clamav_update_not_authorized";
+                    job->result=refused;job->done=true;return;
+                }
+            }
+            auto last_policy_check=GetTickCount64();
+            auto cancelled=[&]{
+                if(job->cancel.load())return true;
+                const auto tick=GetTickCount64();
+                if(!offline&&tick-last_policy_check>=1000){
+                    last_policy_check=tick;
+                    if(!deliver_clam_notice(root,receipt,started)){job->cancel=true;return true;}
+                }
+                return false;
+            };
+            job->result=win32::update_clamav_definitions(root,owner,id,now,cancelled,[&](std::uint64_t elapsed){std::lock_guard<std::mutex> lock(job->mutex);job->progress=L"Checking definitions / waiting for shared admission... "+std::to_wstring(elapsed/1000)+L" seconds. No success is claimed yet.";},180000,win32::ClamAvUpdateMode::manual);}
         if(job->cancel.load())job->inspection_cancelled=true;
         else job->status=win32::inspect_clamav_status(root,owner,id,[&]{const bool cancel=job->cancel.load();if(cancel)job->inspection_cancelled=true;return cancel;});
         if(update&&offline&&job->result&&!job->result->cancelled&&(!job->result->succeeded||job->status.definitions_verified)){const auto& result=*job->result;
@@ -107,7 +130,17 @@ void poll_clam_job(State& s){
     if(job->result&&!job->events_complete)set_status(s,text(s.status)+L" Activity/attention logging unavailable; the result above remains authoritative.");
     if(s.close_after_clam)PostMessageW(s.window,WM_CLOSE,0,0);
 }
-void refresh_clam_page(State& s){refresh_file_configuration_page(s);start_clam_job(s,false);}
+void refresh_clam_page(State& s){
+    refresh_file_configuration_page(s);
+    if(!s.file_editor.ready||!s.file_editor.policy.scan_uploads){
+        s.clam_status={};
+        s.clam_status.installed=win32::clamav_installed(s.root);
+        s.clam_status_read=State::ClamStatusRead::ready;
+        render_clam(s);
+        return;
+    }
+    start_clam_job(s,false);
+}
 void install_clam(State& s){
     if(!win32::clamav_available())return;
     if(!resolve_dirty(s)||!load_editor_state(s)||s.mode!=State::ConnectionMode::offline){set_status(s,L"Stop the BBS and Control Panel before installing Portable ClamAV.");return;}
@@ -149,7 +182,7 @@ bool clam_command(State& s,UINT id,UINT notification){if(id<IDC_CLAM_DETAIL||id>
     if(id==IDC_CLAM_LOG){open_clam_log(s);return true;}
     if(id==IDC_CLAM_CANCEL){if(s.clam_job&&s.clam_job->done)poll_clam_job(s);else if(clam_busy(s)){s.clam_job->cancel=true;clam_buttons(s);set_status(s,L"Cancellation requested. Waiting for the supervised child and safe cleanup...");}return true;}
     if(clam_busy(s))return true;
-    if(id==IDC_CLAM_SAVE){save_file_configuration_page(s);clam_buttons(s);}
+    if(id==IDC_CLAM_SAVE&&save_file_configuration_page(s))refresh_clam_page(s);
     if(id==IDC_CLAM_REFRESH&&resolve_dirty(s))refresh_clam_page(s);
     if(id==IDC_CLAM_INSTALL)install_clam(s);
     if(id==IDC_CLAM_UPDATE&&resolve_dirty(s))start_clam_job(s,true);
@@ -158,7 +191,7 @@ bool clam_command(State& s,UINT id,UINT notification){if(id<IDC_CLAM_DETAIL||id>
 void create_clam_page(State& s){auto p=s.pages[25]=page(s);label(s,p,L"Portable ClamAV",12,8,660,28);
     s.clam_detail=control(s,p,L"EDIT",L"Status has not been read.",ES_MULTILINE|ES_READONLY|WS_VSCROLL,12,44,660,280,IDC_CLAM_DETAIL,WS_EX_CLIENTEDGE);
     s.file_editor.scan=control(s,p,L"BUTTON",L"Scan caller uploads",WS_TABSTOP|BS_AUTOCHECKBOX,12,344,660,25,IDC_FILE_SCAN);
-    label(s,p,L"Scanning Off does not stop daily definition updates. When scanning is On, an unavailable or incomplete scan holds new caller uploads privately. Sysop imports are not automatically scanned.",12,380,660,62);
+    label(s,p,L"Off pauses all ClamAV checks and updates. After enabling, new uploads stay private until a required scan completes.",12,380,660,62);
     s.clam_save=control(s,p,L"BUTTON",L"Save Changes",WS_TABSTOP|BS_PUSHBUTTON,12,454,150,28,IDC_CLAM_SAVE);
     control(s,p,L"BUTTON",L"Reconcile",WS_TABSTOP|BS_PUSHBUTTON,174,454,150,28,IDC_FILE_RECONCILE);
     s.clam_refresh=control(s,p,L"BUTTON",L"Refresh Status",WS_TABSTOP|BS_PUSHBUTTON,336,454,150,28,IDC_CLAM_REFRESH);

@@ -102,9 +102,10 @@ transfer_ports.scan_notice=[&](const app::FileUploadItem& item,const host::Nativ
 };
 transfer_ports.scan=[&](host::FilePayloadLease& input,std::uint64_t maximum){
     if(!file_live())return app::FileScanResult{app::FileScanVerdict::incomplete,{},"Scan cancelled before start"};
+    if(!store.clamav_scan_ready().load())return app::FileScanResult{app::FileScanVerdict::error,{},"Waiting for a verified ClamAV definition check"};
     if(!file_scan_announced){if(!write_all(guarded,"\r\nScanning upload(s) for malware...\r\n\r\n"))return app::FileScanResult{app::FileScanVerdict::incomplete,{},"Scan output unavailable"};file_scan_announced=true;}
     bool output_ok=write_all(guarded,app::file_scan_activity(0));host::LinuxFileScanner scanner(root);
-    const auto result=scanner.scan(input,maximum,[&]{return !output_ok||!file_live();},
+    const auto result=scanner.scan(input,maximum,[&]{return !output_ok||!file_live()||!store.clamav_scan_ready().load();},
         [&](std::uint64_t elapsed){if(output_ok)output_ok=write_all(guarded,"\r"+app::file_scan_activity(elapsed));});
     if(output_ok)output_ok=write_all(guarded,"\r                        \r");
     return output_ok?result.result:app::FileScanResult{app::FileScanVerdict::incomplete,{},"Scan output unavailable"};

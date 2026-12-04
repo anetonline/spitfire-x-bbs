@@ -119,9 +119,16 @@ void spawn(Child& child,Fd& program,Fd& cwd,std::vector<std::string>& args,std::
     for(;;){const auto n=read(proof.parent.get(),&error_code,sizeof(error_code));if(n==0){child.started=true;return;}if(n>0)throw std::runtime_error("door_exec_failed_"+std::to_string(error_code));need(errno==EAGAIN||errno==EINTR,"door_exec_status_failed");need(Clock::now()<until,"door_exec_status_timeout");std::this_thread::sleep_for(std::chrono::milliseconds(2));}
 }
 struct Keys {bool discard{},escape{};Time since{};bool append(const std::vector<std::uint8_t>& b,std::string& out){for(auto c:b){if(discard){discard=false;if(c=='\n')continue;}if(escape){escape=false;if(c=='d'||c=='D')return false;out+='\x1d';if(c==0x1d)continue;}else if(c==0x1d){escape=true;since=Clock::now();continue;}out+=static_cast<char>(c);}return true;}void flush(std::string& out){if(escape&&Clock::now()-since>std::chrono::milliseconds(500)){out+='\x1d';escape=false;}}};
+#if !defined(__FreeBSD__)
 std::string config_path(const fs::path& path){const auto s=path.string();need(s.find_first_of(" \t\r\n\"\\")==s.npos,"door_dosemu_mapping_requires_simple_absolute_paths");return s;}
+#endif
 DoorOptions dos_runtime(const fs::path& root,DoorOptions options){
     need(options.dos_serial_input_interval_ms<=100,"door_dos_serial_input_interval_out_of_range");
+#if defined(__FreeBSD__)
+    options.dosemu_binary=root/"bin/tools/sfx-dos-door";
+    options.dosemu_root.clear();options.dosemu_sha256.clear();
+    need(fs::is_regular_file(options.dosemu_binary),"door_freebsd_dos_bridge_unavailable");
+#else
     if(options.dosemu_root.empty()&&options.dosemu_binary.empty()){
         const auto saved=read_dos_runtime_profile(root);if(saved.revision){options.dosemu_root=saved.options.dosemu_root;options.dosemu_binary=saved.options.dosemu_binary;options.dosemu_sha256=saved.options.dosemu_sha256;}
     }
@@ -134,6 +141,7 @@ DoorOptions dos_runtime(const fs::path& root,DoorOptions options){
         }
     }else if(options.dosemu_binary.empty())options.dosemu_binary="/usr/libexec/dosemu2/dosemu2.bin";
     need(fs::is_regular_file(options.dosemu_binary),"door_dosemu2_missing_prepare_Bin_Dosemu_or_select_runtime");
+#endif
     return options;
 }
 app::DoorProgramResult launch(const fs::path& startup,const fs::path& node,const fs::path& drop,const app::DoorDefinition& door,app::DoorDropContext context,const app::DoorChannel& channel,const DoorOptions& options,const app::DoorDriverSettings& settings,Files& files,bool cleanup,std::vector<std::uint8_t> prefix,bool discard,bool& started){
@@ -149,6 +157,17 @@ app::DoorProgramResult launch(const fs::path& startup,const fs::path& node,const
         const auto command=app::expand_door_command(cleanup?door.program.cleanup_command:door.program.command_line,{context.node_path,context.drop_path,context.startup_path,app::effective_door_code(door),context.node});need(command.has_value(),"door_command_substitution");
         std::vector<std::string> args;fs::path program_path;
         if(dos){
+#if defined(__FreeBSD__)
+            need(door.program.io!=app::DoorIo::standard,"door_freebsd_dos_requires_com1");
+            need(!settings.can_disconnect,"door_freebsd_dos_set_CanDisconnect_false");
+            need(command->find_first_of("\r\n")==command->npos,"door_dos_command_invalid");
+            need(door.program.command_shell||command->find_first_of("&|<>^")==command->npos,"door_dos_shell_metacharacters_require_shell");
+            const auto private_path=node/("libdosbox-"+random_id());
+            private_directory(private_path);emulator_files.capture(private_path,true);
+            emulator_files.add("SFXRUN.BAT","@ECHO OFF\r\nD:\r\nCD \\\r\n"+*command+"\r\n");
+            program_path=options.dosemu_binary;
+            args={program_path.string(),private_path.string(),startup.string(),node.string(),drop.string()};
+#else
             // The pinned PTY serial backend cannot relay DTR changes through
             // Linux TIOCM ioctls. Do not silently promise CanDisconnect=true.
             need(!settings.can_disconnect,"door_dosemu2_dtr_unavailable_set_CanDisconnect_false");
@@ -165,10 +184,14 @@ app::DoorProgramResult launch(const fs::path& startup,const fs::path& node,const
                 {"--Flibdir","usr/share/dosemu"},{"--Fcmddir","usr/share/dosemu/commands"},{"--Fplugindir","usr/lib/dosemu"}}){
                 args.push_back(option.first);args.push_back((options.dosemu_root/option.second).string());
             }
+#endif
         }else if(door.program.command_shell){program_path=fs::canonical("/bin/sh");args={program_path.string(),"-c",*command};}
         else{args=arguments(*command);program_path=args[0];}
         auto program=executable(program_path,startup);if(dos&&!options.dosemu_sha256.empty())need(digest(program.get())==options.dosemu_sha256,"door_dosemu2_runtime_identity_mismatch");args[0]=program_path.string();auto cwd=directory(startup);
         std::vector<std::string> environment{"PATH=/usr/bin:/bin","LANG=C","TERM=ansi","HOME="+node.string()};
+#if defined(__FreeBSD__)
+        if(dos)environment.push_back("LD_LIBRARY_PATH="+options.dosemu_binary.parent_path().string());
+#endif
         if(dos&&!options.dosemu_root.empty()){
             const auto& base=options.dosemu_root;
             environment.push_back("LD_LIBRARY_PATH="+(base/"usr/lib/x86_64-linux-gnu").string()+":"+(base/"usr/lib/dosemu").string());
@@ -177,9 +200,15 @@ app::DoorProgramResult launch(const fs::path& startup,const fs::path& node,const
         }
         if(!cleanup){const auto generated=app::make_door_drop_files(door.program.drop_file,context);need(generated.valid(),generated.diagnostic.c_str());for(const auto& file:generated.files)files.add(file.name,file.bytes);for(const auto& pair:generated.environment)environment.push_back(pair.first+"="+pair.second);}
         else if(door.program.drop_file==app::DoorDropFile::bbsdev_drp)environment.push_back("BBSDEV_DRP="+(dos?std::string("F:\\BBSDEV.DRP"):(drop/"BBSDEV.DRP").string()));
-        const bool serial=dos&&door.program.io!=app::DoorIo::standard;const int in=pty?duplex.child.get():input.child.get(),out=pty?duplex.child.get():output.child.get();
-        spawn(child,program,cwd,args,environment,in,out,error.child.get(),socket_io?duplex.child.get():-1);started=true;input.child.reset();output.child.reset();error.child.reset();if(!serial)duplex.child.reset();
-        const int reader=(socket_io||pty||serial)?duplex.parent.get():output.parent.get(),writer=(socket_io||pty||serial)?duplex.parent.get():input.parent.get();
+        const bool serial=dos&&door.program.io!=app::DoorIo::standard;
+#if defined(__FreeBSD__)
+        const bool serial_pty=false;
+#else
+        const bool serial_pty=serial;
+#endif
+        const int in=pty?duplex.child.get():input.child.get(),out=pty?duplex.child.get():output.child.get();
+        spawn(child,program,cwd,args,environment,in,out,error.child.get(),socket_io?duplex.child.get():-1);started=true;input.child.reset();output.child.reset();error.child.reset();if(!serial_pty)duplex.child.reset();
+        const int reader=(socket_io||pty||serial_pty)?duplex.parent.get():output.parent.get(),writer=(socket_io||pty||serial_pty)?duplex.parent.get():input.parent.get();
         std::string to_game,to_caller;Keys keys{discard};if(!keys.append(prefix,to_game)){result.end=app::DoorEnd::escaped;}else result.end=app::DoorEnd::returned;
         bool closed{},exited{};Time exit_at{},blocked=Clock::now(),next_serial_byte{};const auto cleanup_limit=Clock::now()+std::chrono::seconds(30);
         for(;;){

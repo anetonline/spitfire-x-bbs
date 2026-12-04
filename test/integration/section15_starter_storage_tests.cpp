@@ -11,7 +11,7 @@ int main(int argc,char** argv) { try {
     check(!std::filesystem::exists(root),"retain all previous fixture evidence");
     const auto windows=app::fresh_install_starter_doors(app::StarterDoorPlatform::windows);
     const auto native_linux=app::fresh_install_starter_doors(app::StarterDoorPlatform::linux_native);
-    check(windows.size()==3&&native_linux.size()==3,"both platforms retain three approved starter definitions");
+    check(windows.size()==4&&native_linux.size()==4,"both platforms have four stock starter definitions");
     check(windows[0].program.startup_directory=="Doors/SFXGuess32"&&
         windows[2].program.startup_directory=="Doors/NewsWire-X-RSS","Windows starter directories retain exact spelling");
     check(native_linux[0].program.startup_directory=="doors/sfxguess32"&&
@@ -21,6 +21,7 @@ int main(int argc,char** argv) { try {
     check(native_linux[0].program.command_line=="sfxguess32 --drop \"%D/DOORDROP.INI\""&&
         native_linux[2].program.command_line=="newswire-x-rss --drop \"%D/DOORDROP.INI\"","Linux seeds explicitly select actual packaged executables");
     check(app::encode_door_definition(windows[1])==app::encode_door_definition(native_linux[1]),"remote gateway definition unchanged across platforms");
+    check(app::encode_door_definition(windows[3])==app::encode_door_definition(native_linux[3]),"HQ Telnet definition is identical across platforms");
     check(app::fresh_install_starter_doors(static_cast<app::StarterDoorPlatform>(99)).empty(),"unknown target cannot generate guessed starter commands");
     sfx::test::FakeStoragePathPolicy paths; const app::MessageConfigurationActor owner{true,{}};
     for(const std::string variant:{"fresh","older-incomplete","customized","rollback"}) {
@@ -54,10 +55,16 @@ int main(int argc,char** argv) { try {
             check(app::encode_door_catalog(*catalog.value)==customized,"eligible customization remains byte exact");
         else {
             check(app::validate_door_catalog(*catalog.value).valid(),"starter catalog validates");
-            check(catalog.value->revision==2&&catalog.value->doors.size()==3&&catalog.value->entries.size()==6,
-                "three targets and three placements use one first-run revision");
+            check(catalog.value->revision==2&&catalog.value->doors.size()==4&&catalog.value->entries.size()==7,
+                "four starter targets and placements use one first-run revision");
             const auto& game=*app::find_door(*catalog.value,1);const auto& gate=*app::find_door(*catalog.value,2);
             const auto& news=*app::find_door(*catalog.value,3);
+            const auto& hq=*app::find_door(*catalog.value,4);
+            check(hq.name=="Spitfire-X HQ"&&hq.kind==app::DoorExecutionKind::telnet&&hq.telnet.host=="x-bit.org"&&hq.telnet.port==10023,
+                "HQ uses the requested Telnet destination");
+            check(std::any_of(catalog.value->entries.begin(),catalog.value->entries.end(),[](const auto& entry){
+                return entry.menu==2&&entry.number==2&&entry.target==4;
+            }),"HQ appears as the second entry in BBS Transporter");
             check(game.name=="SFX Guess a Number"&&news.name=="NewsWire-X RSS","owner display names retained");
 #ifdef __linux__
             check(game.program.startup_directory=="doors/sfxguess32"&&news.program.startup_directory=="doors/newswire-x-rss",

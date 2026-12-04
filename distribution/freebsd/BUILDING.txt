@@ -14,9 +14,17 @@ Configure and build the SFX runtime, Control Panel, and transfer helpers.
       -DSFX_FREEBSD_STARTER_DIR=/absolute/path/to/starter-binaries
     cmake --build out --target SFXRuntime SFXWeb SFXFileTransfer SFXQWKTransfer
 
+For the DOS bridge, build libDOSBox at commit
+cfbdcdcc3a82215e798da3e6634eab898dbf0f52 with its FreeBSD CMake project.
+Collect its native libdosbox.so.2 and upstream COPYING in a separate DOS
+output directory. Build distribution/freebsd/dos-door-bridge.c with the
+matching public include directory and link the native libdosbox.so.2.
+Name the resulting program sfx-dos-door. Supply this directory to the
+stager with --dos-dir. The release source TAR includes the matching libDOSBox source.
+
 Stage into an existing output parent. The stager checks replacement
 binary format, helper hashes, and each reused runtime asset against the
-pinned input list. The b15 build uses the published b14 Linux TAR
+pinned input list. The b16 build uses the published b14 Linux TAR
 with SHA-256 eb4ebd7e95f4f24179d3805b1bafca09c023042fa9863a7ad9f8fed1e187efe1
 for those stock assets. The Sysop Wiki and configuration inputs come
 from the source checkout.

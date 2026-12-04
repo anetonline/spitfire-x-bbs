@@ -9,6 +9,8 @@ if sys.argv[1:] == ['--print-url']:
     args.append('--print-url')
 elif sys.argv[1:] == ['--stop-management']:
     args = [str(root / 'bin/sfxweb'), '--stop-management', '--root', str(root)]
+elif sys.argv[1:] == ['--console']:
+    os.execv(sys.executable, [sys.executable, str(root / 'bin/sfx-top')])
 elif sys.argv[1:]:
-    raise SystemExit('Usage: spitfire-x [--print-url | --stop-management]')
+    raise SystemExit('Usage: spitfire-x [--print-url | --stop-management | --console]')
 os.execv(args[0], args)

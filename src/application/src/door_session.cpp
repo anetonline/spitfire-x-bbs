@@ -298,7 +298,7 @@ std::optional<DoorMenuExit> run_door_session(const DoorSessionPorts& p){
         switch(*outcome){case DoorEnd::caller_disconnected:case DoorEnd::game_disconnect:case DoorEnd::shutdown:case DoorEnd::authority_lost:case DoorEnd::calling_time:case DoorEnd::inactivity:return {};default:break;}
         feedback=*outcome==DoorEnd::busy?"This Door is busy. Try again after the current caller finishes.":
 #if defined(__FreeBSD__)
-            *outcome==DoorEnd::unavailable&&launch.value->door.program.type==DoorProgramType::dos?"DOS doors are unavailable on FreeBSD.":
+            *outcome==DoorEnd::unavailable&&launch.value->door.program.type==DoorProgramType::dos?"The FreeBSD DOS door component is missing.":
 #endif
             *outcome==DoorEnd::unavailable?"This Door's program support is unavailable on this host.":
             *outcome==DoorEnd::launch_failed?"The Door could not be started. You are back in "+path.back().name+".":

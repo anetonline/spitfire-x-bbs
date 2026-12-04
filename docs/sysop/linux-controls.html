@@ -31,16 +31,16 @@
  <p class="sidebar-note">Included with your BBS.<br>Read and search offline.</p>
 </aside>
 <main id="main" tabindex="-1">
- <div class="page-meta"><span>Spitfire-X documentation</span><span class="status">v1.0.0b2 Linux controls</span></div>
+ <div class="page-meta"><span>Spitfire-X documentation</span><span class="status">Linux controls</span></div>
  <article data-search="article"><h1>Linux browser controls</h1>
 <p class="lead">Open your controls, change settings and try a caller session.</p>
-<div class="notice"><strong>v1.0.0b2 test build</strong>This guide covers the Linux 1.0.0b2 browser Control Panel and SFXConfig. Install the new lowercase layout separately from older uppercase boards.</div>
+<div class="notice"><strong>Linux installation</strong>This guide covers the Linux browser Control Panel and SFXConfig. Install the new lowercase layout separately from older uppercase boards.</div>
 
 <h2 id="first-run">Fresh install on the Linux desktop</h2>
 <p>For a new board, use a terminal opened on the Linux desktop where SFX will run. Install as your normal account into a new, empty folder you own. Existing lowercase boards use the <a href="#update">upgrade steps</a>; older uppercase boards and backups are not converted.</p>
 <p>Download the single Linux <code>.tar.gz</code>, extract it once, and enter its versioned folder. For this release:</p>
-<pre><code>tar -xzf spitfire-x-1.0.0b2-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b2-linux-x86_64
+<pre><code>tar -xzf spitfire-x-1.0.0b16-linux-x86_64.tar.gz
+cd spitfire-x-1.0.0b16-linux-x86_64
 python3 install.py</code></pre>
 <p><strong>Staging and installation are different folders.</strong> The extracted versioned folder contains <code>install.py</code> and <code>payload/</code>. Run the installer there, then choose the separate folder that will hold your board, for example <code>$HOME/sfx</code>. The fresh destination must be new or empty. Do not select the extracted package folder or a parent that contains it.</p>
 <p>The installer asks for a full destination path and confirmation. Enter accepts the shown <code>~/sfx</code> default. The parent folder must exist; run without sudo. An explicit <code>--prefix "$HOME/sfx"</code> selects a destination without prompting. See <a href="linux-prerequisites.html">runtime and desktop requirements</a>.</p>
@@ -187,6 +187,7 @@ python3 install.py</code></pre>
 <p>Open <strong>File Manager</strong> on the Control Panel. Use <strong>Browse Groups</strong> or <strong>Search Filenames</strong> to find cataloged files. <strong>View Details</strong> and <strong>ZIP Contents</strong> show information and archive member text; they do not run a Door or extract files.</p>
 <p><strong>Rename...</strong>, <strong>Move...</strong> and <strong>Remove...</strong> each require an in-page review. Multiple removals list the selected files, run in order and stop on uncertainty or failure. Cancel does not undo completed work. <strong>Search Pending Files...</strong> and <strong>Search Offline Files...</strong> run scans that can update the catalog. Read <strong>Current File Job</strong> and use <strong>Check Job Status</strong> before retrying an unclear result.</p>
 <p><strong>Review Unfinished Work</strong> returns to the original operation, import, intake or Hatch for review and recovery. Keep using that request instead of starting another operation over uncertain files. Held work is not completed work; the original and whatever work was made are kept for review.</p>
+<p>Open <strong>Held Uploads</strong>, select the uploads you want to delete, and choose <strong>Purge</strong>. Review the selection and total size before confirming. See <a href="files-transfers.html#held-uploads">Held Uploads</a>.</p>
 <p><strong>Hatch File...</strong> verifies the selected file before offering permitted FTN network, file echo, origin and destinations, plus an outgoing description. <strong>Review Hatch Queue...</strong> confirms those choices. The original file and catalog stay unchanged. Queued does not mean delivered or accepted. This description is for outgoing Hatch mail; editing general catalog descriptions is not available yet.</p>
 
 <h2 id="sounds">Use browser event sounds</h2>
@@ -196,6 +197,7 @@ python3 install.py</code></pre>
 <p><strong>Test</strong> previews without saving. <strong>Clear</strong> removes the assignment, not the file; <strong>Save Changes</strong> saves the assignments. If saving is uncertain, use <strong>Reload Assignments</strong> to check saved values before further edits; do not blindly save again. Closing an editor with unsaved changes asks in-page whether to discard them or Cancel. Live playback pauses during editing and previews; old events are not replayed.</p>
 
 <h2 id="update">Upgrade an existing lowercase board</h2>
+<p>Keep your personal notes in a separate file. The installer refreshes the shipped <code>readme.txt</code> when you upgrade.</p>
 <p>Every lowercase board from 1.0.0b1 onward updates in place with the new package's installer. Go straight from your version to the newest; you do not need the betas in between. Use the same owner account and installation folder. Older uppercase boards and backups are not converted.</p>
 <p>Use this package’s installer from a separate staging folder for the upgrade and snapshot restore.</p>
 <ol>
@@ -203,9 +205,9 @@ python3 install.py</code></pre>
 <li><strong>Stop the BBS.</strong> Choose <strong>Stop BBS</strong> and wait for callers and maintenance to finish. Closing the browser does not close management. Run the installed command with your actual folder:
 <pre><code>"$HOME/sfx/spitfire-x" --stop-management</code></pre>
 The command refuses a running BBS, callers or active work. For a service-managed board it prints the exact administrator stop command.</li>
-<li><strong>Check.</strong> Extract the new package into a separate staging folder and ask its installer what it would do. <code>--check</code> changes nothing:
-<pre><code>tar -xzf spitfire-x-1.0.0b14-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b14-linux-x86_64
+<li><strong>Check.</strong> Extract the new package into a separate staging folder and ask its installer what it would do. Replace <code>VERSION</code> with the version in the downloaded filename. <code>--check</code> changes nothing:
+<pre><code>tar -xzf spitfire-x-VERSION-linux-x86_64.tar.gz
+cd spitfire-x-VERSION-linux-x86_64
 python3 install.py --prefix "$HOME/sfx" --check</code></pre>
 It reports the installed and new versions, files to replace, add or retire, the snapshot size and free space, and ends with <strong>Ready to update</strong> or a <strong>NOT READY</strong> reason.</li>
 <li><strong>Update.</strong> From the same staging folder:

@@ -17,7 +17,7 @@ void picture(HWND window,const std::string& name){
     BITMAPFILEHEADER header{};header.bfType=0x4d42;header.bfOffBits=sizeof(header)+sizeof(BITMAPINFOHEADER);const auto bytes=static_cast<DWORD>(client.right*client.bottom*4);header.bfSize=header.bfOffBits+bytes;const auto path=pictures/(name+".bmp");if(!std::filesystem::exists(path)){std::ofstream file(path,std::ios::binary);file.write(reinterpret_cast<const char*>(&header),sizeof(header));file.write(reinterpret_cast<const char*>(&info.bmiHeader),sizeof(info.bmiHeader));file.write(static_cast<const char*>(pixels),bytes);}
     SelectObject(dc,saved);DeleteObject(bitmap);DeleteDC(dc);ReleaseDC(window,screen);
 }
-struct Ports {std::mutex mutex;std::vector<app::ManagedFile> files;std::map<std::array<std::uint8_t,16>,app::FileManagementJobStatus> jobs;bool lose_next{};unsigned applied{},reads{},destroyed{};};
+struct Ports {std::mutex mutex;std::vector<app::ManagedFile> files;std::vector<app::FileManagementPending> held;std::map<std::array<std::uint8_t,16>,app::FileManagementJobStatus> jobs;bool lose_next{};unsigned applied{},reads{},destroyed{},purged_held{};};
 app::ManagedFile row(unsigned n,unsigned area=1){app::ManagedFile r;r.file.id={n};r.file.area={area};r.file.revision=1;r.file.publication_sequence=n;r.file.name="file-"+std::to_string(n)+".zip";r.file.descriptions={"Test description","Extended text"};r.file.public_uploader="Test Sysop";r.file.bytes=4;r.file.sha256[0]=1;r.payload={4,r.file.sha256,"fake-volume","fake-"+std::to_string(n)};return r;}
 class Fake final:public win::IFileAdministrationClient {
     std::shared_ptr<Ports> p;
@@ -28,6 +28,7 @@ public:
     std::optional<app::FileConfiguration> configuration()override{app::FileConfiguration c;app::FileGroup g;g.id={1};g.name="Main";c.groups.push_back(g);for(unsigned n=1;n<=2;++n){app::FileAreaConfiguration a;a.area.id={n};a.area.group={1};a.area.number=static_cast<std::uint16_t>(n);a.area.revision=1;a.area.name=n==1?"General":"Uploads";a.storage_path=n==1?"Files/General":"Files/Uploads";c.areas.push_back(a);}return c;}
     app::FileManagementReadSnapshot read(const app::FileManagementReadRequest& q)override{std::lock_guard<std::mutex> lock(p->mutex);++p->reads;app::FileManagementReadSnapshot out;out.code=app::LocalAccountResultCode::ok;out.kind=q.kind;
         if(q.kind==app::FileManagementQueryKind::detail){for(const auto& r:p->files)if(r.file.id==q.selection)out.records.push_back(r);return out;}
+        if(q.kind==app::FileManagementQueryKind::intake){out.pending=p->held;return out;}
         if(q.kind!=app::FileManagementQueryKind::records)return out;
         for(const auto& r:p->files){if(r.file.id.value<=q.after.value||(q.filter.area.value&&!(q.filter.area==r.file.area))||(q.filter.state&&*q.filter.state!=r.file.state))continue;
             if(out.records.size()==app::kFileManagementRecordPage){out.next=out.records.back().file.id;break;}auto copy=r;copy.file.descriptions.long_text.clear();out.records.push_back(copy);}return out;
@@ -38,6 +39,16 @@ public:
         if(t.kind==app::FileManagementTaskKind::close_view)out.journal_confirmed=false;
         if(t.kind==app::FileManagementTaskKind::scan_pending){out.detail="Scan finished. Added: 2.\n";out.report=app::FileManagementJobStatus::Report{0,2};}
         if(t.kind==app::FileManagementTaskKind::scan_report){out.journal_confirmed=false;out.detail=t.view_page?"Added: second.zip [Main / Uploads]\n":"Added: first.zip [Main / General]\n";out.report=app::FileManagementJobStatus::Report{t.view_page,2};}
+        if(t.kind==app::FileManagementTaskKind::preview_intake_purge){
+            app::FileIntakePurge proof;proof.operation=t.target;
+            if(t.target.bytes[0]==1){app::FilePayloadIdentity payload{512,{},"fake-volume","held-file"};payload.sha256[0]=1;proof.staging=payload;}
+            out.purge_preview=proof;out.journal_confirmed=false;
+        }
+        if(t.kind==app::FileManagementTaskKind::purge_intake){
+            const auto entry=std::find_if(p->held.begin(),p->held.end(),[&](const auto& item){return item.operation==t.purge.operation;});
+            if(entry==p->held.end()||t.purge.staging.has_value()!=(t.purge.operation.bytes[0]==1))out.state=app::FileManagementJobState::refused;
+            else{p->held.erase(entry);++p->purged_held;}
+        }
         p->jobs[t.job.bytes]=out;if(p->lose_next){p->lose_next=false;return {};}return out;
     }
     app::FileManagementJobStatus status(app::Identifier128 id)override{std::lock_guard<std::mutex> lock(p->mutex);const auto found=p->jobs.find(id.bytes);return found==p->jobs.end()?app::FileManagementJobStatus{app::LocalAccountResultCode::policy_rejected}:found->second;}
@@ -53,9 +64,20 @@ struct TestAppearance {
 };
 struct ModalDriver {
     DWORD thread_id=GetCurrentThreadId();std::atomic<bool> stop{};std::atomic<int> answer{IDCANCEL};std::atomic<unsigned> confirmations{},summaries{},details{};std::atomic<bool> saw_warning{},saw_count{},details_readonly{},details_list_enabled{},modal_draw{},scan_complete{};std::atomic<unsigned> scans{},forms{};std::atomic<bool> forms_fit{true};
+    std::atomic<unsigned> held_reviews{},held_reports{};std::atomic<bool> saw_held_selection{};
     std::thread thread;
     ModalDriver():thread([this]{while(!stop){EnumThreadWindows(thread_id,[](HWND h,LPARAM data)->BOOL{auto& self=*reinterpret_cast<ModalDriver*>(data);wchar_t title[128]{};GetWindowTextW(h,title,128);const std::wstring name=title;
             if(name==L"Search Filenames"||name==L"Rename File"||name==L"Move File"){if(!GetDlgItem(h,IDOK)||!GetDlgItem(h,IDCANCEL))return TRUE;RECT client{};GetClientRect(h,&client);for(const auto id:{IDOK,IDCANCEL}){RECT button{};GetWindowRect(GetDlgItem(h,id),&button);MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&button),2);if(button.left<0||button.top<0||button.right>client.right||button.bottom>client.bottom)self.forms_fit=false;}++self.forms;picture(h,name==L"Search Filenames"?"search-form":name==L"Rename File"?"rename-form":"move-form");SendMessageW(h,WM_COMMAND,IDCANCEL,0);return TRUE;}
+            if(name==L"Purge Held Uploads"||name==L"Held Upload Purge Results"){
+                const auto edit=GetDlgItem(h,101);if(!edit||!GetDlgItem(h,IDOK))return TRUE;
+                if(name==L"Purge Held Uploads"){
+                    if(!GetDlgItem(h,IDCANCEL))return TRUE;
+                    const auto length=GetWindowTextLengthW(edit);std::wstring words(static_cast<std::size_t>(length)+1,L'\0');GetWindowTextW(edit,words.data(),length+1);
+                    self.saw_held_selection=words.find(L"retained.zip")!=words.npos&&words.find(L"missing.zip")!=words.npos&&words.find(L"File missing")!=words.npos&&words.find(L"Total retained: 512 bytes")!=words.npos;
+                    ++self.held_reviews;SendMessageW(h,WM_COMMAND,self.answer,0);
+                }else{++self.held_reports;SendMessageW(h,WM_COMMAND,IDOK,0);}
+                return TRUE;
+            }
             if(name!=L"Confirm File Removal"&&name!=L"File Removal Results"&&name!=L"File Details"&&name!=L"File Scan Results"&&name!=L"File Manager Help")return TRUE;ShowWindow(h,SW_HIDE);const auto edit=GetDlgItem(h,101);if(!edit||!GetDlgItem(h,IDOK)||(name==L"Confirm File Removal"&&!GetDlgItem(h,IDCANCEL)))return TRUE;
             picture(h,name==L"Confirm File Removal"?(self.answer==IDOK?"confirm-yes":"confirm-no"):name==L"File Details"?(self.details?"details-classic":"details-dark"):name==L"File Scan Results"?"scan-results":name==L"File Manager Help"?"help":"removal-results");
             if(name==L"File Manager Help"){SendMessageW(h,WM_COMMAND,IDOK,0);return TRUE;}
@@ -64,7 +86,11 @@ struct ModalDriver {
             else if(name==L"Confirm File Removal"){const auto length=GetWindowTextLengthW(edit);std::wstring text(static_cast<std::size_t>(length)+1,L'\0');GetWindowTextW(edit,text.data(),length+1);self.saw_warning=text.find(L"Are you sure you want to remove the listed file(s)?")!=text.npos;self.saw_count=text.find(L"Files selected: 650")!=text.npos;++self.confirmations;SendMessageW(h,WM_COMMAND,self.answer,0);}
             else if(name==L"File Details"){self.details_list_enabled=IsWindowEnabled(GetDlgItem(GetWindow(h,GW_OWNER),ui::entries))!=FALSE;self.details_readonly=(GetWindowLongPtrW(edit,GWL_STYLE)&ES_READONLY)!=0;++self.details;SendMessageW(h,WM_COMMAND,IDOK,0);}
             else{++self.summaries;SendMessageW(h,WM_COMMAND,IDOK,0);}return TRUE;},reinterpret_cast<LPARAM>(this));std::this_thread::sleep_for(std::chrono::milliseconds(5));}}){}
-    ~ModalDriver(){stop=true;thread.join();}
+    ~ModalDriver(){
+        stop=true;
+        while(WaitForSingleObject(thread.native_handle(),1)==WAIT_TIMEOUT)pump();
+        thread.join();
+    }
 };
 }
 int main(int argc,char** argv)try{
@@ -104,7 +130,20 @@ int main(int argc,char** argv)try{
     state.screen=ui::Screen::search;state.area={};state.show();picture(window,"search-results");state.command(ui::move_file);SetKeyboardState(keyboard);state.key('A');SetKeyboardState(previous);check(state.selected().size()==1,"Ctrl+A does not select across all File Areas in search mode");check(dialogs.forms==3&&dialogs.forms_fit,"Search/Rename/Move forms keep complete buttons inside client bounds without unnecessary scrollbars");
     isolated_theme.classic();SendMessageW(window,win::DesktopAppearance::changed_message(),0,0);check(state.appearance.theme()==win::DesktopTheme::classic,"FM follows shared theme invalidation without a separate setting");check(ListView_GetBkColor(state.control(ui::entries))==state.appearance.palette().panel,"Classic list colors refresh");state.command(win::DesktopAppearance::dark_command);check(state.appearance.theme()==win::DesktopTheme::classic,"removed theme commands cannot save an FM override");state.command(ui::legacy_files);state.command(ui::recovery_files);check(state.screen==ui::Screen::search,"removed recovery menu commands cannot start hidden cleanup");
     picture(window,"files-classic");
-    ui::show_readonly(window,state.appearance,L"File Details",L"Classic read-only details");check(dialogs.details==2&&!dialogs.modal_draw,"Classic uses native button paint rather than dark custom drawing");
+    for(unsigned n=1;n<=2;++n){app::FileManagementPending item;item.operation.bytes[0]=static_cast<std::uint8_t>(n);item.area={2};item.filename=n==1?"retained.zip":"missing.zip";item.state=static_cast<unsigned>(app::FileIntakeState::held);ports->held.push_back(item);}
+    check(state.available(),"ready before opening Held Uploads");
+    state.command(ui::held_uploads);
+    check(state.held_screen(),"Held Uploads opens from the operation command");
+    until(state,[&]{return state.available();});
+    check(state.unresolved.size()==2,"both held rows loaded");
+    SetKeyboardState(keyboard);SendMessageW(state.control(ui::entries),WM_KEYDOWN,'A',0);SetKeyboardState(previous);
+    check(state.selected().size()==2&&IsWindowEnabled(state.control(ui::purge_upload)),"both held rows can be selected for purge");
+    dialogs.answer=IDCANCEL;state.command(ui::purge_upload);until(state,[&]{return state.available()&&dialogs.held_reviews==1;});
+    check(ports->purged_held==0&&dialogs.saw_held_selection,"one reviewed held list with verified total; No preserves both");
+    dialogs.answer=IDOK;state.command(ui::purge_upload);until(state,[&]{return state.available()&&state.unresolved.empty();});
+    check(dialogs.held_reviews==2&&dialogs.held_reports==1&&ports->purged_held==2,"one Yes purges both exact held records with one result");
+    ui::show_readonly(window,state.appearance,L"File Details",L"Classic read-only details");
+    check(dialogs.details==2&&dialogs.modal_draw,"Classic modal applies the shared button painter with Classic styling");
     state.close();until(state,[&]{return !state.window;});state.worker.reset();state.preview.reset();UnregisterClassW(ui::manager_class,instance);check(ports->destroyed==1,"owner client shuts down normally");
-    std::cout<<"PASS File Manager workflow "<<checks<<" checks at "<<dpi<<" DPI; actual hidden controls/fake owner ports; modal Yes/No and650-row area selection\n";return 0;
+    std::cout<<"PASS File Manager workflow "<<checks<<" checks at "<<dpi<<" DPI; actual hidden controls with fake owner ports; bulk held purge, confirmation, and 650-row area selection\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL File Manager workflow after "<<checks<<": "<<e.what()<<'\n';return 1;}

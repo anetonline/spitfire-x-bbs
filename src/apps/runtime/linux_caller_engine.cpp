@@ -772,7 +772,10 @@ public:
             const auto launch=*authorized.value;
 #include "linux_caller_remote_door.inc"
 #if defined(__FreeBSD__)
-            if(launch.door.program.type==app::DoorProgramType::dos)return app::DoorEnd::unavailable;
+            if(launch.door.program.type==app::DoorProgramType::dos){
+                std::error_code error;
+                if(!std::filesystem::is_regular_file(root/"bin/tools/sfx-dos-door",error))return app::DoorEnd::unavailable;
+            }
 #endif
             const auto account=database().find_account_by_id(ready.account_id);
             if(!account||!account.value||!account.value->security_level||ready.account_id<1||static_cast<std::uint64_t>(ready.account_id)>UINT32_MAX)return {};
@@ -874,7 +877,7 @@ public:
             if(*result==app::DoorEnd::busy)return "This Door is busy. Try again later.";
 #if defined(__FreeBSD__)
             if(*result==app::DoorEnd::unavailable&&authorized.value->door.program.type==app::DoorProgramType::dos)
-                return "DOS doors are unavailable on FreeBSD.";
+                return "The FreeBSD DOS door component is missing.";
 #endif
             if(*result==app::DoorEnd::launch_failed||*result==app::DoorEnd::unavailable)return "The Door could not be started.";
             return "Returned from "+authorized.value->door.name+".";

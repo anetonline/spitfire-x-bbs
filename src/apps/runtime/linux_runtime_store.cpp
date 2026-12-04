@@ -261,7 +261,6 @@ app::AlphaControlResponse LinuxRuntimeStore::refresh() {
             policy.value->revision!=configuration_->security_policy_revision ||
             policy.value->policy_hash!=configuration_->security_policy_hash)
             return recover("completed_bootstrap_mismatch");
-        finish_first_run_clamav_policy();
         state_=State::ready;
         diagnostic_=file_bindings_->deferred_records()?"ready_bbs_stopped_file_attention":"ready_bbs_stopped";
         return {Code::ok,diagnostic_};
@@ -320,37 +319,6 @@ app::StorageStatus LinuxRuntimeStore::publish_security_snapshot(const app::Local
     }catch(const std::exception& error){return {app::StorageErrorCode::io,error.what()};}
 }
 
-void LinuxRuntimeStore::finish_first_run_clamav_policy(){
-    constexpr const char* name="clamav-first-run.v1";const std::string expected="SFX-LINUX-CLAMAV-FIRST-RUN-1\n";
-    host::FileDescriptor intent(openat(config_directory_.get(),name,O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC));
-    if(!intent){if(errno==ENOENT)return;throw std::runtime_error("clamav_first_run_intent_unavailable");}
-    const auto bytes=host::read_private_file(config_directory_.get(),name,128);
-    if(!host::private_regular_file(intent.get(),128)||std::string(bytes.begin(),bytes.end())!=expected)throw std::runtime_error("clamav_first_run_intent_invalid");
-    auto files=storage_->file_configuration({true,{}});if(!files||!files.value)throw std::runtime_error("clamav_first_run_policy_unavailable");
-    const auto& policy=files.value->policy;
-    // The first-run transaction advances untouched file-area defaults to2.
-    // This durable intent is created only from revision1/catalog1 with the
-    // optional component present, before that transaction. It is not a guess
-    // that every existing revision2 board has an untouched scanning choice.
-    // An explicit Off save after a rejected bootstrap also produces revision2.
-    // Only automatic completion changes all three untouched starter areas to
-    // these revision2 permissions without another catalog revision. A typed
-    // explicit save/customization cannot manufacture that same result at2/2.
-    bool starter_defaults=files.value->areas.size()==3;
-    for(const auto& configured:files.value->areas){const auto& area=configured.area;const auto id=area.id.value;
-        starter_defaults=starter_defaults&&id>=1&&id<=3&&area.revision==2&&area.group.value==1&&area.enabled&&area.permissions.uploads_enabled&&
-            area.permissions.access==(id==3?999:10)&&area.permissions.upload==(id==1?999:10)&&area.permissions.download==(id==1?10:999);}
-    if(policy.revision==2&&policy.catalog_revision==2&&!policy.scan_uploads&&starter_defaults){
-        app::FileConfigurationChange change;change.operation=identifiers_.generate();change.action=app::FileConfigurationAction::policy;
-        change.expected_catalog_revision=policy.catalog_revision;change.policy=policy;change.policy.scan_uploads=true;
-        if(!storage_->change_file_configuration({true,{}},change))throw std::runtime_error("clamav_first_run_policy_unavailable");
-    }
-    // Any explicit saved choice wins. Retire this one-time default intent rather
-    // than blocking a usable board or resetting an Off choice on a later retry.
-    struct stat held{},named{};
-    if(fstat(intent.get(),&held)!=0||fstatat(config_directory_.get(),name,&named,AT_SYMLINK_NOFOLLOW)!=0||held.st_dev!=named.st_dev||held.st_ino!=named.st_ino||unlinkat(config_directory_.get(),name,0)!=0||fsync(config_directory_.get())!=0)
-        throw std::runtime_error("clamav_first_run_intent_retirement_failed");
-}
 app::AlphaControlResponse LinuxRuntimeStore::bootstrap(app::AlphaBootstrapRequest& request) {
     if (state_==State::recovery_required) return {Code::recovery_required,diagnostic_};
     if (!storage_ || !authentication_) return {Code::storage_failure,"storage_unavailable"};
@@ -370,20 +338,6 @@ app::AlphaControlResponse LinuxRuntimeStore::bootstrap(app::AlphaBootstrapReques
     ports.verified_starter_doors=verified_starter_doors_;
     try {
         if (!boundary_intact()) return recover("installation_boundary_changed");
-        struct stat bin_info{};
-        if(fstatat(root_directory_.get(),"bin",&bin_info,AT_SYMLINK_NOFOLLOW)==0){
-            auto bin=host::open_owned_directory(root_/"bin");struct stat component{};
-            if(fstatat(bin.get(),"clamav",&component,AT_SYMLINK_NOFOLLOW)==0){
-                const auto files=storage_->file_configuration({true,{}});if(!files||!files.value)return recover("clamav_first_run_policy_unavailable");
-                if(files.value->policy.revision==1&&files.value->policy.catalog_revision==1){
-                    const std::string intent="SFX-LINUX-CLAMAV-FIRST-RUN-1\n";struct stat existing{};
-                    if(fstatat(config_directory_.get(),"clamav-first-run.v1",&existing,AT_SYMLINK_NOFOLLOW)!=0){
-                        if(errno!=ENOENT)return recover("clamav_first_run_intent_unavailable");
-                        host::publish_private_file(config_directory_.get(),"clamav-first-run.v1",{intent.begin(),intent.end()},false);
-                    }else {const auto bytes=host::read_private_file(config_directory_.get(),"clamav-first-run.v1",128);if(std::string(bytes.begin(),bytes.end())!=intent)return recover("clamav_first_run_intent_invalid");}
-                }
-            }else if(errno!=ENOENT)return recover("clamav_component_presence_unavailable");
-        }else if(errno!=ENOENT)return recover("clamav_component_presence_unavailable");
         const auto result=run_runtime_bootstrap_transaction(*storage_,*authentication_,request,
             configuration_,state_,diagnostic_,ports);
         if (result.code!=Code::ok) return result;

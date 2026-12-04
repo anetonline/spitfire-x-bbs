@@ -317,28 +317,35 @@ bool LinuxRuntimeHost::ensure_journals(){
         ensure_clamav();journal_fault_.clear();ensure_jobs();return true;
     }catch(const std::exception& error){journal_fault_=error.what();return false;}
 }
-void LinuxRuntimeHost::ensure_clamav(){
+void LinuxRuntimeHost::ensure_clamav(bool install){
     if(clamav_)return;
-    namespace native=platform::linux_host;
-    bool policy_failure{};
+    const auto files=store_.storage()->file_configuration({true,{}});
+    if(!files||!files.value)return;
+    const bool scanning=files.value->policy.scan_uploads;
+    if(!install&&!scanning)return;
     try{
-        auto bin=native::open_owned_directory(root_/"bin");struct stat info{};
-        if(fstatat(bin.get(),"clamav",&info,AT_SYMLINK_NOFOLLOW)!=0){if(errno==ENOENT)return;throw std::runtime_error("clamav_component_unavailable");}
-        auto files=store_.storage()->file_configuration({true,{}});
-        if(!files||!files.value){policy_failure=true;throw std::runtime_error("clamav_initial_scan_policy_unavailable");}
-        if(files.value->policy.revision==1){app::FileConfigurationChange change;change.operation=store_.identifiers().generate();change.action=app::FileConfigurationAction::policy;
-            change.expected_catalog_revision=files.value->policy.catalog_revision;change.policy=files.value->policy;change.policy.scan_uploads=true;
-            if(!store_.storage()->change_file_configuration({true,{}},change)){policy_failure=true;throw std::runtime_error("clamav_initial_scan_policy_unavailable");}}
-        native::initialize_linux_clamav_data(root_);
-        clamav_=std::make_unique<LinuxClamAvWorker>(root_,clock_,journal_);
-    }catch(...){journal_->clamav_health(false,false,false,"clamav_component_unavailable");if(policy_failure)throw;}
+        auto bin=platform::linux_host::open_owned_directory(root_/"bin");struct stat info{};
+        if(fstatat(bin.get(),"clamav",&info,AT_SYMLINK_NOFOLLOW)!=0){
+            if(errno!=ENOENT)throw std::runtime_error("clamav_component_unavailable");
+            if(!install)return;
+        }
+        clamav_=std::make_unique<LinuxClamAvWorker>(root_,clock_,journal_,scanning,store_.clamav_scan_ready());
+    }catch(...){journal_->clamav_health(false,false,false,"clamav_component_unavailable");}
 }
 LinuxClamAvWorkerSnapshot LinuxRuntimeHost::clamav_status(){
     std::lock_guard<std::recursive_mutex> lock(operations_);if(clamav_){auto value=clamav_->snapshot();
         if(value.active||value.queued){value.status.busy=true;value.status.definitions_verified=false;value.status.diagnostic="clamav_status_operation_busy";}
-        else value.status=platform::linux_host::inspect_linux_clamav(root_);
+        else if(value.scanning)value.status=platform::linux_host::inspect_linux_clamav(root_);
         return value;}
-    LinuxClamAvWorkerSnapshot value;value.status=platform::linux_host::inspect_linux_clamav(root_);return value;
+    LinuxClamAvWorkerSnapshot value;
+    if(store_ready()){
+        const auto files=store_.storage()->file_configuration({true,{}});
+        value.scanning=files&&files.value&&files.value->policy.scan_uploads;
+    }
+    std::error_code error;
+    value.status.installed=std::filesystem::is_directory(std::filesystem::symlink_status(root_/"bin/clamav",error));
+    value.status.diagnostic=value.scanning?"clamav_not_installed":"clamav_scanning_disabled";
+    return value;
 }
 std::optional<std::string> LinuxRuntimeHost::clamav_update_log(){
     std::lock_guard<std::recursive_mutex> lock(operations_);if(!store_ready())return {};
@@ -348,6 +355,16 @@ std::optional<std::string> LinuxRuntimeHost::clamav_update_log(){
     }catch(...){return {};}
 }
 std::uint64_t LinuxRuntimeHost::request_clamav_update(){std::lock_guard<std::recursive_mutex> lock(operations_);if(store_ready())ensure_clamav();return clamav_?clamav_->request_update():0;}
+std::uint64_t LinuxRuntimeHost::request_clamav_install(){
+#if defined(__linux__) && defined(__x86_64__)
+    std::lock_guard<std::recursive_mutex> lock(operations_);
+    if(!store_ready())return 0;
+    ensure_clamav(true);
+    return clamav_?clamav_->request_install():0;
+#else
+    return 0;
+#endif
+}
 bool LinuxRuntimeHost::cancel_clamav_update(std::uint64_t operation){std::lock_guard<std::recursive_mutex> lock(operations_);return clamav_&&clamav_->cancel(operation);}
 void LinuxRuntimeHost::pause_clamav_automatic(bool paused){std::lock_guard<std::recursive_mutex> lock(operations_);if(clamav_)clamav_->pause_automatic(paused);}
 std::optional<app::OperationalLogPage> LinuxRuntimeHost::log_page(app::OperationalLogCursor cursor){

@@ -263,7 +263,7 @@ INT_PTR CALLBACK dialog(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
             const auto choice=MessageBoxW(window,
                 upgrade?
                 L"Upgrade Portable ClamAV to 1.4.7 now?\n\nYes: download and verify the supported engine (about 163 MiB). Existing definitions and Scan Uploads settings are kept.\n\nNo: keep the existing files and upgrade later in SFXConfig > Security > ClamAV. This SFX version requires 1.4.7. With Scan Uploads On, uploads are held privately until a required scan can finish.\n\nCancel: return to Setup.":
-                L"Install Portable ClamAV now?\n\nYes: download and verify the supported engine (about 163 MiB), then try to download the initial definitions. Check the result for definition readiness. Runtime checks for updates daily.\n\nNo: skip for now. You can install it later in SFXConfig > Security > ClamAV.\n\nScan Uploads is a separate setting. Existing choices are kept. When scanning is On and a required scan cannot finish, the upload is held privately for review.\n\nCancel: return to Setup.",
+                L"Install Portable ClamAV now?\n\nYes: download and verify the supported engine (about 163 MiB).\n\nNo: skip for now. You can install it later in SFXConfig > Security > ClamAV.\n\nSave Scan caller uploads on to check definitions and begin scanning. Upgrades keep your saved choice.\n\nCancel: return to Setup.",
                 L"Optional ClamAV",MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON2);
             if(choice==IDCANCEL)return TRUE;
             if(choice==IDYES)options.automatic_clamav=true;
@@ -272,7 +272,7 @@ INT_PTR CALLBACK dialog(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
         if(ui->close_after_checks||ui->closed)return TRUE;
         const auto mode_notice=L"\n\nFresh installations use Desktop Mode with the registered service Disabled. Updates preserve the selected mode. Change modes later in SFXConfig > System > Runtime Behavior with the BBS stopped.";
         const auto confirm = setup::summary(plan) + (setup::removing(plan.operation)?L"":mode_notice) +
-            (options.automatic_clamav?L"\n\nPortable ClamAV automatic download/install and initial definitions selected.":L"") +
+            (options.automatic_clamav?L"\n\nPortable ClamAV engine download selected.":L"") +
             L"\n\nContinue? Setup will request normal Windows administrator approval when needed.";
         if (MessageBoxW(window, confirm.c_str(), L"Review SFX installation", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
             return TRUE;

@@ -90,6 +90,8 @@
                 struct Cleanup{decltype(cleanup)& action;~Cleanup(){action();}} cleanup_on_exit{cleanup};
                 try{
                     if(!file_live())return FileScanResult{FileScanVerdict::incomplete,{},"Scan cancelled before start"};
+                    if(owner.clamav_scan_ready&&!owner.clamav_scan_ready->load())
+                        return FileScanResult{FileScanVerdict::error,{},"Waiting for a verified ClamAV definition check"};
                     const auto receipt=ins::read_receipt(file_installation,owner.installation_owner_sid);ins::verify_structure(receipt,false);
                     platform::win32::verify_clamav_installation(file_installation,owner.installation_owner_sid,receipt.id);
                     const auto descriptor=ins::structural_descriptor(owner.installation_owner_sid);const auto engine=file_installation/L"Bin"/L"Tools"/L"ClamAV";
@@ -105,7 +107,7 @@
                     // the actual scanner ends, including slow engine startup.
                     bool output_ok=write_all(modal_stream,file_scan_activity(0));
                     const auto result=scanner.scan(input,definitions,scratch,maximum,
-                        [&]{return !output_ok||!file_live();},
+                        [&]{return !output_ok||!file_live()||(owner.clamav_scan_ready&&!owner.clamav_scan_ready->load());},
                         [&](std::uint64_t elapsed){if(output_ok)output_ok=write_all(modal_stream,"\r"+file_scan_activity(elapsed));});
                     if(output_ok)output_ok=write_all(modal_stream,"\r                        \r");
                     // Only the committed batch result may announce file added.

@@ -32,6 +32,12 @@ backup/installer. Use the launcher to reopen management. To undo an
 upgrade, stop management and run install.py with --prefix and
 --restore-snapshot SNAPSHOT_FILENAME.
 
+Sysop Console
+Run "$HOME/sfx-freebsd/spitfire-x" --console in a terminal or SSH session.
+Use B for BBS Controls, C for caller chat, M for a notice, L for Events,
+and Q to return to the shell. The console uses Python with curses.
+Complete first-time board setup in the Control Panel.
+
 Files and offline mail
 Use File Menu for transfers. Use Message Menu > QWK / Offline Mail for QWK
 downloads and REP uploads over ZMODEM. Match your reader's board ID to SFX.
@@ -40,7 +46,9 @@ Starter doors
 Fresh boards include SFX Guess a Number, NewsWire-X RSS, and X-Gate Game
 Server. Upgrades preserve the existing doors and menu. Local starters use
 Socket I/O and DOORDROP.INI in the node directory. X-Gate uses RLogin.
-DOS door support and OS service integration are in development.
+DOS doors use the optional libDOSBox component in bin/tools. See the
+FreeBSD Sysop Wiki for COM1 setup, drop-file paths, and the current ANSI
+speed. For held caller uploads, open File Manager and choose Held Uploads.
 
 See docs/sysop/freebsd-controls.html for the FreeBSD guide. The matching
 source archive includes the native transfer helpers and starter door

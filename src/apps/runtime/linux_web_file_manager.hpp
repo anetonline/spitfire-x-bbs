@@ -28,7 +28,11 @@ public:
     std::optional<WebFileReview> act(std::string_view,std::string_view,std::string_view);
     void clear();
 private:
-    struct State {WebFileReview review;std::uint64_t touched{};};
+    struct State {
+        WebFileReview review;
+        std::uint64_t touched{};
+        std::map<std::string,application::FileIntakePurge> purge_previews;
+    };
     application::IClock& clock_;Start start_;Read status_,cancel_;std::mutex mutex_;std::map<std::string,State> states_;
     void expire();
     void refresh(State&);

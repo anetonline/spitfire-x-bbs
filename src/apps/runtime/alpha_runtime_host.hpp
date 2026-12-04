@@ -147,6 +147,7 @@ private:
     application::AlphaSchedulerStatus scheduler_status() const;
     void lifecycle_loop() noexcept;
     bool initialize_clamav_locked();
+    void sync_clamav_locked();
     void clamav_loop() noexcept;
     void stop_clamav() noexcept;
 
@@ -214,7 +215,8 @@ private:
     std::thread lifecycle_thread_;
     bool lifecycle_worker_stop_{false}; // guarded by mutex_
     std::thread clamav_thread_;
-    std::atomic_bool clamav_stop_{false};
+    std::atomic_bool clamav_stop_{true};
+    std::shared_ptr<std::atomic_bool> clamav_scan_ready_{std::make_shared<std::atomic_bool>(false)};
     std::mutex clamav_mutex_;
     std::condition_variable clamav_wake_;
     std::wstring clamav_installation_id_;
