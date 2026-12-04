@@ -43,7 +43,8 @@ application::LocalFileConfigurationResult LinuxFileConfigurationPaths::group_del
                     for(const auto& file:page.value->files)if(!file.purged){++reply.catalog_files;
                         if(disk&&!inspect_only)plan.push_back({area.area.id,file.file.id,file_managed_payload_name(file),file.payload});
                         if(file.file.state!=FileCatalogState::removed)registered.insert(*file_case_key(file_managed_payload_name(file)));
-                    }after=page.value->next;
+                    }
+                    after=page.value->next;
                 }while(after.value);
                 try{const auto directory=deletion_directory(root_,bindings_,config,area);for(const auto& name:deletion_names(directory)){
                         ++reply.disk_files;require(reply.disk_files<=100000,"group_delete_limit");

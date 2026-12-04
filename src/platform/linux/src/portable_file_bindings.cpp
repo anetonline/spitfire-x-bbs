@@ -10,7 +10,9 @@
 #include <set>
 #include <sstream>
 #include <fcntl.h>
+#if defined(__linux__)
 #include <linux/stat.h>
+#endif
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -52,11 +54,18 @@ struct Native {
     bool operator==(const Native& b)const{return device==b.device&&inode==b.inode&&kind==b.kind&&seconds==b.seconds&&nanos==b.nanos;}
 };
 Native native(int fd,bool root=false){
-    struct stat value{};struct statx extended{};
+    struct stat value{};
     require(fstat(fd,&value)==0&&value.st_uid==geteuid(),"linux_file_map_owner_invalid");
+#if defined(__FreeBSD__)
+    if (value.st_birthtim.tv_sec > 0)
+        return {static_cast<std::uint64_t>(value.st_dev), static_cast<std::uint64_t>(value.st_ino), 1,
+            static_cast<std::uint64_t>(value.st_birthtim.tv_sec), static_cast<std::uint32_t>(value.st_birthtim.tv_nsec)};
+#else
+    struct statx extended{};
     const bool birth=statx(fd,"",AT_EMPTY_PATH|AT_SYMLINK_NOFOLLOW,STATX_BTIME,&extended)==0&&
         (extended.stx_mask&STATX_BTIME)&&extended.stx_btime.tv_sec>=0;
     if(birth)return {static_cast<std::uint64_t>(value.st_dev),static_cast<std::uint64_t>(value.st_ino),1,static_cast<std::uint64_t>(extended.stx_btime.tv_sec),extended.stx_btime.tv_nsec};
+#endif
     require(root||value.st_ctim.tv_sec>=0,"linux_file_change_stamp_unavailable");
     return {static_cast<std::uint64_t>(value.st_dev),static_cast<std::uint64_t>(value.st_ino),root?0U:2U,
         root?0:static_cast<std::uint64_t>(value.st_ctim.tv_sec),root?0:static_cast<std::uint64_t>(value.st_ctim.tv_nsec)};
@@ -169,7 +178,10 @@ struct LinuxFilePayloadBindings::Impl {
         const auto current=open_owned_directory(root/"config");require(native(current.get(),true)==native(directory.get(),true),"linux_file_map_config_replaced");}
     void save(){try{live();const auto text=encode(state,key);struct stat existing{};const bool present=fstatat(directory.get(),leaf,&existing,AT_SYMLINK_NOFOLLOW)==0;require(present||errno==ENOENT,"linux_file_map_presence_failed");publish_private_file(directory.get(),leaf,{text.begin(),text.end()},present);}catch(...){healthy=false;throw;}}
     Record& find(const fs::path& path,int fd,bool held_mutation=false){live();const auto name=relative(path);const auto physical=native(fd);for(auto& record:state.records)if(record.active&&record.path==name){
-        require(record.physical==physical||(held_mutation&&record.physical.kind==2&&physical.kind==2&&record.physical.device==physical.device&&record.physical.inode==physical.inode),"linux_file_map_payload_replaced");return record;}throw std::runtime_error("linux_file_map_unknown_payload_preserved");}
+        require(record.physical==physical||(held_mutation&&record.physical.kind==2&&physical.kind==2&&record.physical.device==physical.device&&record.physical.inode==physical.inode),"linux_file_map_payload_replaced");return record;
+        }
+        throw std::runtime_error("linux_file_map_unknown_payload_preserved");
+    }
     app::FileObjectIdentity import_candidate(const fs::path& path,int fd,const std::optional<app::FilePayloadIdentity>& confirmed={}){
         live();struct stat info{};require(fstat(fd,&info)==0&&import_permissions(info),"linux_file_import_permissions_invalid");
         const auto physical=native(fd);if(!managed(path))return {std::to_string(physical.device),std::to_string(physical.inode)};

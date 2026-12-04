@@ -18,9 +18,13 @@
 #include <set>
 #include <signal.h>
 #include <stdexcept>
-#include <sys/prctl.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <sys/resource.h>
 #include <sys/socket.h>
+#if defined(__FreeBSD__)
+#include <sys/capsicum.h>
+#include "sfx_qwk_helper_hash.hpp"
+#endif
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -33,7 +37,11 @@ namespace app=application;
 namespace host=platform::linux_host;
 using FD=host::FileDescriptor;
 using Direction=qwk_packet_detail::Direction;
+#if defined(__FreeBSD__)
+constexpr std::string_view helper_hash=SFX_FREEBSD_QWK_HELPER_SHA256;
+#else
 constexpr std::string_view helper_hash="cc5cabb21216fe4b99b2582560e89280bb785782aa13f441c4476c3426826c7a";
+#endif
 void require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
 struct stat status(int fd){struct stat s{};require(fstat(fd,&s)==0,"packet_stat");return s;}
 bool same(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
@@ -184,18 +192,42 @@ struct LinuxQwkPacketTransfer::Impl {
             require(fcntl(parent.get(),F_SETFL,fcntl(parent.get(),F_GETFL)|O_NONBLOCK)==0,"packet_nonblocking");
             FD null(open("/dev/null",O_RDWR|O_CLOEXEC));require(bool(null),"packet_null");
             std::string option=sending?"--sfx-packet-send-v1":"--sfx-packet-receive-v1",descriptor=std::to_string(endpoint.get()),board=request.board_id;
-            char program[]="sfxqwktransfer",locale[]="LC_ALL=C";char* arguments[]{program,option.data(),descriptor.data(),sending?board.data():nullptr,nullptr};char* environment[]{locale,nullptr};
-            std::vector<int> allowed{helper.get(),endpoint.get()};std::sort(allowed.begin(),allowed.end());
+            char program[]="sfxqwktransfer",locale[]="LC_ALL=C";char* environment[]{locale,nullptr};
+            std::vector<int> allowed{helper.get(),endpoint.get()};
+#if defined(__FreeBSD__)
+            const int work_fd=work->directory.get();auto directory_descriptor=std::to_string(work_fd);
+            char* arguments[]{program,option.data(),descriptor.data(),
+                sending?board.data():directory_descriptor.data(),sending?directory_descriptor.data():nullptr,nullptr};
+            allowed.push_back(work_fd);
+#else
+            char* arguments[]{program,option.data(),descriptor.data(),sending?board.data():nullptr,nullptr};
+#endif
+            std::sort(allowed.begin(),allowed.end());
             rlimit open_limit{};require(getrlimit(RLIMIT_NOFILE,&open_limit)==0&&open_limit.rlim_max<=1048576&&allowed.back()<static_cast<int>(open_limit.rlim_max),"packet_fd_limit");
             require(channel.authorized(request)&&channel.acquire(),"packet_acquire");leased=true;
             const auto began=channel.now();auto deadline=began+app::kMessageReceiveTotalMillis;const auto initial=channel.absolute_deadline();if(initial)deadline=std::min(deadline,initial);
             require(deadline>began,"packet_initial_deadline");const auto supervisor=getpid();Child child;child.pid=fork();require(child.pid>=0,"packet_fork");
             if(child.pid==0){
                 const rlimit no_children{0,0},no_core{0,0},file_size{app::kQwkCompressedBytes,app::kQwkCompressedBytes};
-                if(setpgid(0,0)||prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=supervisor||
-                    dup2(null.get(),0)<0||dup2(null.get(),1)<0||dup2(null.get(),2)<0||fchdir(work->directory.get())||
-                    !host::drop_child_capabilities()||setrlimit(RLIMIT_NPROC,&no_children)||setrlimit(RLIMIT_CORE,&no_core)||setrlimit(RLIMIT_FSIZE,&file_size))_exit(126);
+                if(setpgid(0,0)||host::arm_parent_death_signal()||getppid()!=supervisor||
+                    dup2(null.get(),0)<0||dup2(null.get(),1)<0||dup2(null.get(),2)<0||
+                    setrlimit(RLIMIT_NPROC,&no_children)||setrlimit(RLIMIT_CORE,&no_core)||setrlimit(RLIMIT_FSIZE,&file_size))_exit(126);
+#if !defined(__FreeBSD__)
+                if(fchdir(work->directory.get())||!host::drop_child_capabilities())_exit(126);
+#endif
                 if(fcntl(endpoint.get(),F_SETFD,0)<0||!close_except(allowed,static_cast<unsigned>(open_limit.rlim_max)))_exit(126);
+#if defined(__FreeBSD__)
+                // Only the exact packet directory and the private transfer socket survive.
+                cap_rights_t rights;
+                if(fcntl(work_fd,F_SETFD,0)<0||
+                   cap_rights_limit(helper.get(),cap_rights_init(&rights,CAP_FEXECVE))!=0||
+                   cap_rights_limit(endpoint.get(),cap_rights_init(&rights,CAP_READ,CAP_WRITE,CAP_EVENT,
+                       CAP_GETPEERNAME,CAP_GETSOCKOPT,CAP_FCNTL))!=0||
+                   cap_fcntls_limit(endpoint.get(),CAP_FCNTL_GETFL|CAP_FCNTL_SETFL)!=0||
+                   cap_rights_limit(work_fd,cap_rights_init(&rights,CAP_LOOKUP,CAP_CREATE,CAP_READ,CAP_WRITE,
+                       CAP_FSTAT,CAP_FSYNC,CAP_SEEK,CAP_FCNTL))!=0||
+                   cap_fcntls_limit(work_fd,CAP_FCNTL_GETFL)!=0||cap_enter()!=0)_exit(126);
+#endif
                 fexecve(helper.get(),arguments,environment);_exit(127);
             }
             // Keep this otherwise unused endpoint until reap. Early buffered

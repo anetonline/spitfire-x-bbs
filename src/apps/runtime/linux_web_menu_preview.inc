@@ -30,7 +30,9 @@ Json menu_preview(const Json& request,const app::AlphaConfigurationSnapshot& sna
         case app::TerminalDisplayOperationKind::cp437_text:case app::TerminalDisplayOperationKind::ansi_sequence:mirror.consume(op.bytes);break;
         case app::TerminalDisplayOperationKind::logical_newline:case app::TerminalDisplayOperationKind::paging_newline:mirror.consume("\r\n");break;
         case app::TerminalDisplayOperationKind::clear_screen:mirror.clear();break;default:break;
-    }return true;};
+    }
+    return true;
+    };
     ports.read=[](app::MenuInputDecoder&,const std::function<bool()>&)->std::optional<app::MenuInput>{return {};};
     ports.save_preferences=[](const app::UpdateMenuPreferenceRequest&){return false;};ports.action=[](app::MenuAction)->std::optional<std::string>{return {};};ports.utc_now=[]{return std::int64_t{0};};
     (void)app::run_menu_session(ports,static_cast<app::MenuId>(menu.get<unsigned>()));

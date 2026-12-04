@@ -2,9 +2,15 @@
 #include "sfx/platform/linux/private_files.hpp"
 #include <deucessh-algorithms.h>
 #include <cerrno>
+#include <cstdio>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+extern "C" {
+int sfx_dssh_ed25519_load_key_stream(std::FILE*, dssh_pem_password_cb, void*);
+int sfx_dssh_ed25519_save_key_stream(std::FILE*, dssh_pem_password_cb, void*);
+}
 
 namespace sfx::apps::runtime {
 namespace {
@@ -23,7 +29,21 @@ bool owned(int fd, bool directory, bool private_access) {
         (directory || (info.st_nlink == 1 && info.st_size > 0 && info.st_size <= 16384));
 }
 int no_password(char*, int, int, void*) { return 0; }
-std::string descriptor_path(int fd) { return "/proc/self/fd/" + std::to_string(fd); }
+using KeyStreamOperation = int (*)(std::FILE*, dssh_pem_password_cb, void*);
+bool use_key_stream(int fd, const char* mode, KeyStreamOperation operation,
+                    dssh_pem_password_cb password) {
+    // fdopen takes ownership of the duplicate. Keep the original descriptor
+    // for the caller's identity checks and fsync.
+    const int duplicate = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    auto* stream = fdopen(duplicate, mode);
+    if (!stream) {
+        close(duplicate);
+        return false;
+    }
+    const int result = operation(stream, password, nullptr);
+    return std::fclose(stream) == 0 && result == 0;
+}
 }
 
 bool load_linux_ssh_host_key(const std::filesystem::path& root,
@@ -44,10 +64,8 @@ bool load_linux_ssh_host_key(const std::filesystem::path& root,
             O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
         if (pending.value < 0) return fail("ssh_host_key_pending_exists_or_unwritable");
         ++generation_attempts;
-        // The library opens the already pinned object, never an unchecked path.
-        const auto pinned = descriptor_path(pending.value);
         if (dssh_ed25519_generate_key() < 0 ||
-            dssh_ed25519_save_key_file(pinned.c_str(), nullptr, nullptr) < 0 ||
+            !use_key_stream(pending.value, "wb", sfx_dssh_ed25519_save_key_stream, nullptr) ||
             !owned(pending.value, false, true) || fsync(pending.value) != 0)
             return fail("ssh_host_key_generation_or_protection_failed");
         struct stat current{}, original{};
@@ -66,7 +84,7 @@ bool load_linux_ssh_host_key(const std::filesystem::path& root,
         O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
     if (!owned(key.value, false, true)) return fail("ssh_host_key_insecure_or_unreadable");
     ++load_attempts;
-    if (dssh_ed25519_load_key_file(descriptor_path(key.value).c_str(), no_password, nullptr) < 0)
+    if (!use_key_stream(key.value, "rb", sfx_dssh_ed25519_load_key_stream, no_password))
         return fail("ssh_host_key_invalid");
     diagnostic = "ssh_host_key_ready";
     return true;

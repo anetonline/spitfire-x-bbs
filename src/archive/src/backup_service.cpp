@@ -1,5 +1,5 @@
 #include "sfx/archive/backup_service.hpp"
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
 #include "sfx/archive/managed_journal_snapshot.hpp"
 #endif
 
@@ -185,7 +185,7 @@ ManagedBackupResult create_managed_backup(const ManagedBackupRequest& request) {
     // neither persistent BBS data nor valid restore input, so a live backup
     // must never try to hash or archive it.
     archive_request.excluded_relative_paths = {"Data/SFXRuntime.lock","Data/FileIntake","Data/FileRemoved"};
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     archive_request.excluded_relative_paths.push_back("Config/.file-identities-linux.lock");
 #endif
     // A configured destination may not be recursively captured even if a
@@ -206,14 +206,14 @@ ManagedBackupResult create_managed_backup(const ManagedBackupRequest& request) {
         archive_request.source_overrides.push_back({"Config/file-identities.v1",request.portable_identity_snapshot});
     }
     if(!request.linux_portable_identity_snapshot.empty()){
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
         archive_request.excluded_relative_paths.push_back("Config/file-identities-linux.v1");
         archive_request.source_overrides.push_back({"Config/file-identities-linux.v1",request.linux_portable_identity_snapshot});
 #else
         result.result=failed(Error::invalid_request,"Linux identity snapshot requires native Linux host");return result;
 #endif
     }
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     if(request.linux_journal_snapshot_set) {
         if(request.database_snapshot.empty()||!request.operational_log_snapshot.empty()||
            request.linux_journal_snapshots.size()<2||request.linux_journal_snapshots.size()>771) {

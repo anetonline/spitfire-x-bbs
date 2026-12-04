@@ -1,4 +1,11 @@
 #include "sfx/platform/linux/child_process.hpp"
+#if defined(__FreeBSD__)
+namespace sfx::platform::linux_host {
+// Keep external helpers disabled until their sandbox is qualified.
+bool drop_child_capabilities() noexcept { return false; }
+bool restrict_child_to_threads() noexcept { return false; }
+}
+#else
 #include <cerrno>
 #include <cstddef>
 #include <linux/audit.h>
@@ -54,3 +61,5 @@ bool restrict_child_to_threads() noexcept {
 #endif
 }
 } // namespace sfx::platform::linux_host
+
+#endif

@@ -11,7 +11,7 @@
 #include <fcntl.h>
 #include <stdexcept>
 #include <sys/stat.h>
-#include <sys/syscall.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <unistd.h>
 
 namespace sfx::platform::linux_host {
@@ -196,7 +196,7 @@ bool LinuxDurableJournalFiles::archive_and_reopen(Kind kind) {
         const auto id=LinuxSecureIdentifierGenerator{}.generate();constexpr char hex[]="0123456789abcdef";
         std::string nonce;for(const auto byte:id.bytes){nonce+=hex[byte>>4];nonce+=hex[byte&15];}
         const auto archive=base(kind)+'-'+archive_stamp()+'-'+nonce+".log";
-        if(syscall(SYS_renameat2,directory.get(),leaf(kind),directory.get(),archive.c_str(),1U)!=0)return false;
+        if(rename_without_replacement(directory.get(),leaf(kind),directory.get(),archive.c_str())!=0)return false;
         impl_->files[slot(kind)]=FileDescriptor{};impl_->prune_needed[slot(kind)]=true;
         if(fsync(directory.get())!=0)return false;
         (void)impl_->open_file(kind);return true;

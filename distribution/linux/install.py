@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normal-user SFX installation from a verified local package. Python 3.8+."""
+"""Normal-user SFX installation from a verified Linux or FreeBSD package. Python 3.8+."""
 import argparse
 import fcntl
 import gzip
@@ -50,6 +50,25 @@ RC10_STOCK_PAIRS = {'main': {'ans': 'e39de603a583bbb83d247de204e5e6d0b5b0fae8c10
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
+
+
+def installer_platform():
+    if sys.platform == 'linux':
+        return 'linux-amd64'
+    if sys.platform.startswith('freebsd') and os.uname().machine == 'amd64':
+        return 'freebsd-amd64'
+    return None
+
+
+def require_installer_account():
+    require(installer_platform() and os.getuid() == os.geteuid() != 0,
+            'Run this installer as a normal user on Linux or FreeBSD amd64, without sudo.')
+
+
+def package_revision(value):
+    revision = value.get('package_revision')
+    require(type(revision) is int and revision >= 1, 'Invalid FreeBSD package revision.')
+    return revision
 
 
 def digest(path):
@@ -203,6 +222,10 @@ def receipt_file(path):
     saved = json.loads(path.read_text(encoding='utf-8'))
     require(isinstance(saved, dict) and saved.get('format') == 1 and
             saved.get('layout_schema') == LAYOUT_SCHEMA, 'Installed receipt is not the current lowercase layout.')
+    platform = saved.get('platform', 'linux-amd64')
+    require(platform == installer_platform(), 'Installed receipt belongs to a different operating system.')
+    if platform == 'freebsd-amd64':
+        package_revision(saved)
     hashes = saved.get('stock_docs')
     require(isinstance(hashes, dict), 'Invalid installed documentation inventory.')
     seen = set()
@@ -259,6 +282,23 @@ def version_decision(installed, offered, allow_downgrade=False):
             'Older programs may not understand newer board data. Use the matching or a newer '
             'package, or restore your pre-upgrade snapshot. To force it anyway, add --allow-downgrade.')
     return 'Downgrading ' + installed + ' to ' + offered + ' (--allow-downgrade).'
+
+
+def update_decision(receipt, manifest, allow_downgrade=False):
+    installed = receipt.get('version') if receipt else None
+    offered = manifest['version']
+    if (receipt and manifest['platform'] == 'freebsd-amd64' and
+            version_key(installed) is not None and version_key(installed) == version_key(offered)):
+        previous_revision = package_revision(receipt)
+        next_revision = package_revision(manifest)
+        if next_revision > previous_revision:
+            return f'Updating {offered} from FreeBSD package revision {previous_revision} to {next_revision}.'
+        if next_revision < previous_revision:
+            require(allow_downgrade,
+                    f'FreeBSD package revision {next_revision} is older than installed revision {previous_revision}. '
+                    'Use the matching or a newer package, or explicitly allow a downgrade.')
+            return f'Downgrading {offered} to FreeBSD package revision {next_revision} (--allow-downgrade).'
+    return version_decision(installed, offered, allow_downgrade)
 
 
 def previous_stock_docs(package, root):
@@ -429,10 +469,13 @@ def package_manifest(package):
     manifest_file = package / 'package-manifest.json'
     checked_path(manifest_file, owned=False)
     manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
-    require(isinstance(manifest, dict) and manifest.get('format') == 1 and
-            manifest.get('platform') == 'linux-amd64' and isinstance(manifest.get('version'), str) and
+    platform = installer_platform()
+    require(isinstance(manifest, dict) and manifest.get('format') == 1 and platform and
+            manifest.get('platform') == platform and isinstance(manifest.get('version'), str) and
             manifest['version'] and manifest.get('layout_schema') == LAYOUT_SCHEMA and
-            isinstance(manifest.get('files'), list), 'Unsupported Linux lowercase package manifest.')
+            isinstance(manifest.get('files'), list), 'Package platform or lowercase layout does not match this host.')
+    if platform == 'freebsd-amd64':
+        package_revision(manifest)
     seen = set()
     by_name = {}
     for row in manifest['files']:
@@ -510,6 +553,10 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
         rel = relative(row['path'])
         source = package / 'payload' / rel
         seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS or row['path'] == 'display/thoughts.zip'
+        if manifest['platform'] == 'freebsd-amd64' and row['path'] in (
+                'doors/sfxguess32/sfxguess32', 'doors/newswire-x-rss/newswire-x-rss',
+                'doors/newswire-x-rss/config/newsfeeds.json', 'doors/newswire-x-rss/config/cacert.pem'):
+            seed_when_missing = True
         if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not seed_when_missing:
             continue
         target = root / rel
@@ -531,9 +578,12 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
     program_files = {row['path']: row['sha256'] for row in manifest['files']
                      if row['policy'] == 'always' and relative(row['path']).parts[0] in RETIRABLE_ROOTS}
     retired = retired_program_files(root, receipt, manifest) if receipt else []
-    marker = json.dumps(dict(format=1, layout_schema=LAYOUT_SCHEMA, version=manifest['version'],
-                             package_sha256=digest(manifest_file), stock_docs=stock_docs,
-                             program_files=program_files), indent=2).encode('utf-8') + b'\n'
+    receipt_data = dict(format=1, layout_schema=LAYOUT_SCHEMA, version=manifest['version'],
+                        package_sha256=digest(manifest_file), stock_docs=stock_docs,
+                        program_files=program_files)
+    if manifest['platform'] == 'freebsd-amd64':
+        receipt_data.update(platform=manifest['platform'], package_revision=package_revision(manifest))
+    marker = json.dumps(receipt_data, indent=2).encode('utf-8') + b'\n'
     marker_path = root / '.sfx-installed.json'
     if marker_path.exists() or marker_path.is_symlink():
         checked_path(marker_path)
@@ -816,8 +866,7 @@ def stage_snapshot(path, stage):
 
 
 def restore_snapshot(root, snapshot, aside=None):
-    require(sys.platform == 'linux' and os.getuid() == os.geteuid() != 0,
-            'Run this installer as your normal Linux account, without sudo.')
+    require_installer_account()
     root = Path(os.path.abspath(os.path.expanduser(str(root))))
     require(root != Path('/') and root != Path.home(), 'Choose a separate SFX folder, such as ~/sfx.')
     require(SNAPSHOT_NAME.fullmatch(snapshot), 'Use the exact pre-upgrade snapshot file name.')
@@ -914,8 +963,7 @@ def management_running(root):
 
 def check_board(package, root):
     """Read-only report of what --upgrade would do. Returns True when ready."""
-    require(sys.platform == 'linux' and os.getuid() == os.geteuid() != 0,
-            'Run this installer as your normal Linux account, without sudo.')
+    require_installer_account()
     root = Path(os.path.abspath(os.path.expanduser(str(root))))
     package = Path(package).resolve()
     manifest_file, manifest = package_manifest(package)
@@ -928,7 +976,7 @@ def check_board(package, root):
     print('Installed version: ' + str(installed or 'not recorded'))
     problems = []
     try:
-        print(version_decision(installed, manifest['version']))
+        print(update_decision(receipt, manifest))
     except RuntimeError as error:
         problems.append(str(error))
     if management_running(root):
@@ -961,8 +1009,7 @@ def check_board(package, root):
 
 
 def install(package, root, upgrade=False, recover=None, backup=False, allow_downgrade=False):
-    require(sys.platform == 'linux' and os.getuid() == os.geteuid() != 0,
-            'Run this installer as your normal Linux account, without sudo.')
+    require_installer_account()
     root = Path(os.path.abspath(os.path.expanduser(str(root))))
     require(root != Path('/') and root != Path.home(), 'Choose a separate SFX folder, such as ~/sfx.')
     require(root.parent.is_dir() and root.parent.resolve() == root.parent, 'Choose an existing parent folder without links.')
@@ -1006,7 +1053,7 @@ def install(package, root, upgrade=False, recover=None, backup=False, allow_down
             return root
         if upgrade:
             receipt = installed_receipt(root)
-            print(version_decision(receipt.get('version') if receipt else None, manifest['version'], allow_downgrade))
+            print(update_decision(receipt, manifest, allow_downgrade))
         # ftn is an owned data role, not a packaged seed file. Provision it
         # through explicit install/update; never chmod or follow an old role.
         ftn = root / 'ftn'
@@ -1081,7 +1128,7 @@ def choose_prefix(explicit, updating=False):
     if updating:
         print('Choose the folder of the existing SFX installation.')
     else:
-        print('Choose a new or empty folder owned by your normal Linux account.')
+        print('Choose a new or empty folder owned by your normal account.')
     print('Keep the archive and extracted package in a separate staging folder.')
     print('The installer does not start the BBS or open a browser.')
     try:
@@ -1101,7 +1148,7 @@ def choose_prefix(explicit, updating=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Install Spitfire-X as your normal Linux account.')
+    parser = argparse.ArgumentParser(description='Install Spitfire-X as your normal account.')
     parser.add_argument('--prefix', help='Full SFX folder; omit to choose interactively (default: ~/sfx)')
     parser.add_argument('--upgrade', action='store_true', help='Update program files; keep existing board data and fresh-install seeds')
     parser.add_argument('--check', action='store_true', help='Report what --upgrade would do for an existing board; change nothing')
@@ -1138,10 +1185,15 @@ def main():
         print('Update rolled back.' if args.rollback_update else
               ('Spitfire-X updated in ' if args.upgrade else 'Spitfire-X installed in ') + str(root))
         if (root / 'spitfire-x').is_file():
-            print('Next: open your SFX Control Panel on the Linux desktop.')
-            print('Run this exact command in a terminal on that desktop:')
-            print('  ' + shlex.join([str(root / 'spitfire-x')]))
-            print('It opens the local controls in your desktop browser.')
+            if installer_platform() == 'freebsd-amd64':
+                print('Open the private SFX Control Panel with this command on FreeBSD:')
+                print('  ' + shlex.join([str(root / 'spitfire-x'), '--print-url']))
+                print('For a browser on another computer, forward the same port over SSH before opening the link.')
+            else:
+                print('Next: open your SFX Control Panel on the Linux desktop.')
+                print('Run this exact command in a terminal on that desktop:')
+                print('  ' + shlex.join([str(root / 'spitfire-x')]))
+                print('It opens the local controls in your desktop browser.')
             print('For a new board, finish Set Up Your BBS and choose Create My BBS.')
             print('For an existing board, keep your saved setup and review your settings.')
             if args.upgrade and not args.no_backup:

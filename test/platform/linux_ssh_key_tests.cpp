@@ -17,7 +17,7 @@ void create(const fs::path& path){check(fs::create_directory(path)&&chmod(path.c
 int main(int argc,char** argv){try{
     check(argc==2&&geteuid()!=0,"normal user and explicit fixture required");
     const fs::path root=argv[1];check(root.is_absolute()&&!fs::exists(root),"fresh root required");
-    create(root);create(root/"config");create(root/"other");create(root/"other/Config");
+    create(root);create(root/"config");create(root/"other");create(root/"other/config");
     const auto owner=std::to_wstring(geteuid());std::string diagnostic;
     auto first=runtime::AlphaSshBackend::acquire(root,owner,diagnostic);
     check(static_cast<bool>(first)&&diagnostic=="ssh_host_key_ready","fresh private host identity generated");
@@ -56,9 +56,9 @@ int main(int argc,char** argv){try{
     check(!runtime::AlphaSshBackend::acquire(root,L"wrong-owner",diagnostic),"wrong caller owner refused");
     auto restored=runtime::AlphaSshBackend::acquire(root,owner,diagnostic);
     check(static_cast<bool>(restored),"valid board works after fixture restoration");restored.reset();
-    const auto pending=root/"other/Config/ssh_host_ed25519.pending";
+    const auto pending=root/"other/config/ssh_host_ed25519.pending";
     {std::ofstream out(pending);out<<"preserve incomplete generation";}check(chmod(pending.c_str(),0600)==0,"prepare prior incomplete generation");
-    check(!runtime::AlphaSshBackend::acquire(root/"other",owner,diagnostic)&&fs::exists(pending)&&!fs::exists(root/"other/Config/ssh_host_ed25519.pem"),"incomplete first-start key kept and startup refused");
+    check(!runtime::AlphaSshBackend::acquire(root/"other",owner,diagnostic)&&diagnostic=="ssh_host_key_pending_exists_or_unwritable"&&fs::exists(pending)&&!fs::exists(root/"other/config/ssh_host_ed25519.pem"),"incomplete first-start key kept and startup refused");
     counts=runtime::AlphaSshBackend::statistics();check(counts.key_generation_attempts==1,"invalid cases never replaced board identity");
     std::cout<<"PASS "<<checks<<" real Linux SSH host-key custody checks; no key bytes logged\n";return 0;
 }catch(const std::exception& error){std::cerr<<"FAIL "<<checks<<": "<<error.what()<<'\n';return 1;}}

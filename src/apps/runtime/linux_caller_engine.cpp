@@ -771,6 +771,9 @@ public:
             const auto authorized=authorize_door(*actor,selected);if(!authorized||!authorized.value)return app::DoorEnd::authority_lost;
             const auto launch=*authorized.value;
 #include "linux_caller_remote_door.inc"
+#if defined(__FreeBSD__)
+            if(launch.door.program.type==app::DoorProgramType::dos)return app::DoorEnd::unavailable;
+#endif
             const auto account=database().find_account_by_id(ready.account_id);
             if(!account||!account.value||!account.value->security_level||ready.account_id<1||static_cast<std::uint64_t>(ready.account_id)>UINT32_MAX)return {};
             auto reservation=reservations.acquire(launch.door.id,launch.door.allow_multiple);if(!reservation)return app::DoorEnd::busy;
@@ -869,6 +872,10 @@ public:
                 const auto result=doors.launch(*authorized.value);if(!result)return {};
             switch(*result){case app::DoorEnd::caller_disconnected:case app::DoorEnd::game_disconnect:case app::DoorEnd::shutdown:case app::DoorEnd::authority_lost:case app::DoorEnd::calling_time:case app::DoorEnd::inactivity:return {};default:break;}
             if(*result==app::DoorEnd::busy)return "This Door is busy. Try again later.";
+#if defined(__FreeBSD__)
+            if(*result==app::DoorEnd::unavailable&&authorized.value->door.program.type==app::DoorProgramType::dos)
+                return "DOS doors are unavailable on FreeBSD.";
+#endif
             if(*result==app::DoorEnd::launch_failed||*result==app::DoorEnd::unavailable)return "The Door could not be started.";
             return "Returned from "+authorized.value->door.name+".";
         };

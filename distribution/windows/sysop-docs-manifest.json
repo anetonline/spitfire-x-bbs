@@ -1,8 +1,12 @@
 {
   "files": [
     {
+      "path": "distribution/windows/README.txt",
+      "sha256": "16F3742BEA4FF020F1E9B7DC5CFE208558D1B4CA33A3DC05AC7F434F23523484"
+    },
+    {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "90A07EB3E51E57FF2F3987E972C362BE6CE9641809CFF1E254CF3C3620B885CB"
+      "sha256": "627763AA8310BF3C2F87A6F767220134843847BC9D18FED0EA93D0DFAA5376C6"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -30,7 +34,7 @@
     },
     {
       "path": "docs/sysop/doors.html",
-      "sha256": "9777FEC2FFC05743FA258B8A233F9C76841092E95053B127C900B4E344729166"
+      "sha256": "574AE57A45C7C8E823044710F627D1ADFE9289D3EB379426FE9DD867C7BD70F7"
     },
     {
       "path": "docs/sysop/external-binkd-profile.html",
@@ -45,12 +49,16 @@
       "sha256": "630D231E1EAC4B3E08318F63735218D29F9A806425A94693585FD0819F8B9A8E"
     },
     {
+      "path": "docs/sysop/freebsd-controls.html",
+      "sha256": "94343B7BD27394C948C13E3314FAC1BC37D6EA7359DC7CB31C170264E59320CE"
+    },
+    {
       "path": "docs/sysop/ftn-networks.html",
       "sha256": "3DE3E77574C83D3955BF78E04C33F71061E97A1D663AAA0EBCFE1522DA2D782B"
     },
     {
       "path": "docs/sysop/get-ready.html",
-      "sha256": "1885B7C36C8295E11D7656BAB8FDCAE3C051F687A6B6A6D4C87C557D57119C97"
+      "sha256": "E27382B545DCC969AC6B356CA1DE4264723383B9129845FDC634E46EA3640C64"
     },
     {
       "path": "docs/sysop/images/sfx-about-approved.png",
@@ -82,15 +90,11 @@
     },
     {
       "path": "docs/sysop/updates-help.html",
-      "sha256": "F9DCD86512E35CE44D04529161E6EAAE78A79E019A31FE4BF9793949A0114B50"
+      "sha256": "3C9B34B3483BED97F205E43CDC0B10977836AA150CE63CD1BB771EB994F419AE"
     },
     {
       "path": "docs/sysop/wiki.html",
-      "sha256": "2880B1376C95AC91529D0827600CBFCB6B8A0F4028EEB32D84C6F0C71BF4EEDC"
-    },
-    {
-      "path": "distribution/windows/README.txt",
-      "sha256": "1C61D08292113CDA87D91AEA57BCABBEBD9808CE1259016C6224902DE28CBF92"
+      "sha256": "B68716D652EA85049FE06DAEA6398E94D4E07AF11DC120AA3CE6DDFFA481D7F7"
     }
   ]
 }

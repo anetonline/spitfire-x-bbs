@@ -6,13 +6,18 @@
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <sys/wait.h>
-#include <sys/prctl.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <sys/ioctl.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
 #include <termios.h>
+#if defined(__FreeBSD__)
+#include <libutil.h>
+#include <sys/procctl.h>
+#else
 #include <pty.h>
+#endif
 #include <poll.h>
 #include <pthread.h>
 #include <sys/resource.h>
@@ -74,10 +79,21 @@ void spawn(Child& child,Fd& program,Fd& cwd,std::vector<std::string>& args,std::
     auto child_input=high(input),child_output=high(output),child_error=high(error),child_proof=high(proof.child.get());Fd child_socket;if(socket_fd>=0)child_socket=high(socket_fd);
     proof.child.reset();std::vector<char*> argv,env;for(auto& s:args)argv.push_back(s.data());argv.push_back(nullptr);for(auto& s:environment)env.push_back(s.data());env.push_back(nullptr);const auto parent=getpid();
     child.pid=fork();if(child.pid<0){child.pid=0;throw std::runtime_error("door_fork_failed");}if(child.pid==0){
-        int failure{};if(setsid()<0||prctl(PR_SET_PDEATHSIG,SIGKILL)<0||getppid()!=parent||fchdir(cwd.get())<0)failure=errno?errno:EPERM;
+        int failure{};if(setsid()<0||arm_parent_death_signal()<0||getppid()!=parent||fchdir(cwd.get())<0)failure=errno?errno:EPERM;
         if(!failure&&(dup2(child_input.get(),0)<0||dup2(child_output.get(),1)<0||dup2(child_error.get(),2)<0||(socket_fd>=0&&dup2(child_socket.get(),3)<0)))failure=errno;
-        // Enumerate the child's own descriptor table after fork. Raw getdents
-        // needs no allocator/stdio locks and includes high-number descriptors.
+        int program_fd=program.get(),status_fd=child_proof.get();
+#if defined(__FreeBSD__)
+        if(!failure){
+            // Keep only the door ABI and the two descriptors needed until exec.
+            if(fcntl(program_fd,F_DUP2FD_CLOEXEC,4)!=4||fcntl(status_fd,F_DUP2FD_CLOEXEC,5)!=5)failure=errno;
+            else{
+                if(socket_fd<0)close(3);
+                program_fd=4;status_fd=5;
+                closefrom(6);
+            }
+        }
+#else
+        // Raw getdents avoids allocator/stdio locks and includes high-number descriptors.
         const int listing=open("/proc/self/fd",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
         if(listing<0)failure=errno;else{
             struct Entry{std::uint64_t inode;std::int64_t offset;unsigned short length;unsigned char type;char name[1];};
@@ -87,11 +103,17 @@ void spawn(Child& child,Fd& program,Fd& cwd,std::vector<std::string>& args,std::
                 if(failure)break;
             }if(count<0)failure=errno;close(listing);
         }
+#endif
         sigset_t unblocked{};sigemptyset(&unblocked);sigprocmask(SIG_SETMASK,&unblocked,nullptr);signal(SIGPIPE,SIG_DFL);
+#if defined(__FreeBSD__)
+        int no_new_privileges=PROC_NO_NEW_PRIVS_ENABLE;
+        if(!failure&&(geteuid()==0||procctl(P_PID,0,PROC_NO_NEW_PRIVS_CTL,&no_new_privileges)!=0))failure=EPERM;
+#else
         if(!failure&&!drop_child_capabilities())failure=EPERM;
-        if(!failure)fexecve(program.get(),argv.data(),env.data());
+#endif
+        if(!failure)fexecve(program_fd,argv.data(),env.data());
         if(!failure)failure=errno;
-        const auto reported=write(child_proof.get(),&failure,sizeof(failure));(void)reported;_exit(126);
+        const auto reported=write(status_fd,&failure,sizeof(failure));(void)reported;_exit(126);
     }
     child_proof.reset();const auto until=Clock::now()+std::chrono::seconds(5);int error_code{};
     for(;;){const auto n=read(proof.parent.get(),&error_code,sizeof(error_code));if(n==0){child.started=true;return;}if(n>0)throw std::runtime_error("door_exec_failed_"+std::to_string(error_code));need(errno==EAGAIN||errno==EINTR,"door_exec_status_failed");need(Clock::now()<until,"door_exec_status_timeout");std::this_thread::sleep_for(std::chrono::milliseconds(2));}

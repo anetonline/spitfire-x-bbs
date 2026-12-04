@@ -54,7 +54,7 @@ struct FtnProcessedExpiry::Impl {
                 if(!captured_name||unlinked)return !captured_name;
                 parent->live();capsule->live();DirectoryMutation lock(parent->directory.get());
                 require(native_exact(),"ftn_expiry_restore_capture_changed");
-                require(syscall(SYS_renameat2,capsule->directory.get(),"payload",parent->directory.get(),original_name.c_str(),1U)==0,"ftn_expiry_restore_name_occupied");
+                require(rename_without_replacement(capsule->directory.get(),"payload",parent->directory.get(),original_name.c_str())==0,"ftn_expiry_restore_name_occupied");
                 captured_name=false;
                 require(fsync(capsule->directory.get())==0&&fsync(parent->directory.get())==0,"ftn_expiry_restore_flush_failed");
                 if(mapped)parent->bindings->moved(capsule->path/"payload",original_path,held->file.get(),held->logical);
@@ -92,7 +92,7 @@ struct FtnProcessedExpiry::Impl {
             // exist before capture. A crash leaves this deterministic journal.
             const auto destination=capsule->path/"payload";const std::string destination_name="payload";
             held->live();
-            require(syscall(SYS_renameat2,parent->directory.get(),original_name.c_str(),capsule->directory.get(),"payload",1U)==0,"ftn_expiry_capture_failed");
+            require(rename_without_replacement(parent->directory.get(),original_name.c_str(),capsule->directory.get(),"payload")==0,"ftn_expiry_capture_failed");
             captured_name=true;captured=status(held->file.get());
             require(native_exact()&&same_object(captured,held->stamp)&&captured.st_size==held->stamp.st_size&&
                 captured.st_mtim.tv_sec==held->stamp.st_mtim.tv_sec&&captured.st_mtim.tv_nsec==held->stamp.st_mtim.tv_nsec,"ftn_expiry_capture_substituted");

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b14",
+  "version": "1.0.0b15",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -451,6 +451,13 @@
       "policy": "always",
       "kind": "source",
       "input": "docs/sysop/files-transfers.html"
+    },
+    {
+      "path": "docs/sysop/freebsd-controls.html",
+      "mode": "0644",
+      "policy": "always",
+      "kind": "source",
+      "input": "docs/sysop/freebsd-controls.html"
     },
     {
       "path": "docs/sysop/ftn-networks.html",

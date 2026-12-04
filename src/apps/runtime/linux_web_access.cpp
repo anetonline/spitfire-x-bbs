@@ -4,6 +4,8 @@
 #include <openssl/x509v3.h>
 #include <openssl/err.h>
 #include <sodium.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/stat.h>
 #include <fcntl.h>

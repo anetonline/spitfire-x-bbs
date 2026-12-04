@@ -28,7 +28,7 @@ public:
     ~AlphaOperationalJournal();
     bool configure(const application::LoggingConfiguration&) noexcept;
     bool flush() noexcept;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     // Capture a short native file snapshot between appends. The writer and
     // event producers resume before compression starts; capture must not log.
     bool capture_backup_file(const std::function<bool()>& capture) noexcept;
@@ -66,7 +66,7 @@ private:
     const application::Identifier128 epoch_;
     std::shared_ptr<application::EventSoundStream> sounds_;
     mutable std::mutex mutex_, file_mutex_;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     std::mutex file_io_mutex_;
 #endif
     application::OperationalBacklog records_;

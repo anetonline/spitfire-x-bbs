@@ -1,4 +1,10 @@
     api_get("/api/config/page/security.web_access",[&](const auto&,auto& response){
+        if (private_loopback_only) {
+            json_response(response,{{"route","security.web_access"},{"title","Web Access"},{"category","Security"},
+                {"revision","0"},{"can_save",false},{"fields",Json::array()},{"active_fields",Json::array()},
+                {"activation",local_only_detail}});
+            return;
+        }
         std::lock_guard<std::mutex> lock(web_access_mutex);const auto settings=rt::web::read_web_access(root);Json fields=Json::array();
         const auto text_field=[&](const char* key,const char* label,const std::string& value,std::size_t maximum,const char* help,bool multiline=false){fields.push_back({{"key",key},{"label",label},{"type",multiline?"multiline":"text"},{"value",value},{"maximum",maximum},{"help",help}});};
         const auto flag=[&](const char* key,const char* label,bool value,const char* help){fields.push_back({{"key",key},{"label",label},{"type","checkbox"},{"value",value},{"help",help}});};
@@ -19,6 +25,10 @@
             {"activation",state+lan_detail+(selected_fingerprint.empty()?"":" Selected certificate SHA-256: "+selected_fingerprint)}});
     });
     api_post("/api/config/page/security.web_access",[&](const auto& request,auto& response){
+        if (private_loopback_only) {
+            json_response(response,{{"detail",local_only_detail}},403);
+            return;
+        }
         auto value=parse(request);require_keys(value,{"revision","values"});const auto& fields=value.at("values");
         require_keys(fields,{"enabled","address","server_name","port","approved","custom_certificate","certificate_path","key_path","regenerate","end_sessions"});
         for(const auto* flag:{"regenerate","end_sessions"})if(!fields.at(flag).is_boolean())throw std::runtime_error("web_access_switch_invalid");

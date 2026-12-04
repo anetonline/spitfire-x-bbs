@@ -42,6 +42,10 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#if defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <limits.h>
+#endif
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -54,6 +58,26 @@ using Code=app::LocalControlResponseCode;
 static_assert(std::atomic<bool>::is_always_lock_free,"signal shutdown requires lock-free atomic flag");
 std::atomic<bool> interrupted{false};
 void interrupt(int){interrupted.store(true,std::memory_order_relaxed);}
+#if defined(__FreeBSD__)
+constexpr bool private_loopback_only = true;
+
+std::filesystem::path current_executable() {
+    const int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    std::array<char, PATH_MAX> path{};
+    std::size_t length = path.size();
+    if (sysctl(mib, 4, path.data(), &length, nullptr, 0) != 0 ||
+        length < 2 || length > path.size() || path.front() != '/' || path[length - 1] != '\0')
+        throw std::runtime_error("launcher_executable_unavailable");
+    return std::filesystem::path(path.data());
+}
+#else
+constexpr bool private_loopback_only = false;
+
+std::filesystem::path current_executable() {
+    return std::filesystem::read_symlink("/proc/self/exe");
+}
+#endif
+constexpr const char* local_only_detail = "This private test build serves the Control Panel on this computer's loopback address.";
 class Clock final:public app::IClock{
 public:
     std::int64_t unix_seconds()const noexcept override{return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
@@ -270,7 +294,7 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
         if(!authorized(request,csrf)){json_response(response,{{"detail","Open the local launcher again before closing management."}},401);return;}
         if(remote){json_response(response,{{"detail","Close management from the local Spitfire-X launcher."}},403);return;}
         const auto value=parse(request,128);require_keys(value,{});
-        if(service){const auto plan=rt::web::hosting_service_plan(std::filesystem::read_symlink("/proc/self/exe"),root,tzdata,getuid(),getgid(),false);
+        if(service){const auto plan=rt::web::hosting_service_plan(current_executable(),root,tzdata,getuid(),getgid(),false);
             json_response(response,{{"detail","This host runs as a Linux service. Stop the BBS and wait for work to finish, then have an administrator run: sudo systemctl stop "+plan.at("unit_name").template get<std::string>()+". Nothing was stopped."}},409);return;}
         if(dos_setup.active()||runtime.management_work_active()){json_response(response,{{"detail","Stop the BBS and wait for DOS setup, file work, maintenance and antivirus updates to finish, then try again. Nothing was stopped."}},409);return;}
         json_response(response,{{"ok",true},{"detail","Closing stopped management for this installation."}});interrupted=true;
@@ -368,9 +392,15 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
     api_post("/api/config/security/remove",[&](const auto& request,auto& response){security_change(request,response,true);});
     api_get(R"(/api/config/page/([a-z_]+\.[a-z_]+))",[&](const auto& request,auto& response){
         if(request.matches[1].str()=="connections.external_client"){
-            try{json_response(response,rt::web::desktop_client_page(rt::web::read_desktop_client(root),!remote,root,std::filesystem::read_symlink("/proc/self/exe")));}
+            try{json_response(response,rt::web::desktop_client_page(rt::web::read_desktop_client(root),!remote,root,current_executable()));}
             catch(const std::exception&){json_response(response,{{"detail","The desktop client profile could not be read. Check Config/desktop-client-linux.v1 and its permissions."}},409);}return;}
         if(request.matches[1].str()=="system.runtime_behavior"){
+            if (private_loopback_only) {
+                json_response(response,{{"route","system.runtime_behavior"},{"title","Runtime Behavior"},{"category","System"},
+                    {"revision","0"},{"can_save",false},{"fields",Json::array()},{"active_fields",Json::array()},
+                    {"activation","Start and stop the test board from the Control Panel."}});
+                return;
+            }
             try{json_response(response,rt::web::hosting_page(rt::web::read_hosting(root),service,startup_detail));}
             catch(const std::exception&){json_response(response,{{"detail","The Linux boot setting could not be read. Check Config/hosting-linux.v1 and its permissions. No BBS start was requested."}},409);}return;}
         const auto special=request.matches[1].str();if(special=="tools.bbs_health"||special=="tools.backup_restore"){
@@ -458,6 +488,10 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
             catch(const std::exception& error){const auto reason=std::string_view(error.what());const bool refused=reason=="desktop_profile_busy"||reason=="desktop_profile_changed";
                 json_response(response,{{"detail",refused?"The profile changed elsewhere or its launcher is using it. Nothing was saved. Your draft remains; read the saved profile before trying again.":"The client save was not confirmed. Discard Changes to read the saved profile before another save."},{"unresolved",!refused}},409);}return;}
         if(request.matches[1].str()=="system.runtime_behavior"){
+            if (private_loopback_only) {
+                json_response(response,{{"detail","Start and stop the test board from the Control Panel."}},403);
+                return;
+            }
             rt::web::HostingSettings value;
             try{value=rt::web::hosting_update(parse(request));}
             catch(const std::exception&){json_response(response,{{"detail","Choose whether the BBS should start with the Linux service. Reload if the saved revision is no longer available."},{"unresolved",false}},400);return;}
@@ -544,7 +578,7 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
     const auto launcher_record=Json{{"version",1},{"port",port},{"owner",sessions.owner_secret()}}.dump()+"\n";
     host::publish_private_file(management.get(),"web-launcher.v1",{launcher_record.begin(),launcher_record.end()},true);
 #include "linux_web_https_lifecycle.inc"
-    std::cout<<"WEB_READY "<<port<<(runtime.status().lifecycle.state==app::RuntimeState::online?" RUNNING":" STOPPED")<<" LOOPBACK_AND_OPTIONAL_HTTPS\n"<<std::flush;
+    std::cout<<"WEB_READY "<<port<<(runtime.status().lifecycle.state==app::RuntimeState::online?" RUNNING":" STOPPED")<<(private_loopback_only ? " LOOPBACK\n" : " LOOPBACK_AND_OPTIONAL_HTTPS\n")<<std::flush;
     bool served=false;
     try{served=serve_endpoint(server,false,port,"127.0.0.1");}catch(...){interrupted=true;watcher.join();(void)runtime.shutdown();throw;}
     interrupted=true;watcher.join();terminals.close_all();const bool closed=runtime.shutdown().code==Code::ok;
@@ -552,17 +586,23 @@ int run(const std::filesystem::path& root,const std::filesystem::path& tzdata,un
 }
 }
 int main(int argc,char** argv){try{
+    if (private_loopback_only &&
+        ((argc >= 2 && std::string_view(argv[1]) == "--service-plan") ||
+         (argc == 8 && std::string_view(argv[7]) == "--service"))) {
+        std::cerr << local_only_detail << '\n';
+        return 64;
+    }
     if(argc==4&&std::string_view(argv[1])=="--stop-management"&&std::string_view(argv[2])=="--root")return stop_management(argv[3]);
     if(argc==3&&(std::string_view(argv[1])=="--ftn-list-url"||std::string_view(argv[1])=="--ftn-list-file"))return rt::web::run_ftn_echo_source_worker(argv[2],std::string_view(argv[1])=="--ftn-list-url");
     if(argc==6&&std::string_view(argv[1])=="--local-client"&&std::string_view(argv[2])=="--root"&&std::string_view(argv[4])=="--node"){
         const auto node=number(argv[5]);if(node<1||node>app::kAlphaNodePoolCapacity)throw std::runtime_error("desktop_node_invalid");
         return launch_desktop_client(argv[3],static_cast<std::uint16_t>(node));}
-    if((argc==6||argc==7)&&std::string_view(argv[1])=="--launch"&&std::string_view(argv[2])=="--root"&&std::string_view(argv[4])=="--tzdata"&&(argc==6||std::string_view(argv[6])=="--print-url"))return launch_browser(argv[3],argv[5],argc==7);
+    if((argc==6||argc==7)&&std::string_view(argv[1])=="--launch"&&std::string_view(argv[2])=="--root"&&std::string_view(argv[4])=="--tzdata"&&(argc==6||std::string_view(argv[6])=="--print-url"))return launch_browser(argv[3],argv[5],argc==7 || private_loopback_only);
     if((argc==6||argc==7)&&std::string_view(argv[1])=="--service-plan"&&std::string_view(argv[2])=="--root"&&std::string_view(argv[4])=="--tzdata"&&(argc==6||std::string_view(argv[6])=="--low-ports")){
         if(getuid()!=geteuid()||getgid()!=getegid()||access("/usr/bin/env",X_OK)!=0)throw std::runtime_error("service_identity_or_launcher_invalid");
         host::layout::require_current(argv[3]);
         const auto root=host::open_owned_directory(argv[3]),zones=host::open_owned_directory(argv[5],false);
-        std::cout<<rt::web::hosting_service_plan(std::filesystem::read_symlink("/proc/self/exe"),argv[3],argv[5],getuid(),getgid(),argc==7).dump(2)<<'\n';return 0;
+        std::cout<<rt::web::hosting_service_plan(current_executable(),argv[3],argv[5],getuid(),getgid(),argc==7).dump(2)<<'\n';return 0;
     }
     if((argc!=7&&argc!=8)||std::string_view(argv[1])!="--root"||std::string_view(argv[3])!="--tzdata"||std::string_view(argv[5])!="--port"||(argc==8&&std::string_view(argv[7])!="--service")){
         std::cerr<<"Usage: sfxweb --root /absolute/board --tzdata /absolute/tzdata --port number [--service]\n"

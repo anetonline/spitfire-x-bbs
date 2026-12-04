@@ -4,12 +4,14 @@
 #include "sfx/platform/linux/private_files.hpp"
 #include <atomic>
 #include <functional>
+#if defined(__FreeBSD__)
+#include <sys/stat.h>
+#endif
 
 namespace sfx::platform::linux_host {
 
-// Same bounded typed frames as Windows, over an owner-only Linux connection.
-// The private endpoint record lives in Management; the abstract socket has no
-// installation path-length limit and disappears automatically on process exit.
+// Owner-only typed frames. Linux uses an abstract socket. FreeBSD locates its
+// socket relative to the pinned private Management directory.
 class LinuxLocalControlServer final {
 public:
     using Handler=std::function<std::optional<application::LocalControlFrame>(application::LocalControlFrame&)>;
@@ -27,6 +29,10 @@ private:
     std::filesystem::path directory_;
     InstallationLock ownership_;
     FileDescriptor listener_, directory_pin_;
+#if defined(__FreeBSD__)
+    std::string socket_leaf_;
+    struct stat socket_stamp_{};
+#endif
 };
 
 std::optional<application::LocalControlFrame> exchange_local_control(

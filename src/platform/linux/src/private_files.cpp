@@ -3,14 +3,18 @@
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
-#include <linux/capability.h>
+#if defined(__FreeBSD__)
+#include <sys/param.h>
+#include <sys/mount.h>
+#include <cstring>
+#else
 #include <linux/magic.h>
+#include <sys/statfs.h>
+#endif
 #include <stdexcept>
 #include <sys/file.h>
-#include <sys/prctl.h>
 #include <sys/stat.h>
-#include <sys/statfs.h>
-#include <sys/syscall.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <unistd.h>
 #include <utility>
 
@@ -25,9 +29,13 @@ bool local_filesystem(int fd) {
     if(fstatfs(fd,&info)!=0)return false;
     // Only known local filesystem families; unknown/FUSE/network mounts need
     // separate qualification rather than silently claiming local semantics.
+#if defined(__FreeBSD__)
+    return (info.f_flags & MNT_LOCAL) != 0 && std::strcmp(info.f_fstypename, "ufs") == 0;
+#else
     return info.f_type==EXT4_SUPER_MAGIC || info.f_type==XFS_SUPER_MAGIC ||
         info.f_type==BTRFS_SUPER_MAGIC || info.f_type==TMPFS_MAGIC ||
         info.f_type==RAMFS_MAGIC || info.f_type==OVERLAYFS_SUPER_MAGIC;
+#endif
 }
 std::string name_string(std::string_view name) {
     require(valid_private_name(name),"private_filename_invalid");return std::string(name);
@@ -136,8 +144,12 @@ void publish_private_file(int directory,std::string_view name,const std::vector<
         else require(errno==ENOENT,"private_file_replacement_stat_failed");
         require(renameat(directory,temporary.c_str(),directory,destination.c_str())==0,"private_file_publish_failed");
     } else {
-        const auto renamed=syscall(SYS_renameat2,directory,temporary.c_str(),directory,destination.c_str(),1U);
-        if(renamed!=0&&errno==ENOSYS) {
+        const auto renamed=rename_without_replacement(directory,temporary.c_str(),directory,destination.c_str());
+        if(renamed!=0&&(errno==ENOSYS
+#if defined(__FreeBSD__)
+            ||errno==EOPNOTSUPP
+#endif
+            )) {
             // Older kernels can still publish a regular file atomically without
             // replacing an existing name. Both names remain private; failure
             // to retire the temporary leaves recoverable, unaccepted state.

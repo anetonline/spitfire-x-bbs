@@ -297,6 +297,9 @@ std::optional<DoorMenuExit> run_door_session(const DoorSessionPorts& p){
         const auto outcome=p.launch(*launch.value);if(!outcome)return {};
         switch(*outcome){case DoorEnd::caller_disconnected:case DoorEnd::game_disconnect:case DoorEnd::shutdown:case DoorEnd::authority_lost:case DoorEnd::calling_time:case DoorEnd::inactivity:return {};default:break;}
         feedback=*outcome==DoorEnd::busy?"This Door is busy. Try again after the current caller finishes.":
+#if defined(__FreeBSD__)
+            *outcome==DoorEnd::unavailable&&launch.value->door.program.type==DoorProgramType::dos?"DOS doors are unavailable on FreeBSD.":
+#endif
             *outcome==DoorEnd::unavailable?"This Door's program support is unavailable on this host.":
             *outcome==DoorEnd::launch_failed?"The Door could not be started. You are back in "+path.back().name+".":
             *outcome==DoorEnd::returned||*outcome==DoorEnd::escaped||*outcome==DoorEnd::operator_terminated?"Returned from "+launch.value->door.name+".":"The Door session ended. You are back in "+path.back().name+".";

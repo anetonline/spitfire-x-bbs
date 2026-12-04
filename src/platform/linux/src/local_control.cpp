@@ -16,9 +16,15 @@ struct WipeBytes {
     ~WipeBytes() { volatile std::uint8_t* p=bytes.data(); for (std::size_t i=0;i<bytes.size();++i) p[i]=0; }
 };
 bool owner_peer(int socket) {
+#if defined(__FreeBSD__)
+    uid_t uid{};
+    gid_t gid{};
+    return geteuid() != 0 && getpeereid(socket, &uid, &gid) == 0 && uid == geteuid();
+#else
     ucred peer{};socklen_t size=sizeof(peer);
     return geteuid()!=0 && getsockopt(socket,SOL_SOCKET,SO_PEERCRED,&peer,&size)==0 &&
         size==sizeof(peer) && peer.uid==geteuid() && peer.pid>0;
+#endif
 }
 bool ready(int socket, short events, std::uint64_t deadline, const std::atomic<bool>& stop) {
     while (!stop.load() && net::monotonic_millis()<deadline) {
@@ -67,10 +73,36 @@ std::optional<sockaddr_un> address(std::string_view name) {
     if (name.size()!=36 || name.substr(0,4)!="sfx-" ||
         name.find_first_not_of("0123456789abcdef",4)!=std::string_view::npos) return std::nullopt;
     sockaddr_un value{};value.sun_family=AF_UNIX;
+#if defined(__FreeBSD__)
+    std::memcpy(value.sun_path, name.data(), name.size());
+    value.sun_len = SUN_LEN(&value);
+#else
     std::memcpy(value.sun_path+1,name.data(),name.size());
+#endif
     return value;
 }
-constexpr socklen_t address_size=static_cast<socklen_t>(offsetof(sockaddr_un,sun_path)+1+36);
+int bind_endpoint(int directory, int socket, const sockaddr_un& address) {
+    const auto* endpoint = reinterpret_cast<const sockaddr*>(&address);
+#if defined(__FreeBSD__)
+    if (fchmod(socket, 0600) != 0) return -1;
+    return bindat(directory, socket, endpoint, address.sun_len);
+#else
+    (void)directory;
+    constexpr auto size = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + 36);
+    return bind(socket, endpoint, size);
+#endif
+}
+
+int connect_endpoint(int directory, int socket, const sockaddr_un& address) {
+    const auto* endpoint = reinterpret_cast<const sockaddr*>(&address);
+#if defined(__FreeBSD__)
+    return connectat(directory, socket, endpoint, address.sun_len);
+#else
+    (void)directory;
+    constexpr auto size = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + 36);
+    return connect(socket, endpoint, size);
+#endif
+}
 std::string fresh_name() {
     LinuxSecureIdentifierGenerator generator;
     const auto identifier=generator.generate();
@@ -104,10 +136,22 @@ bool LinuxLocalControlServer::open() {
         auto current=open_owned_directory(directory_);
         const auto binding=directory_binding(directory_pin_.get());
         if (binding.empty() || binding!=directory_binding(current.get())) {close();return false;}
-        const auto name=fresh_name();const auto endpoint=address(name);
+        auto name=fresh_name();const auto endpoint=address(name);
         FileDescriptor candidate(socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0));
-        if (!candidate || !endpoint || bind(candidate.get(),reinterpret_cast<const sockaddr*>(&*endpoint),address_size)!=0 ||
-            listen(candidate.get(),16)!=0) { close();return false; }
+        if (!candidate || !endpoint || bind_endpoint(directory_pin_.get(), candidate.get(), *endpoint) != 0) {
+            close();
+            return false;
+        }
+#if defined(__FreeBSD__)
+        if (fstatat(directory_pin_.get(), name.c_str(), &socket_stamp_, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISSOCK(socket_stamp_.st_mode) || socket_stamp_.st_uid != geteuid() ||
+            (socket_stamp_.st_mode & 077) != 0) {
+            close();
+            return false;
+        }
+        socket_leaf_ = name;
+#endif
+        if (listen(candidate.get(),16)!=0) { close();return false; }
         // Ephemeral connection binding only, regenerated on each start. A
         // copied backup must never connect to the original board's live server.
         const std::string record="SFX_LOCAL_CONTROL=1\n"+name+"\n"+binding;
@@ -137,10 +181,19 @@ bool LinuxLocalControlServer::serve_one(const std::atomic<bool>& stop,const Hand
 }
 void LinuxLocalControlServer::close() noexcept {
     listener_=FileDescriptor{};
+#if defined(__FreeBSD__)
+    if (directory_pin_ && !socket_leaf_.empty()) {
+        struct stat current{};
+        if (fstatat(directory_pin_.get(), socket_leaf_.c_str(), &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+            S_ISSOCK(current.st_mode) && current.st_uid == geteuid() &&
+            current.st_dev == socket_stamp_.st_dev && current.st_ino == socket_stamp_.st_ino)
+            (void)unlinkat(directory_pin_.get(), socket_leaf_.c_str(), 0);
+        socket_leaf_.clear();
+    }
+#endif
     directory_pin_=FileDescriptor{};
     ownership_.release();
-    // Retain the private endpoint record. The abstract listener is gone; a new
-    // lock owner atomically publishes its new endpoint, with no stale unlink.
+    // The next lock owner publishes its own ephemeral endpoint record.
 }
 
 std::optional<app::LocalControlFrame> exchange_local_control(const std::filesystem::path& directory,
@@ -161,7 +214,7 @@ std::optional<app::LocalControlFrame> exchange_local_control(const std::filesyst
         FileDescriptor client(socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0));
         if (!client) return std::nullopt;
         const auto deadline=net::monotonic_millis()+timeout_millis;
-        if (connect(client.get(),reinterpret_cast<const sockaddr*>(&*endpoint),address_size)!=0) {
+        if (connect_endpoint(pinned.get(), client.get(), *endpoint) != 0) {
             if (errno!=EINPROGRESS || !ready(client.get(),POLLOUT,deadline,stop)) return std::nullopt;
             int error{};socklen_t size=sizeof(error);
             if (getsockopt(client.get(),SOL_SOCKET,SO_ERROR,&error,&size)!=0 || error) return std::nullopt;

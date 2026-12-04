@@ -1,6 +1,6 @@
 # Private static dependencies; never install into the host's package directories.
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "The Linux Runtime currently requires AMD64 Linux")
+if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD" AND SFX_EXPERIMENTAL_FREEBSD_RUNTIME)) OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "The Unix runtime requires AMD64 Linux or the experimental FreeBSD target")
 endif()
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
     message(FATAL_ERROR "The Linux Runtime currently requires an AMD64 compiler")
@@ -27,6 +27,16 @@ endif()
 set(SFX_DEUCESSH_LINUX_OVERLAY "${SFX_SSH_THIRD_PARTY}/linux-monotonic-0ff8dbea3e3c")
 file(COPY "${SFX_DEUCESSH_OVERLAY}/" DESTINATION "${SFX_DEUCESSH_LINUX_OVERLAY}" PATTERN "ssh-conn.c" EXCLUDE)
 configure_file("${SFX_DEUCESSH_LINUX_CONN}" "${SFX_DEUCESSH_LINUX_OVERLAY}/ssh-conn.c" COPYONLY)
+set(sfx_ed25519_original "${SFX_DEUCESSH_OVERLAY}/key_algo/ssh-ed25519-openssl.c")
+set(sfx_ed25519_stream "${CMAKE_CURRENT_SOURCE_DIR}/third_party/deucessh/ed49634/patches/posix-key-stream-v1/ssh-ed25519-openssl.c")
+file(SHA256 "${sfx_ed25519_original}" sfx_ed25519_original_hash)
+file(SHA256 "${sfx_ed25519_stream}" sfx_ed25519_stream_hash)
+if(NOT sfx_ed25519_original_hash STREQUAL "478dcb7f552f17a34a47c7284bd5a058d1acb17cd1b21baed94a3666cce0750e" OR
+   NOT sfx_ed25519_stream_hash STREQUAL "c6198a1105ccba0562b44c2d16272642eb8c8db40a74bb68e03aa340ee7fb8e4")
+    message(FATAL_ERROR "Pinned DeuceSSH POSIX key stream inputs changed")
+endif()
+configure_file("${sfx_ed25519_stream}"
+    "${SFX_DEUCESSH_LINUX_OVERLAY}/key_algo/ssh-ed25519-openssl.c" COPYONLY)
 # The selected OpenSSL target already supplies headers and link inputs.
 # Upstream's package lookup can add host pkg-config dependencies to its archive.
 file(READ "${SFX_DEUCESSH_OVERLAY}/CMakeLists.txt" deucessh_cmake)

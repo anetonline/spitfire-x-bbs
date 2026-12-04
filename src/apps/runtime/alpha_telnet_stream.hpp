@@ -10,6 +10,9 @@
 #include <limits>
 #include <thread>
 #include <utility>
+#if defined(__FreeBSD__)
+#include <netinet/tcp.h>
+#endif
 
 namespace sfx::apps::runtime {
 namespace net=platform::network;
@@ -73,7 +76,23 @@ public:
     }
     bool message_binary_mode(bool value) noexcept {
         const std::uint32_t receive=value?100:250,send_timeout=value?100:5000;
+#if defined(__FreeBSD__)
+        if(!value&&binary_mode_&&setsockopt(socket_,IPPROTO_TCP,TCP_NODELAY,
+                &previous_nodelay_,sizeof(previous_nodelay_))!=0)return false;
+#endif
         if(!net::set_timeout(socket_,SO_RCVTIMEO,receive)||!net::set_timeout(socket_,SO_SNDTIMEO,send_timeout))return false;
+#if defined(__FreeBSD__)
+        if(value&&!binary_mode_){
+            socklen_t length=sizeof(previous_nodelay_);
+            const int immediate=1;
+            if(getsockopt(socket_,IPPROTO_TCP,TCP_NODELAY,&previous_nodelay_,&length)!=0||
+               setsockopt(socket_,IPPROTO_TCP,TCP_NODELAY,&immediate,sizeof(immediate))!=0){
+                (void)net::set_timeout(socket_,SO_RCVTIMEO,250);
+                (void)net::set_timeout(socket_,SO_SNDTIMEO,5000);
+                return false;
+            }
+        }
+#endif
         if(binary_mode_!=value)text_cr_pending_=false;
         binary_mode_=value;return !binary_half_iac_;
     }
@@ -177,6 +196,9 @@ private:
     static constexpr std::uint8_t kTelnetIac=255,kTelnetDo=253,kTelnetDont=254,kTelnetWill=251,kTelnetWont=252,
         kTelnetSubnegotiation=250,kTelnetSubnegotiationEnd=240;
     bool binary_mode_{},binary_half_iac_{},gateway_mode_{};
+#if defined(__FreeBSD__)
+    int previous_nodelay_{};
+#endif
     // RFC 856 option state is independent of the local transfer/Door lease.
     // Agreeing to BINARY must not seize the stream from ordinary menus.
     bool local_binary_enabled_{},remote_binary_enabled_{};

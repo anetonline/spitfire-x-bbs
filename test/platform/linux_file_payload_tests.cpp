@@ -2,6 +2,9 @@
 #include <sodium.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#if defined(__FreeBSD__)
+#include <sys/statvfs.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 #include <iostream>
@@ -141,8 +144,18 @@ void run(const fs::path& root){
     {
         constexpr std::uint64_t cap=4ULL*1024*1024;
         auto stage=spool.create("child-transfer",cap);const auto original=stage.object_identity();
+#if defined(__FreeBSD__)
+        struct statvfs before{}, reserved{};
+        check(statvfs(root.c_str(),&before)==0,"measure free space before transfer");
+#endif
         auto output=stage.begin_receive_transfer();struct stat allocated{};
-        check(fstat(output.get(),&allocated)==0&&allocated.st_size==0&&allocated.st_blocks>=static_cast<blkcnt_t>(cap/512),"child budget physically allocated without changing EOF");
+        check(fstat(output.get(),&allocated)==0&&allocated.st_size==0,"child receives an empty file");
+#if defined(__FreeBSD__)
+        check(fstatvfs(output.get(),&reserved)==0&&reserved.f_frsize>0&&before.f_bavail>=reserved.f_bavail&&
+            (before.f_bavail-reserved.f_bavail)*reserved.f_frsize>=cap,"separate on-volume reservation allocated");
+#else
+        check(allocated.st_blocks>=static_cast<blkcnt_t>(cap/512),"child budget physically allocated without changing EOF");
+#endif
         check((fcntl(output.get(),F_GETFL)&O_ACCMODE)==O_WRONLY,"child receives write-only description");
         char byte{};check(pread(output.get(),&byte,1,0)<0&&errno==EBADF,"receive descriptor cannot read");
         refused([&]{stage.begin_receive_transfer();},"second child capability refused");
@@ -153,6 +166,11 @@ void run(const fs::path& root){
         if(child==0){const auto n=write(output.get(),data.data(),data.size());_exit(n==static_cast<ssize_t>(data.size())&&fsync(output.get())==0?0:1);}
         output=host::FileDescriptor();int result{};check(waitpid(child,&result,0)==child&&WIFEXITED(result)&&WEXITSTATUS(result)==0,"actual child reaped before custody return");
         stage.finish_receive_transfer_after_reap();const auto received=stage.identity();
+#if defined(__FreeBSD__)
+        struct statvfs after{};
+        check(statvfs(root.c_str(),&after)==0&&after.f_bavail>=reserved.f_bavail&&
+            (after.f_bavail-reserved.f_bavail)*after.f_frsize>=cap/2,"separate reservation released after child exits");
+#endif
         check(received.bytes==data.size()&&received.file_id==original.file_id&&contents(stage.path())==data,"partial child receive preserves exact bytes and journal identity");
         struct stat released_bytes{};check(stat(stage.path().c_str(),&released_bytes)==0&&released_bytes.st_blocks>=0&&static_cast<std::uint64_t>(released_bytes.st_blocks)*512<cap/2,"unused physical allocation released");
         refused([&]{append(stage,"x");},"completed child capability remains sealed");

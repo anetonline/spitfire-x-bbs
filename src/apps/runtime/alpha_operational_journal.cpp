@@ -255,7 +255,7 @@ bool AlphaOperationalJournal::flush() noexcept {
         });
     } catch (...) { return false; }
 }
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
 bool AlphaOperationalJournal::capture_backup_file(const std::function<bool()>& capture) noexcept {
     try {
         if(!capture||!flush())return false;
@@ -322,7 +322,7 @@ void AlphaOperationalJournal::writer() noexcept {
                 }
                 bool appended{};
                 {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
                 // No queue locks, callbacks or error reporting inside this
                 // fence. Capture takes durable publication -> file I/O -> DB.
                 std::lock_guard<std::mutex> io(file_io_mutex_);
