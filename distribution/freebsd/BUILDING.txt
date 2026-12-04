@@ -16,9 +16,9 @@ Configure and build the SFX runtime, Control Panel, and transfer helpers.
 
 Stage into an existing output parent. The stager checks replacement
 binary format, helper hashes, and each reused runtime asset against the
-pinned input list. The b15-rc1 build used the published b14 Linux TAR
+pinned input list. The b15 build uses the published b14 Linux TAR
 with SHA-256 eb4ebd7e95f4f24179d3805b1bafca09c023042fa9863a7ad9f8fed1e187efe1
-for those stock assets. The candidate Wiki and configuration inputs come
+for those stock assets. The Sysop Wiki and configuration inputs come
 from the source checkout.
 
     python3 distribution/freebsd/stage-package.py --build-dir out \

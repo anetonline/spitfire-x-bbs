@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "distribution/windows/README.txt",
-      "sha256": "C4EF5BEED909E33977E1B69131A2D520C3B09220F0072FDD301879567F14D80C"
+      "sha256": "16F3742BEA4FF020F1E9B7DC5CFE208558D1B4CA33A3DC05AC7F434F23523484"
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "8E23A6DD742FE041F312DC53A04073782BDBCF407F38A7E0B2CC2C2A6B71DA92"
+      "sha256": "627763AA8310BF3C2F87A6F767220134843847BC9D18FED0EA93D0DFAA5376C6"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -90,7 +90,7 @@
     },
     {
       "path": "docs/sysop/updates-help.html",
-      "sha256": "7629A54B5E7439A45E73F47C4829E4E0B5C0E617FA7B22EBBF8232BC5D05CB5F"
+      "sha256": "3C9B34B3483BED97F205E43CDC0B10977836AA150CE63CD1BB771EB994F419AE"
     },
     {
       "path": "docs/sysop/wiki.html",
