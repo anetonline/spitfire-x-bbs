@@ -1,0 +1,76 @@
+name: FreeBSD build and install smoke test
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freebsd:
+    name: FreeBSD 15.1 amd64 build and smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Boot FreeBSD 15.1 amd64
+        uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
+        with:
+          operating_system: freebsd
+          version: '15.1'
+          architecture: x86-64
+          cpu_count: 4
+          memory: 8G
+          sync_files: runner-to-vm
+      - name: Install build tools
+        shell: cpa.sh {0}
+        run: |
+          set -eu
+          test "$(uname -m)" = amd64
+          case "$(freebsd-version)" in
+            15.1-RELEASE*) ;;
+            *) echo 'Expected FreeBSD 15.1-RELEASE'; exit 1 ;;
+          esac
+          sudo env ASSUME_ALWAYS_YES=yes pkg install -y cmake ninja python3
+      - name: Build, package, install, and connect
+        shell: cpa.sh {0}
+        run: |
+          set -eu
+          umask 077
+          scratch="$(mktemp -d /tmp/sfx-freebsd-ci.XXXXXX)"
+          trap 'rm -rf "$scratch"' EXIT
+
+          # The release stager uses pinned stock assets and optional starter
+          # doors from these releases. Build the four SFX programs below.
+          linux_asset=spitfire-x-1.0.0b14-linux-x86_64.tar.gz
+          freebsd_asset=spitfire-x-1.0.0b15-freebsd-amd64
+          repository=https://github.com/xbit44/spitfire-x-bbs/releases/download
+          fetch -o "$scratch/$linux_asset" "$repository/v1.0.0b14/$linux_asset"
+          test "$(sha256 -q "$scratch/$linux_asset")" = eb4ebd7e95f4f24179d3805b1bafca09c023042fa9863a7ad9f8fed1e187efe1
+          fetch -o "$scratch/$freebsd_asset.tar.gz" "$repository/v1.0.0b15/$freebsd_asset.tar.gz"
+          test "$(sha256 -q "$scratch/$freebsd_asset.tar.gz")" = 4f361c8e34a9a542c5afb3b184c9613ea83cf39961d9c823b510e71d76ec7328
+          tar -xf "$scratch/$freebsd_asset.tar.gz" -C "$scratch" -- \
+            "$freebsd_asset/payload/doors/sfxguess32/sfxguess32" \
+            "$freebsd_asset/payload/doors/newswire-x-rss/newswire-x-rss" \
+            "$freebsd_asset/payload/doors/newswire-x-rss/config/newsfeeds.json" \
+            "$freebsd_asset/payload/doors/newswire-x-rss/config/cacert.pem"
+          starters="$scratch/$freebsd_asset/payload/doors"
+          mkdir "$scratch/starter-binaries" "$scratch/packages" "$scratch/installer"
+          cp -p "$starters/sfxguess32/sfxguess32" "$starters/newswire-x-rss/newswire-x-rss" "$scratch/starter-binaries/"
+
+          cmake -S . -B "$scratch/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DSFX_EXPERIMENTAL_FREEBSD_RUNTIME=ON \
+            -DSFX_USE_SYSTEM_OPENSSL=ON -DSFX_FREEBSD_STARTER_DIR="$scratch/starter-binaries"
+          cmake --build "$scratch/build" --parallel 4 --target SFXRuntime SFXWeb SFXFileTransfer SFXQWKTransfer
+          python3 -B distribution/freebsd/stage-package.py --build-dir "$scratch/build" \
+            --starter-dir "$scratch/starter-binaries" --starter-source "$starters" \
+            --linux-asset-tar "$scratch/$linux_asset" --output "$scratch/packages"
+          tar -xzf "$scratch"/packages/*.tar.gz -C "$scratch/installer"
+          python3 -B "$scratch"/installer/*/install.py --prefix "$scratch/board"
+          python3 -B test/platform/freebsd_install_smoke.py "$scratch/board"
