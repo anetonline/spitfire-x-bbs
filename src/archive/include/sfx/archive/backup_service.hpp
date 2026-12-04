@@ -39,7 +39,7 @@ struct ManagedBackupRequest final {
     // Native Linux uses a distinct authenticated identity map. This explicit
     // host-only override cannot replace Windows credentials or another member.
     std::filesystem::path linux_portable_identity_snapshot;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     // Native host's immutable point-in-time operational log capture only.
     // This cannot replace another log, configuration or core member.
     std::filesystem::path operational_log_snapshot;

@@ -9,14 +9,16 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <limits>
+#if defined(__linux__)
 #include <linux/falloc.h>
+#endif
 #include <map>
 #include <mutex>
 #include <stdexcept>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
-#include <sys/syscall.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <unistd.h>
 
 namespace sfx::platform::linux_host {
@@ -95,7 +97,7 @@ struct IsolatedPayload {
         require(bound.st_uid==geteuid()&&(bound.st_mode&077)==0,"file_isolation_not_private");
         require(fsync(parent)==0,"file_isolation_parent_flush_failed");
         if(before)before();
-        require(syscall(SYS_renameat2,parent,source.c_str(),directory.get(),"payload",1U)==0,"file_source_capture_failed");contains=true;
+        require(rename_without_replacement(parent,source.c_str(),directory.get(),"payload")==0,"file_source_capture_failed");contains=true;
         require(fstatat(directory.get(),"payload",&captured,AT_SYMLINK_NOFOLLOW)==0,"file_capture_stat_failed");
         require(fsync(parent)==0&&fsync(directory.get())==0,"file_capture_flush_failed");
     }
@@ -108,7 +110,7 @@ struct IsolatedPayload {
     void remove_empty(){verify_directory();require(!contains&&unlinkat(parent,container.c_str(),AT_REMOVEDIR)==0&&fsync(parent)==0,"file_empty_isolation_cleanup_failed");}
     void restore(){
         verify_capture();
-        if(syscall(SYS_renameat2,directory.get(),"payload",parent,source.c_str(),1U)==0){contains=false;
+        if(rename_without_replacement(directory.get(),"payload",parent,source.c_str())==0){contains=false;
             require(fsync(directory.get())==0&&fsync(parent)==0,"file_capture_restore_flush_failed");remove_empty();}
         // Never overwrite a new source name. The captured bytes remain private.
     }
@@ -152,6 +154,9 @@ struct FilePayloadLease::Impl {
     Path path;std::string name;FileDescriptor file;struct stat stamp{};
     app::FileObjectIdentity logical;
     std::uint64_t limit{},reservation{};bool writing{},mutation{},sealed{},removed{},transfer_active{};
+#if defined(__FreeBSD__)
+    FileDescriptor transfer_budget;
+#endif
     Impl(std::shared_ptr<FilePayloadDirectory::Impl> d,std::string n,bool fresh,bool mutate,std::uint64_t maximum,bool reopen=false):
         directory(std::move(d)),path(directory->path/leaf(n)),name(std::move(n)),limit(maximum),writing(fresh||reopen),mutation(mutate||fresh){
         std::lock_guard<std::recursive_mutex> guard(operations);directory->live();
@@ -342,17 +347,47 @@ FileDescriptor FilePayloadLease::begin_receive_transfer(){
     // helper separately enforces the64MiB reserve before every bounded write.
     impl_->transfer_active=true;
     try{
+#if defined(__FreeBSD__)
+        // FreeBSD's posix_fallocate extends the logical file. Keep the payload
+        // empty and reserve against a second, anonymous file on the same volume.
+        // The original in-process reservation still accounts for the payload
+        // itself until the child is reaped and the actual byte count is proved.
+        impl_->directory->space(impl_->limit);
+        std::array<unsigned char,16> random{};
+        std::array<char,33> suffix{};
+        randombytes_buf(random.data(),random.size());
+        sodium_bin2hex(suffix.data(),suffix.size(),random.data(),random.size());
+        const auto name = ".sfx-transfer-budget-" + std::string(suffix.data());
+        const int directory = impl_->directory->directory.get();
+        FileDescriptor budget(openat(directory,name.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));
+        require(budget&&private_regular_file(budget.get(),0),"file_transfer_budget_create_failed");
+        require(unlinkat(directory,name.c_str(),0)==0,"file_transfer_budget_unlink_failed");
+        require(posix_fallocate(budget.get(),0,static_cast<off_t>(impl_->limit))==0&&fsync(budget.get())==0,
+                "file_transfer_preallocation_failed");
+        impl_->transfer_budget=std::move(budget);
+#else
         require(fallocate(impl_->file.get(),FALLOC_FL_KEEP_SIZE,0,static_cast<off_t>(impl_->limit))==0,"file_transfer_preallocation_failed");
+#endif
         impl_->directory->live();impl_->validate();
         const auto allocated=status(impl_->file.get());
         require(same_object(impl_->stamp,allocated)&&allocated.st_size==0,"file_transfer_stage_changed");
-        impl_->stamp=allocated;impl_->release();
+        impl_->stamp=allocated;
+#if !defined(__FreeBSD__)
+        impl_->release();
+#endif
         require(impl_->directory->available()>=kFilePayloadFreeReserve,"file_transfer_reserve_after_allocation");
         require(fsync(impl_->file.get())==0,"file_transfer_preallocation_flush_failed");
+#if defined(__FreeBSD__)
+        FileDescriptor child(openat(impl_->file.get(),"",O_WRONLY|O_EMPTY_PATH|O_CLOEXEC));
+#else
         FileDescriptor child(open(("/proc/self/fd/"+std::to_string(impl_->file.get())).c_str(),O_WRONLY|O_CLOEXEC));
+#endif
         require(child&&same_stamp(impl_->stamp,status(child.get())),"file_transfer_descriptor_changed");
         return child;
     }catch(...){
+#if defined(__FreeBSD__)
+        impl_->transfer_budget=FileDescriptor{};
+#endif
         // No descriptor escaped. Only this still-empty owned object's newly
         // allocated extent may be released. Uncertain objects stay preserved.
         try{
@@ -378,19 +413,28 @@ void FilePayloadLease::finish_receive_transfer_after_reap(){
     // Native ext4 clamps hole punching at EOF and leaves KEEP_SIZE extents
     // beyond it allocated. Same-size truncate retires those unwritten extents;
     // never truncate to an advertised/protocol length or discard actual bytes.
+#if !defined(__FreeBSD__)
     if(actual<impl_->limit)require(ftruncate(impl_->file.get(),current.st_size)==0,"file_transfer_unused_allocation_preserved");
+#endif
     require(fsync(impl_->file.get())==0,"file_transfer_allocation_release_flush_failed");
     impl_->directory->live();impl_->validate();const auto final=status(impl_->file.get());
     // Same-size truncate can update mtime/ctime. Verify content
     // across that known metadata mutation instead of accepting a stale stamp.
     require(same_object(current,final)&&current.st_size==final.st_size&&
         before==digest(impl_->file.get(),actual,{})&&same_stamp(final,status(impl_->file.get())),"file_transfer_finish_changed");
+#if defined(__FreeBSD__)
+    impl_->transfer_budget=FileDescriptor{};
+#endif
     impl_->stamp=final;impl_->sealed=true;impl_->transfer_active=false;impl_->release();impl_->live();
 }
 FileDescriptor FilePayloadLease::send_transfer_descriptor()const{
     std::lock_guard<std::recursive_mutex> guard(operations);impl_->live();
     require(!impl_->writing||impl_->sealed,"file_transfer_unsealed_send");
+    #if defined(__FreeBSD__)
+    FileDescriptor child(openat(impl_->file.get(), "", O_RDONLY | O_EMPTY_PATH | O_CLOEXEC));
+#else
     FileDescriptor child(open(("/proc/self/fd/"+std::to_string(impl_->file.get())).c_str(),O_RDONLY|O_CLOEXEC));
+#endif
     require(child&&same_stamp(impl_->stamp,status(child.get())),"file_transfer_send_descriptor_changed");impl_->live();return child;
 }
 app::FileObjectIdentity FilePayloadLease::object_identity()const{impl_->live();return impl_->logical;}
@@ -423,7 +467,7 @@ void FilePayloadLease::rename_to(const FilePayloadDirectory& destination,std::st
     std::unique_ptr<DirectoryMutation> destination_lock;if(!same_object(impl_->directory->bound,destination.impl_->bound))destination_lock=std::make_unique<DirectoryMutation>(destination.impl_->directory.get());
     impl_->live();const auto old=impl_->path;
     IsolatedPayload isolated(impl_->directory->directory.get(),impl_->name,impl_->directory->before_capture);isolated.require_original(impl_->stamp);
-    if(syscall(SYS_renameat2,isolated.directory.get(),"payload",destination.impl_->directory.get(),n.c_str(),1U)!=0){
+    if(rename_without_replacement(isolated.directory.get(),"payload",destination.impl_->directory.get(),n.c_str())!=0){
         isolated.restore();impl_->stamp=status(impl_->file.get());throw std::runtime_error("file_rename_no_overwrite_failed");
     }
     isolated.contains=false;

@@ -533,7 +533,7 @@ Result collect_sources(const CreateBackupRequest& request,
         source.native_path = native_path;
         source.record.path = archive_path;
         const auto path_result = validate_archive_path(source.record.path, request.limits);
-#ifdef __linux__
+#if defined(__linux__) || defined(__FreeBSD__)
         source.record.owner_executable=(status.permissions()&std::filesystem::perms::owner_exec)!=std::filesystem::perms::none;
         source.native_mode_captured=true;
 #endif
@@ -573,7 +573,7 @@ Result collect_sources(const CreateBackupRequest& request,
         if (!included_root(relative, request.included_root_names) ||
             excluded_root(relative, request.excluded_root_names) ||
             excluded_relative_path(relative, request.excluded_relative_paths)
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
             || (request.linux_journal_snapshot_set &&
                 is_linux_journal_snapshot_member(to_archive_path(relative)))
 #endif
@@ -775,7 +775,7 @@ Result write_memory_entry(struct archive* writer, const std::string& path,
 
 Result write_source_entry(struct archive* writer, const SourceFile& source,
                           const CancelCheck& cancelled,const Progress& progress = {}) {
-#ifdef __linux__
+#if defined(__linux__) || defined(__FreeBSD__)
     const auto mode_matches=[&]{std::error_code error;const auto status=std::filesystem::symlink_status(source.native_path,error);return !error&&std::filesystem::is_regular_file(status)&&((status.permissions()&std::filesystem::perms::owner_exec)!=std::filesystem::perms::none)==source.record.owner_executable;};
     // Generic ZIP input records do not promise native modes. Backup records do.
     if(source.native_mode_captured&&!mode_matches())return source_failure(Error::source_changed,"source execute permission changed",source.record.path,source.record.size,0);
@@ -844,7 +844,7 @@ Result write_source_entry(struct archive* writer, const SourceFile& source,
                               source.record.path, source.record.size, bytes);
     }
     sodium_memzero(digest.data(), digest.size());
-#ifdef __linux__
+#if defined(__linux__) || defined(__FreeBSD__)
     if(source.native_mode_captured&&!mode_matches())return source_failure(Error::source_changed,"source execute permission changed",source.record.path,source.record.size,bytes);
 #endif
     if (archive_write_finish_entry(writer) != ARCHIVE_OK) {

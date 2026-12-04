@@ -7,14 +7,24 @@
 #include <unistd.h>
 namespace sfx::apps::runtime {
 bool verified_linux_starter_doors(const std::filesystem::path& root){
+#if defined(__FreeBSD__) && !defined(SFX_FREEBSD_sfxguess32_BYTES)
+    (void)root;
+    return false;
+#else
     namespace host=platform::linux_host;
     const auto installation=host::open_owned_directory(root);
     const auto doors=host::open_owned_resource_directory(installation.get(),"doors");
     struct Input {const char* folder;const char* program;std::size_t bytes;const char* sha256;};
+#if defined(__FreeBSD__)
+    constexpr Input inputs[]={
+        {"sfxguess32","sfxguess32",SFX_FREEBSD_sfxguess32_BYTES,SFX_FREEBSD_sfxguess32_SHA256},
+        {"newswire-x-rss","newswire-x-rss",SFX_FREEBSD_newswire_x_rss_BYTES,SFX_FREEBSD_newswire_x_rss_SHA256}};
+#else
     // Approved standalone Linux runtime inputs. Source archives are never
     // installed; only a fresh shared bootstrap can publish factory Door rows.
     constexpr Input inputs[]={{"sfxguess32","sfxguess32",559256,"587a201293285a4c9c2bc70ac841cd3371768ffb8f26e8a7efbb751849edceef"},
         {"newswire-x-rss","newswire-x-rss",3047528,"2cf617c33d421ccfcc650000fbe6995a2242d8ad3868cbf55aa2fd9d053b428d"}};
+#endif
     for(const auto& input:inputs){
         try{const auto folder=host::open_owned_resource_directory(doors.get(),input.folder);const auto data=host::read_owned_resource(folder.get(),input.program,input.bytes);
             if(data.size()!=input.bytes||faccessat(folder.get(),input.program,X_OK,0)!=0)return false;
@@ -24,5 +34,6 @@ bool verified_linux_starter_doors(const std::filesystem::path& root){
         }catch(const std::exception&){return false;}
     }
     return true;
+#endif
 }
 }

@@ -114,13 +114,19 @@ NativeFileIntakeOutcome LinuxFileIntake::accept(const std::filesystem::path& ins
         // A same-volume, same-binding move is atomic. Other placement makes a NEW
         // independent copy, leaving the durable original until DB acceptance.
         // No failure removes/overwrites any destination or guesses a commit.
+#if defined(__FreeBSD__)
+        // UFS can finish updating the moved inode's change stamp after rename
+        // returns. Use the verified copy path to keep the original until commit.
+#else
         if(payload_->can_rename_to(destination)){
             const auto object=payload_->object_identity();
             require(storage_.bind_file_intake_object(actor_,record_.operation,true,object).succeeded(),"file_intake_destination_checkpoint_failed");
             record_.placed_object=object;boundary(FileIntakeBoundary::destination_bound);
             payload_->rename_to(destination,app::file_intake_payload_name(record_));placed=payload_->identity();
         }
-        else{
+        else
+#endif
+        {
             copied.emplace(destination.create(app::file_intake_payload_name(record_),record_.maximum_bytes));
             const auto object=copied->object_identity();
             require(storage_.bind_file_intake_object(actor_,record_.operation,true,object).succeeded(),"file_intake_destination_checkpoint_failed");

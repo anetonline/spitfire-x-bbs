@@ -2,6 +2,10 @@
         if(remote){json_response(response,{{"detail","Open the launcher on the Linux computer for first-run setup."}},403);return;}
         if(!request.params.empty())throw std::runtime_error("setup_query_invalid");
         const auto state=runtime.status();app::OperationalConfiguration defaults;
+        if (private_loopback_only) {
+            defaults.telnet.bind_address = "127.0.0.1";
+            defaults.ssh.enabled = false;
+        }
         json_response(response,{{"required",!state.bootstrap_complete},{"recovery_required",state.state==app::AlphaRuntimePresentationState::recovery_required},{"diagnostic",state.diagnostic_code},
             {"defaults",{{"bbs_name",defaults.bbs_name},{"time_zone","Etc/UTC"},{"nodes",defaults.logical_nodes},{"bind_address",defaults.telnet.bind_address},{"telnet_port",defaults.telnet.port},{"ssh_enabled",defaults.ssh.enabled},{"ssh_port",defaults.ssh.port},{"strong_passwords",defaults.password_mode==app::PasswordMode::strong}}}});
     });

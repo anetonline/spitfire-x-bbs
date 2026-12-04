@@ -8,7 +8,7 @@
 #include <set>
 
 namespace sfx::application {
-std::vector<DoorDefinition> fresh_install_starter_doors(StarterDoorPlatform platform) {
+std::vector<DoorDefinition> fresh_install_starter_doors(StarterDoorPlatform platform, bool local_programs) {
     if(platform!=StarterDoorPlatform::windows&&platform!=StarterDoorPlatform::linux_native)return {};
     const bool native_linux=platform==StarterDoorPlatform::linux_native;
     const auto local=[native_linux](DoorId id, std::string name, std::string code,
@@ -29,6 +29,7 @@ std::vector<DoorDefinition> fresh_install_starter_doors(StarterDoorPlatform plat
     gateway.rlogin.port=5130; gateway.rlogin.terminal_type="xtrn_sec=xtrn_sec";
     gateway.rlogin.prompt_credential=true; gateway.rlogin.quiet=true;
     gateway.rlogin.pause=false;
+    if(!local_programs)return {std::move(gateway)};
     auto news=local(3,"NewsWire-X RSS","NEWSWIRE",native_linux?"doors/newswire-x-rss":"Doors/NewsWire-X-RSS",native_linux?"newswire-x-rss":"NewsWire-X-RSS.exe");
     return {std::move(game),std::move(gateway),std::move(news)};
 }

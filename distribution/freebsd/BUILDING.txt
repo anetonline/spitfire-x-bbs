@@ -1,0 +1,31 @@
+Build the FreeBSD package
+=========================
+
+Build on FreeBSD 15.1 amd64 with the base Clang and OpenSSL, CMake, Ninja,
+and Python 3. Use an independent build directory. The companion source
+package includes the tested FreeBSD sources for SFX Guess and NewsWire-X.
+Use their supplied CMake projects and collect the two native programs in
+a starter directory under the names sfxguess32 and newswire-x-rss.
+
+Configure and build the SFX runtime, Control Panel, and transfer helpers.
+
+    cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DSFX_EXPERIMENTAL_FREEBSD_RUNTIME=ON -DSFX_USE_SYSTEM_OPENSSL=ON \
+      -DSFX_FREEBSD_STARTER_DIR=/absolute/path/to/starter-binaries
+    cmake --build out --target SFXRuntime SFXWeb SFXFileTransfer SFXQWKTransfer
+
+Stage into an existing output parent. The stager checks replacement
+binary format, helper hashes, and each reused runtime asset against the
+pinned input list. The b15-rc1 build used the published b14 Linux TAR
+with SHA-256 eb4ebd7e95f4f24179d3805b1bafca09c023042fa9863a7ad9f8fed1e187efe1
+for those stock assets. The candidate Wiki and configuration inputs come
+from the source checkout.
+
+    python3 distribution/freebsd/stage-package.py --build-dir out \
+      --starter-dir /absolute/path/to/starter-binaries \
+      --starter-source /absolute/path/to/FreeBSDStarterSources \
+      --linux-asset-tar /absolute/path/to/linux-package.tar.gz \
+      --output /absolute/path/to/output
+
+Start with a fresh fixture and check a real in-place upgrade before
+installing on a live board.

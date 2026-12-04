@@ -20,7 +20,7 @@ def require_lowercase_layout():
              'files', 'ftn', 'logs', 'backup', 'work', 'node', 'management', 'games', 'service'}
     for entry in root.iterdir():
         if entry.name.lower() in owned and entry.name != entry.name.lower():
-            raise RuntimeError('This build needs a fresh lowercase Linux installation; the existing folder was left unchanged.')
+            raise RuntimeError('This build needs a fresh lowercase SFX installation; the existing folder was left unchanged.')
     directory = root / 'config'
     info = directory.lstat()
     if directory.is_symlink() or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
@@ -28,22 +28,24 @@ def require_lowercase_layout():
     marker = directory / 'linux-layout.v1'
     info = marker.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1 or info.st_mode & 0o077:
-        raise RuntimeError('A verified lowercase Linux layout marker is required.')
+        raise RuntimeError('A verified lowercase SFX layout marker is required.')
     fd = os.open(str(marker), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, 'rb') as stream:
         opened = os.fstat(stream.fileno())
         if (info.st_dev, info.st_ino) != (opened.st_dev, opened.st_ino) or stream.read(129) != b'SFX-LINUX-LAYOUT-1\nlinux-lowercase-v1\n':
-            raise RuntimeError('This build needs a fresh lowercase Linux installation; the existing folder was left unchanged.')
+            raise RuntimeError('This build needs a fresh lowercase SFX installation; the existing folder was left unchanged.')
 
 
 try:
     if os.getuid() != os.geteuid() or os.geteuid() == 0 or root.resolve() != root:
-        raise RuntimeError('Use your normal Linux account and a copied SFX folder without links.')
+        raise RuntimeError('Use your normal account and a copied SFX folder without links.')
     info = root.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
         raise RuntimeError('The SFX folder must belong to you and not allow other accounts to write it.')
     if sys.argv[1:] not in ([], ['--service-plan'], ['--service-plan', '--low-ports']):
         raise RuntimeError('Usage: prepare-sfx [--service-plan [--low-ports]]')
+    if sys.platform.startswith('freebsd') and sys.argv[1:]:
+        raise RuntimeError('Prepare service plans on Linux. Use the local launcher for this private FreeBSD build.')
     require_lowercase_layout()
     fd = os.open(str(root / '.sfx-runtime.lock'), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:

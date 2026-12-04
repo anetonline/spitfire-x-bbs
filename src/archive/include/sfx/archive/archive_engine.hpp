@@ -95,7 +95,7 @@ struct CreateBackupRequest final {
     std::vector<std::string> excluded_root_names;
     std::vector<std::string> excluded_relative_paths;
     std::vector<SourceOverride> source_overrides;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     // Only a host-validated complete journal snapshot set enables this mode.
     // Captured overrides replace the closed native journal namespace, including
     // canonical rotations created by live writers after the snapshot boundary.

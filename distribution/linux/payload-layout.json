@@ -505,6 +505,13 @@
       "case_exception": null
     },
     {
+      "source": "Docs/Sysop/freebsd-controls.html",
+      "target": "docs/sysop/freebsd-controls.html",
+      "mode": "0644",
+      "policy": "always",
+      "case_exception": null
+    },
+    {
       "source": "Docs/Sysop/ftn-networks.html",
       "target": "docs/sysop/ftn-networks.html",
       "mode": "0644",

@@ -1,6 +1,7 @@
 #include "linux_rlogin.hpp"
 #include "sfx/application/hostname_lookup.hpp"
 #include "sfx/platform/linux/private_files.hpp"
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <poll.h>
 #include <signal.h>

@@ -4,7 +4,7 @@
         unsigned poll{};
         while(!interrupted.load(std::memory_order_relaxed)){
             runtime.tick_controls();
-            if(++poll>=10){poll=0;
+            if(!private_loopback_only && ++poll>=10){poll=0;
                 try{
                     rt::web::WebAccessSettings settings;rt::web::WebTlsIdentity tls;std::string wanted;
                     {std::lock_guard<std::mutex> lock(web_access_mutex);settings=rt::web::read_web_access(root);if(settings.enabled){tls=rt::web::load_web_tls(root,settings);wanted=rt::web::web_access_json(settings).dump()+tls.fingerprint;}}

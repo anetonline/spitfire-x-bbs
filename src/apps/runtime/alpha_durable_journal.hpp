@@ -22,7 +22,7 @@ public:
     // UTC identities and already rendered rows are never rewritten.
     bool reconfigure_time_zone(std::string bbs_time_zone) noexcept;
     bool configure_logging(const application::LoggingConfiguration&) noexcept;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     // Finish an active caller intent before the cut: its native file identity
     // cannot survive restore. Nest operational I/O and SQLite/file capture;
     // never flush or log inside the callback. Writers resume before archiving.

@@ -100,7 +100,7 @@ std::uint32_t run_vendor(std::size_t program, int engine,std::vector<Pinned>& im
     poll();const auto parent=getpid();Child child;child.observed=&reaped;child.pid=fork();require(child.pid>=0,"clamav_update_fork");
     if(child.pid==0){
         const rlimit children{0,0},core{0,0},memory{3ULL*1024*1024*1024,3ULL*1024*1024*1024},files{update_bound,update_bound};umask(0077);
-        if(setpgid(0,0)||prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||dup2(null.get(),0)<0||dup2(output.pipe.write_end.get(),1)<0||dup2(error.pipe.write_end.get(),2)<0||fchdir(scratch.directory.get())||!drop_child_capabilities()||setrlimit(RLIMIT_CORE,&core)||setrlimit(RLIMIT_AS,&memory)||setrlimit(RLIMIT_FSIZE,&files))_exit(126);
+        if(setpgid(0,0)||arm_parent_death_signal()||getppid()!=parent||dup2(null.get(),0)<0||dup2(output.pipe.write_end.get(),1)<0||dup2(error.pipe.write_end.get(),2)<0||fchdir(scratch.directory.get())||!drop_child_capabilities()||setrlimit(RLIMIT_CORE,&core)||setrlimit(RLIMIT_AS,&memory)||setrlimit(RLIMIT_FSIZE,&files))_exit(126);
         // FreshClam's HTTPS resolver creates a thread. RLIMIT_NPROC=0 also
         // forbids threads and produced a real 15-second connection timeout.
         // Allow same-process threads while preserving the no-child-process rule.
@@ -204,7 +204,7 @@ LinuxClamAvUpdateResult update_linux_clamav(const std::filesystem::path& root,st
         // set; an interruption cannot strand a missing or mixed active db folder.
         struct stat held{},named{};require(fstat(previous.get(),&held)==0&&fstatat(data.get(),"db",&named,AT_SYMLINK_NOFOLLOW)==0&&held.st_dev==named.st_dev&&held.st_ino==named.st_ino,"clamav_update_database_replaced");
         require(fstat(next.get(),&held)==0&&fstatat(scratch->directory.get(),"db",&named,AT_SYMLINK_NOFOLLOW)==0&&held.st_dev==named.st_dev&&held.st_ino==named.st_ino,"clamav_update_staging_replaced");
-        require(fsync(next.get())==0&&syscall(SYS_renameat2,scratch->directory.get(),"db",data.get(),"db",2U)==0,"clamav_update_atomic_publish");published=true;
+        require(fsync(next.get())==0&&exchange_names(scratch->directory.get(),"db",data.get(),"db")==0,"clamav_update_atomic_publish");published=true;
         require(fsync(data.get())==0&&fsync(scratch->directory.get())==0,"clamav_update_publish_flush");
         publication_durable=true;
         state.success=utc;state.fingerprints=next_hashes;state.change=result.change;if(result.change==DefinitionChange::initial||result.change==DefinitionChange::updated)state.changed=utc;

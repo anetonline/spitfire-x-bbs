@@ -36,7 +36,7 @@ int launch_browser(const std::filesystem::path& root,const std::filesystem::path
         // substituted link or append to another account's file.
         host::FileDescriptor log(openat(directory.get(),"web-start.log",O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW|O_CLOEXEC,0600));
         if(!log||!host::private_regular_file(log.get(),16U*1024U*1024U))throw std::runtime_error("launcher_log_unavailable");
-        const auto executable=std::filesystem::read_symlink("/proc/self/exe").string();
+        const auto executable=current_executable().string();
         const auto root_text=root.string(),zone_text=tzdata.string();
         const auto child=fork();if(child<0)throw std::runtime_error("launcher_start_failed");
         if(child==0){

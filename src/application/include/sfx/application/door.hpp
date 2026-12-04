@@ -105,7 +105,8 @@ struct DoorCatalog {
 };
 // Definitions only. Placement is committed with the guarded first-run defaults.
 enum class StarterDoorPlatform { windows, linux_native };
-std::vector<DoorDefinition> fresh_install_starter_doors(StarterDoorPlatform platform=StarterDoorPlatform::windows);
+std::vector<DoorDefinition> fresh_install_starter_doors(StarterDoorPlatform platform=StarterDoorPlatform::windows,
+    bool local_programs=true);
 struct DoorValidationError {
     std::string code;
     std::uint16_t identity{};

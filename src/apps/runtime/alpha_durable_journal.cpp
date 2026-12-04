@@ -83,7 +83,7 @@ public:
     void run() noexcept {
         try {
             // Create the two fixed active files even before their first event.
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
             bool initialized{};
             {
                 // Header creation and initial pruning are fenced writes too.
@@ -170,7 +170,7 @@ public:
     std::deque<app::AttentionRecord> queue; // at most 32 records, each <=1024 rendered bytes
     std::thread worker;
     bool started{false}, stopping{false}, notified{false};
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     bool joined{false}; // Set only after stop has joined (or proved no worker).
 #endif
 };
@@ -192,7 +192,7 @@ void AlphaDurableJournal::stop() noexcept {
     { std::lock_guard<std::mutex> lock(impl_->mutex); impl_->stopping = true; }
     impl_->changed.notify_all();
     if (impl_->worker.joinable()) impl_->worker.join();
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
     { std::lock_guard<std::mutex> lock(impl_->mutex);impl_->joined=true; }
 #endif
 }
@@ -205,7 +205,7 @@ bool AlphaDurableJournal::configure_logging(const app::LoggingConfiguration& val
         return impl_->files.configure(value) && impl_->publisher->configure(value);
     } catch (...) { return false; }
 }
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__)
 bool AlphaDurableJournal::capture_backup_files(const std::function<bool()>& capture,std::string& diagnostic) noexcept {
     try {
         std::lock_guard<std::mutex> lock(impl_->mutex);

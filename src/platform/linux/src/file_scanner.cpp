@@ -14,7 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <sys/file.h>
-#include <sys/prctl.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -88,6 +88,13 @@ bool close_except(const std::vector<int>& allowed,unsigned maximum)noexcept{
 #endif
         }begin=end+1;}return true;
 }
+int reserve_scan_bytes(int fd, off_t bytes) {
+#if defined(__FreeBSD__)
+    return posix_fallocate(fd, 0, bytes);
+#else
+    return fallocate(fd, 0, 0, bytes);
+#endif
+}
 struct Scratch {
     int parent;std::string name;FD directory,budget;struct stat identity{},allocation{};
     explicit Scratch(int owner):parent(owner){
@@ -101,7 +108,7 @@ struct Scratch {
         // it even if the supervising Runtime dies. Never leave a crash-sized
         // named reservation behind for a later session to misidentify or adopt.
         require(unlinkat(directory.get(),"budget",0)==0,"scan_budget_unlink");
-        require(fallocate(budget.get(),0,0,static_cast<off_t>(bytes))==0,"scan_budget_reserve");struct statvfs space{};require(fstatvfs(directory.get(),&space)==0&&space.f_bavail>=kFilePayloadFreeReserve/space.f_frsize+1,"scan_disk_reserve");
+        require(reserve_scan_bytes(budget.get(), static_cast<off_t>(bytes))==0,"scan_budget_reserve");struct statvfs space{};require(fstatvfs(directory.get(),&space)==0&&space.f_bavail>=kFilePayloadFreeReserve/space.f_frsize+1,"scan_disk_reserve");
     }
     ~Scratch(){
         // Reap is ordered before this destructor. Closing the anonymous budget
@@ -168,8 +175,8 @@ NativeFileScanResult LinuxFileScanner::scan(FilePayloadLease& input,std::uint64_
         require(live(),"scan_preparation_cancelled");
         const auto parent=getpid();Child child;child.observed=&result.process_reaped;child.pid=fork();require(child.pid>=0,"scan_fork");
         if(child.pid==0){
-            const rlimit no_children{0,0},no_core{0,0},memory{3ULL*1024*1024*1024,3ULL*1024*1024*1024},file_limit{expanded*2,expanded*2};
-            if(setpgid(0,0)||prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||dup2(null.get(),0)<0||dup2(output.write_end.get(),1)<0||dup2(error.write_end.get(),2)<0||fchdir(scratch.directory.get())||!drop_child_capabilities()||setrlimit(RLIMIT_NPROC,&no_children)||setrlimit(RLIMIT_CORE,&no_core)||setrlimit(RLIMIT_AS,&memory)||setrlimit(RLIMIT_FSIZE,&file_limit))_exit(126);
+            const rlimit no_children{0,0},no_core{0,0},memory{3ULL*1024*1024*1024,3ULL*1024*1024*1024},file_limit{static_cast<rlim_t>(expanded*2),static_cast<rlim_t>(expanded*2)};
+            if(setpgid(0,0)||arm_parent_death_signal()||getppid()!=parent||dup2(null.get(),0)<0||dup2(output.write_end.get(),1)<0||dup2(error.write_end.get(),2)<0||fchdir(scratch.directory.get())||!drop_child_capabilities()||setrlimit(RLIMIT_NPROC,&no_children)||setrlimit(RLIMIT_CORE,&no_core)||setrlimit(RLIMIT_AS,&memory)||setrlimit(RLIMIT_FSIZE,&file_limit))_exit(126);
             for(int fd:allowed)if(fd!=images.front().file.get()&&fcntl(fd,F_SETFD,0)<0)_exit(126);
             if(!close_except(allowed,static_cast<unsigned>(open_limit.rlim_max)))_exit(126);
             fexecve(images.front().file.get(),argv.data(),env);_exit(127);

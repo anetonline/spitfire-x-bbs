@@ -1,4 +1,4 @@
-Spitfire-X BBS 1.0.0b14 public beta
+Spitfire-X BBS 1.0.0b15-rc1 private test build
 
       _________________________________________________________________________
          ___________________                             ___________________
@@ -49,7 +49,7 @@ Spitfire-X BBS 1.0.0b14 public beta
         If you have used SPITFIRE, the caller and Sysop menus should feel
         familiar.
 
-             This README is a short starting point for this public beta.
+             This README is a short starting point for this private test build.
         The Sysop Wiki and configuration reference are under Docs\Sysop.
 
              Windows test programs are unsigned. Verify the supplied archive
@@ -114,7 +114,7 @@ Spitfire-X BBS 1.0.0b14 public beta
 
             Docs\Sysop\wiki.html
 
-             This public beta includes the offline Sysop Wiki,
+             This private test build includes the offline Sysop Wiki,
         configuration reference and search. Keep its pages and other files
         together under Docs\Sysop. You can read and search without an Internet
         connection. More help will be added as the manual grows.

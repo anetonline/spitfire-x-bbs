@@ -12,7 +12,7 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <unistd.h>
 #endif
 
@@ -101,7 +101,7 @@ public:
 #else
                 // Atomic exchange makes concurrent replacement observable: its
                 // exact inode remains at the stage name, never discarded blind.
-                require(syscall(SYS_renameat2,AT_FDCWD,staged.c_str(),AT_FDCWD,target.c_str(),2)==0);
+                require(platform::linux_host::exchange_names(AT_FDCWD,staged.c_str(),AT_FDCWD,target.c_str())==0);
                 displaced=staged;
 #endif
                 published=true;auto old=read(displaced);old.identity=name+"\n"+old.identity;
@@ -114,7 +114,7 @@ public:
 #if defined(_WIN32)
                         require(ReplaceFileW(target.c_str(),displaced.c_str(),staged.c_str(),0,nullptr,nullptr)!=FALSE);
 #else
-                        require(syscall(SYS_renameat2,AT_FDCWD,displaced.c_str(),AT_FDCWD,target.c_str(),2)==0);
+                        require(platform::linux_host::exchange_names(AT_FDCWD,displaced.c_str(),AT_FDCWD,target.c_str())==0);
 #endif
                     }
                     return {false,"Newsletter changed during Save. Original/concurrent content and the draft are retained; check the Display folder before trying again."};
@@ -124,7 +124,7 @@ public:
 #if defined(_WIN32)
                 require(MoveFileExW(staged.c_str(),target.c_str(),MOVEFILE_WRITE_THROUGH)!=FALSE);
 #else
-                require(syscall(SYS_renameat2,AT_FDCWD,staged.c_str(),AT_FDCWD,target.c_str(),1)==0);
+                require(platform::linux_host::rename_without_replacement(AT_FDCWD,staged.c_str(),AT_FDCWD,target.c_str())==0);
 #endif
                 published=true;
                 bool guarded=authorized();try{guarded=guarded&&leaf()==target.filename().string();}catch(...){guarded=false;}

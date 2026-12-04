@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>FreeBSD install and controls | Spitfire-X Sysop Wiki</title>
+ <link rel="stylesheet" href="assets/sysop.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to article</a>
+<aside class="sidebar" aria-label="Wiki navigation">
+ <img class="sidebar-logo" src="images/sfx-about-approved.png" width="1254" height="1254" alt="Spitfire-X BBS bison logo">
+ <a class="brand" href="wiki.html">SPITFIRE-X<span>BBS / SYSOP WIKI</span></a>
+ <form action="search.html" method="get" role="search">
+  <label for="wiki-query">Search this wiki</label>
+  <div class="search-field"><input id="wiki-query" name="q" type="search" maxlength="160" placeholder="Search articles" autocomplete="off"><button type="submit" aria-label="Search">Go</button></div>
+ </form>
+ <nav aria-label="Topics"><p class="nav-heading">CONTENTS</p><a href="wiki.html">Wiki home</a><a href="get-ready.html">Get ready</a>
+<a href="linux-controls.html">Linux browser controls</a>
+<a href="freebsd-controls.html" aria-current="page">FreeBSD install and controls</a>
+<a href="daily-operation.html">Daily operation</a>
+<a href="callers-chat.html">Callers &amp; chat</a>
+<a href="messages-mail.html">Messages &amp; mail</a>
+<a href="files-transfers.html">Files &amp; transfers</a>
+<a href="doors.html">Doors</a>
+<a href="ftn-networks.html">FTN networks</a>
+<a href="maintenance-recovery.html">Maintenance &amp; recovery</a>
+<a href="updates-help.html">Updates &amp; troubleshooting</a>
+<a href="customization-reference.html">Customization &amp; Displays</a>
+<a href="thanks-to.html">Thanks to</a>
+</nav>
+ <p class="sidebar-note">Included with your BBS.<br>Read and search offline.</p>
+</aside>
+<main id="main" tabindex="-1">
+ <div class="page-meta"><span>Spitfire-X documentation</span><span class="status">Sysop wiki</span></div>
+ <article data-search="article"><h1>FreeBSD install and controls</h1>
+ <p class="lead">Install Spitfire-X on FreeBSD, open the Sysop Control Panel, and connect a caller.</p>
+ <h2 id="install">Install a fresh board</h2>
+ <p>The package is built for FreeBSD 15.1 amd64. Use Python 3 and a private directory on local UFS owned by your normal account. Extract the FreeBSD TAR outside the board directory.</p>
+ <p>From the extracted package folder, run the installer and start management.</p>
+ <pre><code>python3 install.py --prefix "$HOME/sfx-freebsd"
+"$HOME/sfx-freebsd/spitfire-x" --print-url</code></pre>
+ <p>Open the one-time link, complete <strong>Set Up Your BBS</strong>, and then choose <strong>Start BBS</strong>. For LAN callers, use the VM's LAN address or <code>0.0.0.0</code> as the caller listen address and choose unused ports. Caller SSH is optional.</p>
+ <h2 id="ssh-panel">Open the Control Panel through SSH</h2>
+ <p>The Control Panel listens on FreeBSD's loopback address. To open it on another computer, forward the same port shown in the launcher URL. Replace <code>PORT</code>, <code>ACCOUNT</code> and <code>HOST</code> with your values.</p>
+ <pre><code>ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT ACCOUNT@HOST</code></pre>
+ <p>Keep the tunnel open and paste the complete one-time URL into your browser. Caller Telnet and SSH use their own ports.</p>
+ <h2 id="upgrade">Upgrade an existing FreeBSD board</h2>
+ <p>Stop callers and close management before the update. Run these commands from the extracted newer FreeBSD package. Use your installed path if it differs.</p>
+ <pre><code>"$HOME/sfx-freebsd/spitfire-x" --stop-management
+python3 install.py --prefix "$HOME/sfx-freebsd" --check
+python3 install.py --prefix "$HOME/sfx-freebsd" --upgrade</code></pre>
+ <p>Read the verified pre-upgrade snapshot path printed by the installer. If you need to undo the upgrade, close management and use <code>install.py --prefix "$HOME/sfx-freebsd" --restore-snapshot SNAPSHOT_FILENAME</code>, using the printed snapshot filename from <code>backup/installer</code>.</p>
+ <h2 id="doors">Starter doors</h2>
+ <p>Fresh boards get SFX Guess a Number under <strong>Main</strong>, NewsWire-X RSS under <strong>Utilities &amp; Tools</strong>, and X-Gate Game Server under <strong>BBS Transporter</strong>. Upgrading preserves your existing door menu. Add any missing entries in the Door controls.</p>
+ <p>SFX Guess and NewsWire-X use native executables, Socket I/O and <code>DOORDROP.INI</code> in the node directory. Set the working folders to <code>doors/sfxguess32</code> and <code>doors/newswire-x-rss</code>, respectively.</p>
+ <pre><code>sfxguess32 --drop "%D/DOORDROP.INI"
+newswire-x-rss --drop "%D/DOORDROP.INI"</code></pre>
+ <p>X-Gate uses RLogin. DOS door support for FreeBSD is in development. The Control Panel launcher covers starting and stopping the board on this platform.</p>
+ <h2 id="transfers">Files and offline mail</h2>
+ <p>Use the File Menu for normal uploads and downloads. For offline mail, use <strong>Message Menu &gt; QWK / Offline Mail</strong> to download a QWK packet or upload a REP reply over ZMODEM. Set your offline reader to the board ID shown by SFX.</p>
+ <p>For day-to-day controls and menu options, see <a href="linux-controls.html">the browser Control Panel guide</a>, <a href="files-transfers.html">Files and transfers</a>, and <a href="messages-mail.html">Messages and offline mail</a>.</p>
+ </article>
+ <footer>Spitfire-X BBS <span aria-hidden="true">/</span> Sysop documentation <a href="#main">Back to top</a></footer>
+</main>
+
+</body>
+</html>

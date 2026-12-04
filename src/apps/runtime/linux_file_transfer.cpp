@@ -12,8 +12,12 @@
 #include <set>
 #include <signal.h>
 #include <stdexcept>
-#include <sys/prctl.h>
+#include "sfx/platform/linux/unix_native.hpp"
 #include <sys/resource.h>
+#if defined(__FreeBSD__)
+#include <sys/capsicum.h>
+#include "sfx_file_helper_hash.hpp"
+#endif
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -27,7 +31,11 @@ namespace app=application;
 namespace host=platform::linux_host;
 using FD=host::FileDescriptor;
 using Direction=file_transfer_detail::Direction;
+#if defined(__FreeBSD__)
+constexpr std::string_view helper_hash=SFX_FREEBSD_FILE_HELPER_SHA256;
+#else
 constexpr std::string_view helper_hash="02991f394251dff2bdee1c5892dfb165df038a126b419e7f246e059d7c8859eb";
+#endif
 void require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
 struct stat status(int fd){struct stat s{};require(fstat(fd,&s)==0,"file_transfer_stat");return s;}
 bool same(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
@@ -147,6 +155,30 @@ bool close_except(const std::vector<int>& allowed,unsigned maximum)noexcept{
     }
     return true;
 }
+#if defined(__FreeBSD__)
+bool enter_file_transfer_sandbox(int executable, int endpoint, int control_directory,
+                                 const std::vector<FD>& payloads, bool sending) noexcept {
+    cap_rights_t rights;
+    if (cap_rights_limit(executable, cap_rights_init(&rights, CAP_FEXECVE)) != 0 ||
+        cap_rights_limit(endpoint, cap_rights_init(&rights, CAP_READ, CAP_WRITE, CAP_EVENT,
+            CAP_GETPEERNAME, CAP_GETSOCKOPT, CAP_FCNTL)) != 0 ||
+        cap_fcntls_limit(endpoint, CAP_FCNTL_GETFL | CAP_FCNTL_SETFL) != 0 ||
+        cap_rights_limit(control_directory, cap_rights_init(&rights, CAP_LOOKUP, CAP_CREATE,
+            CAP_READ, CAP_WRITE, CAP_FSTAT, CAP_FSYNC, CAP_SEEK, CAP_FCNTL)) != 0 ||
+        cap_fcntls_limit(control_directory, CAP_FCNTL_GETFL) != 0)
+        return false;
+    for (const auto& payload : payloads) {
+        if (sending)
+            cap_rights_init(&rights, CAP_READ, CAP_SEEK, CAP_FSTAT, CAP_FCNTL);
+        else
+            cap_rights_init(&rights, CAP_WRITE, CAP_SEEK, CAP_FSTAT, CAP_FSTATFS, CAP_FSYNC, CAP_FCNTL);
+        if (cap_rights_limit(payload.get(), &rights) != 0 ||
+            cap_fcntls_limit(payload.get(), CAP_FCNTL_GETFL) != 0)
+            return false;
+    }
+    return cap_enter() == 0;
+}
+#endif
 bool recover(LinuxFileTransferChannel& channel,std::uint64_t deadline,std::size_t buffered){
     if(!channel.authorized()||(channel.begin_recovery&&!channel.begin_recovery())||buffered>262144)return false;
     const auto began=channel.now();const auto end=std::min(deadline,began+5000);
@@ -201,8 +233,22 @@ LinuxFileTransferResult LinuxFileTransfer::run(Direction direction,const std::ve
         FD null(open("/dev/null",O_RDWR|O_CLOEXEC));require(bool(null),"file_transfer_null");
         std::string option=std::string("--sfx-file-")+(sending?"send":"receive")+(code=='Z'?"-v1":"-v2");
         std::string descriptor=std::to_string(endpoint.get()),protocol_argument(1,code);char program[]="sfxfiletransfer",locale[]="LC_ALL=C";
-        char* arguments[]{program,option.data(),descriptor.data(),code=='Z'?nullptr:protocol_argument.data(),nullptr};char* environment[]{locale,nullptr};
-        std::vector<int> allowed{helper.get(),endpoint.get()};for(const auto& fd:payloads)allowed.push_back(fd.get());std::sort(allowed.begin(),allowed.end());
+        char* environment[]{locale,nullptr};
+        std::vector<int> allowed{helper.get(),endpoint.get()};
+#if defined(__FreeBSD__)
+        auto directory_argument = std::to_string(work->directory.get());
+        char* arguments[]{program,option.data(),descriptor.data(),nullptr,nullptr,nullptr};
+        if (code == 'Z') arguments[3] = directory_argument.data();
+        else {
+            arguments[3] = protocol_argument.data();
+            arguments[4] = directory_argument.data();
+        }
+        allowed.push_back(work->directory.get());
+#else
+        char* arguments[]{program,option.data(),descriptor.data(),code=='Z'?nullptr:protocol_argument.data(),nullptr};
+#endif
+        for(const auto& fd:payloads)allowed.push_back(fd.get());
+        std::sort(allowed.begin(),allowed.end());
         rlimit open_limit{};require(getrlimit(RLIMIT_NOFILE,&open_limit)==0&&open_limit.rlim_max<=1048576&&allowed.back()<static_cast<int>(open_limit.rlim_max),"file_transfer_fd_limit");
         require(channel_.authorized()&&channel_.acquire(),"file_transfer_acquire");leased=true;
         const auto began=channel_.now();auto deadline=began+app::kMessageReceiveTotalMillis;const auto initial=channel_.absolute_deadline();if(initial)deadline=std::min(deadline,initial);
@@ -210,11 +256,17 @@ LinuxFileTransferResult LinuxFileTransfer::run(Direction direction,const std::ve
         Child child;child.pid=fork();require(child.pid>=0,"file_transfer_fork");
         if(child.pid==0){
             const rlimit no_children{0,0},no_core{0,0};
-            if(setpgid(0,0)||prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=supervisor||
-               dup2(null.get(),0)<0||dup2(null.get(),1)<0||dup2(null.get(),2)<0||fchdir(work->directory.get())||
-               !host::drop_child_capabilities()||setrlimit(RLIMIT_NPROC,&no_children)||setrlimit(RLIMIT_CORE,&no_core))_exit(126);
+            if(setpgid(0,0)||host::arm_parent_death_signal()||getppid()!=supervisor||
+               dup2(null.get(),0)<0||dup2(null.get(),1)<0||dup2(null.get(),2)<0||
+               setrlimit(RLIMIT_NPROC,&no_children)||setrlimit(RLIMIT_CORE,&no_core))_exit(126);
+#if !defined(__FreeBSD__)
+            if(fchdir(work->directory.get())||!host::drop_child_capabilities())_exit(126);
+#endif
             for(int fd:allowed)if(fd!=helper.get()&&fcntl(fd,F_SETFD,0)<0)_exit(126);
             if(!close_except(allowed,static_cast<unsigned>(open_limit.rlim_max)))_exit(126);
+#if defined(__FreeBSD__)
+            if(!enter_file_transfer_sandbox(helper.get(),endpoint.get(),work->directory.get(),payloads,sending))_exit(126);
+#endif
             fexecve(helper.get(),arguments,environment);_exit(127);
         }
         endpoint=FD();Queue inbound,outbound;message_receive_detail::ForwardedInput input;file_transfer_detail::OutputLedger output;

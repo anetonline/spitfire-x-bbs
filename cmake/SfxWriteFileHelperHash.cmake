@@ -1,0 +1,8 @@
+if(NOT DEFINED HELPER OR NOT DEFINED OUT)
+    message(FATAL_ERROR "File helper path and hash output are required")
+endif()
+file(SHA256 "${HELPER}" helper_sha256)
+if(NOT DEFINED HASH_MACRO)
+    set(HASH_MACRO SFX_FREEBSD_FILE_HELPER_SHA256)
+endif()
+file(WRITE "${OUT}" "#define ${HASH_MACRO} \"${helper_sha256}\"\n")

@@ -913,25 +913,29 @@ MutationResult SqliteAccountRepository::complete_first_run(
                         "(0,3,1,3,'Utilities & Tools','')",
                         "place initial Door categories on the root menu");
                     entries.step();
-                    if (request.starter_doors_eligible) {
-#ifdef __linux__
-                        constexpr auto platform=application::StarterDoorPlatform::linux_native;
+#if defined(__FreeBSD__)
+                    const auto starters=application::fresh_install_starter_doors(
+                        application::StarterDoorPlatform::linux_native,request.starter_doors_eligible);
 #else
-                        constexpr auto platform=application::StarterDoorPlatform::windows;
+#ifdef __linux__
+                    constexpr auto platform=application::StarterDoorPlatform::linux_native;
+#else
+                    constexpr auto platform=application::StarterDoorPlatform::windows;
 #endif
-                        const auto starters=application::fresh_install_starter_doors(platform);
-                        for (const auto& door:starters) {
-                            const auto bytes=application::encode_door_definition(door);
-                            if(bytes.empty()) return SQLITE_ABORT;
-                            SqliteStatement definition(database,
-                                "INSERT INTO sfx_door_definitions VALUES(?1,?2)",
-                                "create fresh installation starter Door");
-                            definition.bind(1,door.id); definition.bind(2,bytes); definition.step();
-                            SqliteStatement placement(database,
-                                "INSERT INTO sfx_door_entries VALUES(?1,1,0,?1,?2,'')",
-                                "place fresh installation starter Door");
-                            placement.bind(1,door.id); placement.bind(2,door.name); placement.step();
-                        }
+                    const auto starters=request.starter_doors_eligible
+                        ?application::fresh_install_starter_doors(platform):std::vector<application::DoorDefinition>{};
+#endif
+                    for (const auto& door:starters) {
+                        const auto bytes=application::encode_door_definition(door);
+                        if(bytes.empty()) return SQLITE_ABORT;
+                        SqliteStatement definition(database,
+                            "INSERT INTO sfx_door_definitions VALUES(?1,?2)",
+                            "create fresh installation starter Door");
+                        definition.bind(1,door.id); definition.bind(2,bytes); definition.step();
+                        SqliteStatement placement(database,
+                            "INSERT INTO sfx_door_entries VALUES(?1,1,0,?1,?2,'')",
+                            "place fresh installation starter Door");
+                        placement.bind(1,door.id); placement.bind(2,door.name); placement.step();
                     }
                     SqliteStatement revision(database,
                         "UPDATE sfx_door_policy SET revision=revision+1 WHERE singleton_id=1 AND revision=1",
