@@ -27,7 +27,7 @@ enum DoorControlId {
     IDC_DOOR_TABS,IDC_DOOR_CODE,IDC_DOOR_STARTUP,IDC_DOOR_PROGRAM_TYPE,IDC_DOOR_IO,
     IDC_DOOR_SHELL,IDC_DOOR_DROP_FILE,IDC_DOOR_DROP_LOCATION,IDC_DOOR_MULTIPLE,
     IDC_DOOR_CLEANUP,IDC_DOOR_AUTO_EVENT,IDC_DOOR_EVENT_ONLY,IDC_DOOR_DROP_ENCODING,
-    IDC_DOOR_TELNET_HOST,IDC_DOOR_TELNET_PORT,IDC_DOOR_TELNET_TERMINAL,IDC_DOOR_TELNET_TIMEOUT,IDC_DOOR_TELNET_APPLY,IDC_DOOR_BULLETINS,IDC_DOOR_LAST
+    IDC_DOOR_TELNET_HOST,IDC_DOOR_TELNET_PORT,IDC_DOOR_TELNET_TERMINAL,IDC_DOOR_TELNET_TIMEOUT,IDC_DOOR_TELNET_APPLY,IDC_DOOR_BULLETINS,IDC_DOOR_BINARY_IO,IDC_DOOR_LAST
 };
 enum class DoorPage : unsigned { categories, entries, settings, remote, existing, destination, held,
     definitions, category, placement, duplicate, confirm };
@@ -69,7 +69,7 @@ struct DoorEditorState {
     HWND pick{},pick_number{},pick_title{},destination{},destination_number{};
     HWND definitions{},category_name{},category_parent{},category_number{},category_help{};
     HWND execution_mode{},execution_level{},execution_sysop{},find{},find_clear{},advanced_button{},credential_detail{},delete_selected{},delete_current{};
-    HWND tabs{},code{},startup{},program_type{},io{},shell{},drop_file{},drop_location{},multiple{},cleanup{},automatic_event{},event_only{};
+    HWND tabs{},code{},startup{},program_type{},io{},shell{},binary_io{},drop_file{},drop_location{},multiple{},cleanup{},automatic_event{},event_only{};
     HWND drop_encoding{},drop_encoding_label{};
     HWND telnet_host{},telnet_port{},telnet_terminal{},telnet_timeout{};
     bool telnet_helper_dirty{};

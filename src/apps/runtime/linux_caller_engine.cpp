@@ -821,6 +821,11 @@ public:
             record_door(launch.door.id,launch.door.name,"door_entered",app::DoorEnd::returned);
             durable->activity(ready.durable_session_id,{app::CallerActivityKind::door_entered,clock.unix_seconds(),launch.door.name},{});
             auto prefix=terminal.take_binary_input_prefix();clean=false;
+            if(telnet&&launch.door.program.binary_io&&!telnet->negotiate_gateway_binary(prefix.bytes)){
+                clean=true;
+                record_door(launch.door.id,launch.door.name,"door_telnet_binary_unavailable",app::DoorEnd::unavailable);
+                return app::DoorEnd::unavailable;
+            }
             auto program=launch.door;
             if(!center_session.empty()) {
                 if(!netmail_center::configured(program))return app::DoorEnd::authority_lost;

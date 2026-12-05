@@ -12,6 +12,11 @@
                         if(!ssh){telnet_owned=static_cast<AlphaTelnetStream&>(*transport).begin_gateway();if(!telnet_owned){last_menu_outcome=InteractiveStreamOutcome::disconnected;return {};}}
                         struct LocalTransportRestore {Connection& caller;bool telnet;~LocalTransportRestore(){if(telnet&&!static_cast<AlphaTelnetStream&>(*caller.transport).end_gateway()){caller.last_menu_outcome=InteractiveStreamOutcome::disconnected;shutdown(caller.socket.get(),SD_BOTH);}}} transport_restore{*this,telnet_owned};
                         auto prefix=terminal.take_binary_input_prefix();std::uint64_t next_authority{};
+                        if(telnet_owned&&launch.door.program.binary_io&&
+                           !static_cast<AlphaTelnetStream&>(*transport).negotiate_gateway_binary(prefix.bytes)){
+                            record("telnet_binary_unavailable",OperationalOutcome::unavailable);
+                            return DoorEnd::unavailable;
+                        }
                         DoorChannel channel;
                         channel.keyboard=[&]{inactivity.keyboard(GetTickCount64());if(post_login_inactivity)post_login_inactivity->keyboard(GetTickCount64());dismiss_notifications();};
                         channel.read=[&](std::size_t maximum){return ssh?static_cast<AlphaSshStream&>(*transport).read_ready(maximum):static_cast<AlphaTelnetStream&>(*transport).read_ready(maximum);};

@@ -8,7 +8,10 @@ namespace sfx::apps::runtime::web {
 namespace {
 namespace app=application;using Json=nlohmann::json;
 void require(bool yes){if(!yes)throw std::runtime_error("door_request_invalid");}
-void keys(const Json& value,std::initializer_list<const char*> names){require(value.is_object()&&value.size()==names.size());for(const auto* name:names)require(value.contains(name));}
+void keys(const Json& value,std::initializer_list<const char*> names,const char* optional=nullptr){
+    require(value.is_object()&&value.size()==names.size()+(optional&&value.contains(optional)?1:0));
+    for(const auto* name:names)require(value.contains(name));
+}
 unsigned number(const Json& value,unsigned low,unsigned high){require(value.is_number_integer()&&value>=Json(low)&&value<=Json(high));return value.get<unsigned>();}
 bool flag(const Json& value){require(value.is_boolean());return value.get<bool>();}
 std::string text(const Json& value,std::size_t maximum,bool empty=false){require(value.is_string());auto result=value.get<std::string>();require(app::valid_door_text(result,maximum,empty));return result;}
@@ -37,7 +40,7 @@ Json door_editor_page(const app::DoorCatalog& c,unsigned id,std::string_view op)
     const auto& p=d.program;const auto& r=d.rlogin;
     const auto command=d.kind==app::DoorExecutionKind::local?p.command_line:d.kind==app::DoorExecutionKind::telnet?sfx::config_ui::format_door_command(d.telnet):sfx::config_ui::format_door_command(r);
     Json entry={{"id",id},{"name",d.name},{"code",d.code},{"enabled",d.enabled},{"access",requirements(app::DoorRequirements{d.security_mode,d.security_level,d.sysop_only})},{"execution",requirements(d.execution)},
-        {"command",command},{"startup_directory",p.startup_directory},{"cleanup_command",p.cleanup_command},{"program_type",static_cast<unsigned>(p.type)},{"io",static_cast<unsigned>(p.io)},{"command_shell",p.command_shell},{"drop_file",static_cast<unsigned>(p.drop_file)},{"drop_location",static_cast<unsigned>(p.drop_location)},{"doordrop_utf8",p.doordrop_utf8},
+        {"command",command},{"startup_directory",p.startup_directory},{"cleanup_command",p.cleanup_command},{"program_type",static_cast<unsigned>(p.type)},{"io",static_cast<unsigned>(p.io)},{"command_shell",p.command_shell},{"binary_io",p.binary_io},{"drop_file",static_cast<unsigned>(p.drop_file)},{"drop_location",static_cast<unsigned>(p.drop_location)},{"doordrop_utf8",p.doordrop_utf8},
         {"allow_multiple",d.allow_multiple},{"automatic_event",static_cast<unsigned>(d.automatic_event)},{"event_only",d.event_only},{"authentication",static_cast<unsigned>(r.authentication)},{"caller_password",r.prompt_credential},{"salt",r.salt},{"banner",r.banner},{"password",""},{"pepper",""},{"clear_password",false},{"clear_pepper",false}};
     return {{"revision",std::to_string(c.revision)},{"operation",op},{"entry",entry},{"saved_password",!r.protected_credential.empty()},{"saved_pepper",!r.protected_pepper.empty()}};
 }
@@ -45,13 +48,14 @@ app::DoorConfigurationChange door_catalog_update(Json& value,const app::DoorCata
     struct Wipe{Json& v;~Wipe(){wipe_secrets(v);}}wipe{value};
     keys(value,{"revision","operation","action","entry"});app::DoorConfigurationChange change;change.expected_revision=revision(value.at("revision"));require(change.expected_revision==catalog.revision);change.operation=operation(value.at("operation"));const auto action=text(value.at("action"),32);const auto& e=value.at("entry");
     if(action=="door"){
-        keys(e,{"id","name","code","enabled","access","execution","command","startup_directory","cleanup_command","program_type","io","command_shell","drop_file","drop_location","doordrop_utf8","allow_multiple","automatic_event","event_only","authentication","caller_password","salt","banner","password","pepper","clear_password","clear_pepper"});
+        keys(e,{"id","name","code","enabled","access","execution","command","startup_directory","cleanup_command","program_type","io","command_shell","drop_file","drop_location","doordrop_utf8","allow_multiple","automatic_event","event_only","authentication","caller_password","salt","banner","password","pepper","clear_password","clear_pepper"},"binary_io");
         const auto id=number(e.at("id"),0,999);change.action=app::DoorConfigurationAction::save_door;change.create_only=id==0;auto& d=change.door;
         if(id){const auto* saved=app::find_door(catalog,static_cast<app::DoorId>(id));require(saved!=nullptr);d=*saved;}else{const auto next=app::next_unused_door_id(catalog);require(next.has_value());d.id=*next;}
         d.name=text(e.at("name"),64);d.code=text(e.at("code"),16,true);if(d.code.empty())d.code=app::suggest_door_code(catalog,d.name,d.id);d.code=app::effective_door_code(d);d.enabled=flag(e.at("enabled"));
         const auto access=requirements(e.at("access"));d.security_mode=access.mode;d.security_level=access.level;d.sysop_only=access.sysop_only;d.execution=requirements(e.at("execution"));
         auto& p=d.program;p.startup_directory=text(e.at("startup_directory"),4096,true);p.cleanup_command=text(e.at("cleanup_command"),4096,true);p.type=static_cast<app::DoorProgramType>(number(e.at("program_type"),0,1));p.io=static_cast<app::DoorIo>(number(e.at("io"),0,4));p.command_shell=flag(e.at("command_shell"));p.drop_file=static_cast<app::DoorDropFile>(number(e.at("drop_file"),0,14));p.drop_location=static_cast<app::DoorDropLocation>(number(e.at("drop_location"),0,2));p.doordrop_utf8=flag(e.at("doordrop_utf8"));
         d.allow_multiple=flag(e.at("allow_multiple"));d.automatic_event=static_cast<app::DoorAutomaticEvent>(number(e.at("automatic_event"),0,2));d.event_only=flag(e.at("event_only"));
+        if(e.contains("binary_io"))p.binary_io=flag(e.at("binary_io"));
         const auto command=text(e.at("command"),4096,true);const auto first=command.find_first_not_of(" \t");const auto trimmed=first==command.npos?std::string{}:command.substr(first);const auto builtin=[&](std::string_view name){return trimmed==name||(trimmed.size()>name.size()&&trimmed.compare(0,name.size(),name)==0&&(trimmed[name.size()]==' '||trimmed[name.size()]=='\t'));};
         // Remote passwords only use the board-key envelope. No ciphertext comes from the browser.
         require(e.at("password").is_string()&&e.at("pepper").is_string());const auto& password=e.at("password").get_ref<const std::string&>();const auto& pepper=e.at("pepper").get_ref<const std::string&>();require(app::valid_door_text(password,127,true)&&app::valid_door_text(pepper,127,true));

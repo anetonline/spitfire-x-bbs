@@ -33,9 +33,31 @@ public:
         text_cr_pending_=false;
         gateway_mode_=true;return true;
     }
+    bool negotiate_gateway_binary(std::vector<std::uint8_t>& prefix) {
+        if(!gateway_mode_)return false;
+        request_local_binary_=restore_local_binary_=!local_binary_enabled_;
+        request_remote_binary_=restore_remote_binary_=!remote_binary_enabled_;
+        if(request_local_binary_)queue_control(kTelnetWill,0);
+        if(request_remote_binary_)queue_control(kTelnetDo,0);
+        const auto deadline=net::monotonic_millis()+2000;
+        using O=application::InteractiveStreamOutcome;
+        while(!local_binary_enabled_ || !remote_binary_enabled_){
+            if(binary_refused_ || net::monotonic_millis()>=deadline || prefix.size()>=4096)return false;
+            auto input=read_ready(4096-prefix.size());
+            if(input.outcome!=O::completed && input.outcome!=O::timed_out)return false;
+            prefix.insert(prefix.end(),input.bytes.begin(),input.bytes.end());
+            if(input.outcome==O::timed_out)std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        gateway_binary_ready_=true;
+        return true;
+    }
     application::InteractiveStreamWriteResult write_ready(std::string_view bytes){
-        if(!gateway_mode_)return {application::InteractiveStreamOutcome::failed,0};
-        const auto result=binary_write(bytes);if(result.bytes_written&&output_observer_)output_observer_(bytes.substr(0,result.bytes_written));return result;
+        if(!gateway_mode_ || (gateway_binary_ready_ && (!local_binary_enabled_ || !remote_binary_enabled_)))
+            return {application::InteractiveStreamOutcome::failed,0};
+        const auto result=binary_write(bytes);
+        if(result.outcome==application::InteractiveStreamOutcome::disconnected)gateway_peer_closed_=true;
+        if(result.bytes_written&&output_observer_)output_observer_(bytes.substr(0,result.bytes_written));
+        return result;
     }
     bool finish_gateway_output() noexcept {
         if(!gateway_mode_)return false;
@@ -57,7 +79,19 @@ public:
     }
     bool end_gateway() noexcept {
         if(!gateway_mode_)return false;
-        const bool synchronized=finish_gateway_output();
+        const bool peer_closed=gateway_peer_closed_&&(gateway_binary_ready_||restore_local_binary_||restore_remote_binary_);
+        if(restore_local_binary_ && (local_binary_enabled_ || request_local_binary_)){
+            if(!peer_closed)queue_control(kTelnetWont,0);
+            local_binary_enabled_=false;
+        }
+        if(restore_remote_binary_ && (remote_binary_enabled_ || request_remote_binary_)){
+            if(!peer_closed)queue_control(kTelnetDont,0);
+            remote_binary_enabled_=false;
+        }
+        request_local_binary_=request_remote_binary_=false;
+        restore_local_binary_=restore_remote_binary_=false;
+        gateway_binary_ready_=binary_refused_=gateway_peer_closed_=false;
+        const bool synchronized=peer_closed||finish_gateway_output();
         const bool restored=net::set_nonblocking(socket_,false);gateway_mode_=false;return restored&&synchronized;
     }
     application::InteractiveStreamReadResult read_ready(std::size_t maximum_bytes) override {
@@ -65,14 +99,23 @@ public:
         if(!maximum_bytes || maximum_bytes>application::kInteractiveStreamMaximumReadBytes)return {O::failed,{}};
         if(stopping_.load())return {O::shutdown_requested,{}};
         const auto control=flush_control();
-        if(control!=O::completed && control!=O::timed_out)return {control,{}};
+        if(control!=O::completed && control!=O::timed_out){
+            if(control==O::disconnected)gateway_peer_closed_=true;
+            return {control,{}};
+        }
         // Only the file pump calls this while it exclusively owns the stream.
         // A socket receive timeout is not a multiplexing primitive: blocking
         // here starves helper output/ACKs on the other side of the same pump.
         const auto selected=net::readable_now(socket_);
-        if(selected==net::socket_error)return {O::disconnected,{}};
+        if(selected==net::socket_error){
+            gateway_peer_closed_=true;
+            return {O::disconnected,{}};
+        }
         if(!selected)return {O::timed_out,{}};
-        return read_some(maximum_bytes);
+        auto input=read_some(maximum_bytes);
+        if(input.outcome==O::disconnected)gateway_peer_closed_=true;
+        if(gateway_binary_ready_ && (!local_binary_enabled_ || !remote_binary_enabled_))return {O::failed,{}};
+        return input;
     }
     bool message_binary_mode(bool value) noexcept {
         const std::uint32_t receive=value?100:250,send_timeout=value?100:5000;
@@ -118,7 +161,7 @@ public:
                 if (received == net::socket_error) {
                     if (net::retry_receive_error() &&
                         !stopping_.load()) {
-                        if (menu_polling_)
+                        if (menu_polling_ || gateway_mode_)
                             return {application::InteractiveStreamOutcome::timed_out, {}};
                         continue;
                     }
@@ -143,7 +186,7 @@ public:
                 }
                 if(flushed==application::InteractiveStreamOutcome::timed_out)
                     return {flushed,{}};
-                if (menu_polling_)
+                if (menu_polling_ || gateway_mode_)
                     return {application::InteractiveStreamOutcome::timed_out, {}};
             }
         } catch (...) {
@@ -202,6 +245,9 @@ private:
     // RFC 856 option state is independent of the local transfer/Door lease.
     // Agreeing to BINARY must not seize the stream from ordinary menus.
     bool local_binary_enabled_{},remote_binary_enabled_{};
+    bool request_local_binary_{},request_remote_binary_{};
+    bool restore_local_binary_{},restore_remote_binary_{};
+    bool gateway_binary_ready_{},binary_refused_{},gateway_peer_closed_{};
     std::array<char,8192> control_bytes_{};
     std::size_t control_offset_{},control_size_{};
     bool control_failed_{};
@@ -294,14 +340,24 @@ private:
             case InputState::option:
                 if(byte==0){
                     if(option_command_==kTelnetDo && !local_binary_enabled_){
-                        local_binary_enabled_=true;queue_control(kTelnetWill,0);
+                        local_binary_enabled_=true;
+                        if(!request_local_binary_)queue_control(kTelnetWill,0);
+                        request_local_binary_=false;
                     }else if(option_command_==kTelnetDont && local_binary_enabled_){
                         local_binary_enabled_=false;queue_control(kTelnetWont,0);
                     }else if(option_command_==kTelnetWill && !remote_binary_enabled_){
                         text_cr_pending_=false;
-                        remote_binary_enabled_=true;queue_control(kTelnetDo,0);
+                        remote_binary_enabled_=true;
+                        if(!request_remote_binary_)queue_control(kTelnetDo,0);
+                        request_remote_binary_=false;
                     }else if(option_command_==kTelnetWont && remote_binary_enabled_){
                         remote_binary_enabled_=false;queue_control(kTelnetDont,0);
+                    }
+                    if(option_command_==kTelnetDont && request_local_binary_){
+                        request_local_binary_=false;binary_refused_=true;
+                    }
+                    if(option_command_==kTelnetWont && request_remote_binary_){
+                        request_remote_binary_=false;binary_refused_=true;
                     }
                 }
                 if (!binary_mode_ && byte==24 && option_command_==kTelnetWill && !terminal_requested_) {
