@@ -300,6 +300,7 @@ std::optional<DoorMenuExit> run_door_session(const DoorSessionPorts& p){
 #if defined(__FreeBSD__)
             *outcome==DoorEnd::unavailable&&launch.value->door.program.type==DoorProgramType::dos?"The FreeBSD DOS door component is missing.":
 #endif
+            *outcome==DoorEnd::unavailable&&launch.value->door.program.binary_io?"This Door requires Telnet BINARY in both directions.":
             *outcome==DoorEnd::unavailable?"This Door's program support is unavailable on this host.":
             *outcome==DoorEnd::launch_failed?"The Door could not be started. You are back in "+path.back().name+".":
             *outcome==DoorEnd::returned||*outcome==DoorEnd::escaped||*outcome==DoorEnd::operator_terminated?"Returned from "+launch.value->door.name+".":"The Door session ended. You are back in "+path.back().name+".";

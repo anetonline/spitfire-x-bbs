@@ -297,7 +297,7 @@ app::DoorProgramResult run_alpha_local_door(const Path& root,const std::wstring&
         else handles={input.child.get(),output.child.get(),error.child.get()};
         const auto title=socket_io?wide(door.name)+L" - SFX Node "+std::to_wstring(caller.node):std::wstring{};
         start(child,executable,startup,environment(node,drops.environment),input.child.get(),output.child.get(),error.child.get(),handles,title);launched=true;input.child.reset();output.child.reset();error.child.reset();socket_child.close();
-        std::string to_game,to_caller;DoorKeys keys{discard_lf};keys.append(prefix,to_game);bool output_closed=false;std::uint64_t drain{},blocked_input{},blocked_output{},socket_closed_at{};
+        std::string to_game,to_caller;DoorKeys keys{discard_lf,door.program.binary_io};keys.append(prefix,to_game);bool output_closed=false;std::uint64_t drain{},blocked_input{},blocked_output{},socket_closed_at{};
         result.end=app::DoorEnd::returned;
         for(;;){
             const auto now=GetTickCount64();if(auto stop=channel.stop()){result.end=*stop;break;}

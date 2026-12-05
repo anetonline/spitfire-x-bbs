@@ -44,14 +44,14 @@ DosCommand dos_command(std::string expanded,const Path& startup,bool shell){
     require(expanded.size()<=120&&std::all_of(expanded.begin(),expanded.end(),[](unsigned char c){return c>=32&&c<127;}),"door_dos_command_exceeds_120_ascii_bytes");result.line=std::move(expanded);return result;
 }
 struct DoorKeys {
-    bool discard_lf{},escape{},escaped{};std::uint64_t escape_at{};
+    bool discard_lf{},binary{},escape{},escaped{};std::uint64_t escape_at{};
     // Allow a human-paced second key, including over a delayed caller link.
     // Ctrl-] twice still forwards one literal byte immediately.
     void expire(std::string& out){if(escape&&GetTickCount64()-escape_at>=2000){out+=char(29);escape=false;}}
     void append(const std::vector<std::uint8_t>& bytes,std::string& out){expire(out);for(const auto c:bytes){
         if(discard_lf){discard_lf=false;if(c==10)continue;}
         if(escape){escape=false;if(c=='d'||c=='D'){escaped=true;return;}out+=char(29);if(c==29)continue;}
-        else if(c==29){escape=true;escape_at=GetTickCount64();continue;}out+=static_cast<char>(c);
+        else if(!binary&&c==29){escape=true;escape_at=GetTickCount64();continue;}out+=static_cast<char>(c);
     }}
 };
 void private_write(Pipe& pipe,const std::vector<std::uint8_t>& bytes,const app::DoorChannel& channel){

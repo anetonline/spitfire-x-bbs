@@ -6,7 +6,7 @@
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "2862EAE7CD1ECC716949BC336210F9CF9D0E35A7BC7A8B01117F5092D8B91AE6"
+      "sha256": "C3AD326909B0796041A19A7547D93D390B4773F0D31951E713929B11E4822F2D"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -34,7 +34,7 @@
     },
     {
       "path": "docs/sysop/doors.html",
-      "sha256": "A16FABB8AF134A15CC43E3B6E4EFBEA2538F62991FEF06C9D5D255E20C2A569A"
+      "sha256": "182690B27B18D9A2B118D1B8F31BAE96B6F04D54629EC9ABBFF535D443F49D75"
     },
     {
       "path": "docs/sysop/external-binkd-profile.html",
@@ -66,7 +66,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "8A05179901DE0BFA71699BCC05BFBDA75938B84F24EE648F5CA6E31BBC3468C4"
+      "sha256": "7BE37B09001BE9E5BE592D40771E6BCCDBBBF6E3D5452CC72CE5FD19BEA52A23"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",

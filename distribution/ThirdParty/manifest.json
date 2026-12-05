@@ -143,7 +143,7 @@
     {
       "path": "distribution/windows/THIRD_PARTY.txt",
       "destination": "Docs/ThirdParty/THIRD_PARTY.txt",
-      "sha256": "86E54C9142414EAE5B18A03B5D26A0FF902A4A9D1628A5532F8914DD04836415"
+      "sha256": "D4CBD499D052CDA76C59415091E2D2D8E84ACDB5FAAA2A57B09BCB9E3DAF4804"
     },
     {
       "path": "distribution/ThirdParty/notices/Moebius-CP437-NOTICE.txt",

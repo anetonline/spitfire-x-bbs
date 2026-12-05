@@ -118,7 +118,36 @@ void spawn(Child& child,Fd& program,Fd& cwd,std::vector<std::string>& args,std::
     child_proof.reset();const auto until=Clock::now()+std::chrono::seconds(5);int error_code{};
     for(;;){const auto n=read(proof.parent.get(),&error_code,sizeof(error_code));if(n==0){child.started=true;return;}if(n>0)throw std::runtime_error("door_exec_failed_"+std::to_string(error_code));need(errno==EAGAIN||errno==EINTR,"door_exec_status_failed");need(Clock::now()<until,"door_exec_status_timeout");std::this_thread::sleep_for(std::chrono::milliseconds(2));}
 }
-struct Keys {bool discard{},escape{};Time since{};bool append(const std::vector<std::uint8_t>& b,std::string& out){for(auto c:b){if(discard){discard=false;if(c=='\n')continue;}if(escape){escape=false;if(c=='d'||c=='D')return false;out+='\x1d';if(c==0x1d)continue;}else if(c==0x1d){escape=true;since=Clock::now();continue;}out+=static_cast<char>(c);}return true;}void flush(std::string& out){if(escape&&Clock::now()-since>std::chrono::milliseconds(500)){out+='\x1d';escape=false;}}};
+struct Keys {
+    bool discard_lf{},binary{},escape{};
+    Time since{};
+    bool append(const std::vector<std::uint8_t>& bytes,std::string& out) {
+        for(auto byte:bytes){
+            if(discard_lf){
+                discard_lf=false;
+                if(byte=='\n')continue;
+            }
+            if(escape){
+                escape=false;
+                if(byte=='d'||byte=='D')return false;
+                out+='\x1d';
+                if(byte==0x1d)continue;
+            }else if(!binary&&byte==0x1d){
+                escape=true;
+                since=Clock::now();
+                continue;
+            }
+            out+=static_cast<char>(byte);
+        }
+        return true;
+    }
+    void flush(std::string& out) {
+        if(escape&&Clock::now()-since>std::chrono::milliseconds(500)){
+            out+='\x1d';
+            escape=false;
+        }
+    }
+};
 #if !defined(__FreeBSD__)
 std::string config_path(const fs::path& path){const auto s=path.string();need(s.find_first_of(" \t\r\n\"\\")==s.npos,"door_dosemu_mapping_requires_simple_absolute_paths");return s;}
 #endif
@@ -209,7 +238,7 @@ app::DoorProgramResult launch(const fs::path& startup,const fs::path& node,const
         const int in=pty?duplex.child.get():input.child.get(),out=pty?duplex.child.get():output.child.get();
         spawn(child,program,cwd,args,environment,in,out,error.child.get(),socket_io?duplex.child.get():-1);started=true;input.child.reset();output.child.reset();error.child.reset();if(!serial_pty)duplex.child.reset();
         const int reader=(socket_io||pty||serial_pty)?duplex.parent.get():output.parent.get(),writer=(socket_io||pty||serial_pty)?duplex.parent.get():input.parent.get();
-        std::string to_game,to_caller;Keys keys{discard};if(!keys.append(prefix,to_game)){result.end=app::DoorEnd::escaped;}else result.end=app::DoorEnd::returned;
+        std::string to_game,to_caller;Keys keys{discard,door.program.binary_io};if(!keys.append(prefix,to_game)){result.end=app::DoorEnd::escaped;}else result.end=app::DoorEnd::returned;
         bool closed{},exited{};Time exit_at{},blocked=Clock::now(),next_serial_byte{};const auto cleanup_limit=Clock::now()+std::chrono::seconds(30);
         for(;;){
             if(result.end==app::DoorEnd::escaped)break;

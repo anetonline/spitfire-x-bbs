@@ -67,6 +67,7 @@ struct DoorProgram {
     DoorDropFile drop_file{DoorDropFile::none};
     DoorDropLocation drop_location{DoorDropLocation::node};
     bool doordrop_utf8{};
+    bool binary_io{};
 };
 struct DoorDefinition {
     DoorId id{};

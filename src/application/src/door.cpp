@@ -189,6 +189,7 @@ bool valid_door_definition(const DoorDefinition& d) noexcept {
         (d.code.empty()||valid_door_code(d.code)) && static_cast<unsigned>(d.kind)<=2 && valid_telnet_target(d.telnet,true) &&
         static_cast<unsigned>(p.type)<=1 && static_cast<unsigned>(p.io)<=4 &&
         (p.type==DoorProgramType::dos?p.io!=DoorIo::socket:(p.io==DoorIo::standard||p.io==DoorIo::socket)) &&
+        (!p.binary_io || (d.kind==DoorExecutionKind::local && p.type==DoorProgramType::native && p.io==DoorIo::socket)) &&
         valid_door_text(p.startup_directory,1024,true) && valid_door_text(p.command_line,4096,true) &&
         valid_door_text(p.cleanup_command,4096,true) && static_cast<unsigned>(p.drop_file)<=14 &&
         (p.drop_file!=DoorDropFile::doordrop_ini || p.drop_location!=DoorDropLocation::startup || !d.allow_multiple) &&
@@ -318,8 +319,10 @@ struct Reader {
 };
 void put_requirements(Writer& w,const DoorRequirements& p){w.number(static_cast<unsigned>(p.mode));w.number(p.level);w.number(p.sysop_only);}
 DoorRequirements get_requirements(Reader& r){return {static_cast<DoorSecurityMode>(r.small(2)),r.small(),r.flag()};}
-bool needs_doordrop_version(const DoorDefinition& d) {
-    return d.program.drop_file == DoorDropFile::doordrop_ini || d.program.doordrop_utf8;
+unsigned door_definition_version(const DoorDefinition& d) {
+    if(d.program.binary_io)return 6;
+    if(d.kind==DoorExecutionKind::telnet||!d.telnet.host.empty())return 5;
+    return d.program.drop_file==DoorDropFile::doordrop_ini||d.program.doordrop_utf8?4:3;
 }
 void put(Writer& w,const DoorDefinition& d,std::uint64_t version){
     w.number(d.id);w.text(d.name);w.number(d.enabled);w.number(static_cast<unsigned>(d.security_mode));w.number(d.security_level);w.number(d.sysop_only);
@@ -332,6 +335,7 @@ void put(Writer& w,const DoorDefinition& d,std::uint64_t version){
     w.number(d.allow_multiple);w.number(static_cast<unsigned>(d.automatic_event));w.number(d.event_only);
     if (version >= 4) w.number(p.doordrop_utf8);
     if(version>=5){w.text(d.telnet.host);w.number(d.telnet.port);w.text(d.telnet.terminal_type);w.number(d.telnet.connection_timeout_seconds);}
+    if(version>=6)w.number(p.binary_io);
 }
 DoorDefinition get(Reader& r,std::uint64_t version){
     DoorDefinition d;d.id=r.small();d.name=r.text(64);d.enabled=r.flag();d.security_mode=static_cast<DoorSecurityMode>(r.small(2));d.security_level=r.small();d.sysop_only=r.flag();
@@ -346,30 +350,31 @@ DoorDefinition get(Reader& r,std::uint64_t version){
         d.allow_multiple=r.flag();d.automatic_event=static_cast<DoorAutomaticEvent>(r.small(2));d.event_only=r.flag();
         if (version >= 4) p.doordrop_utf8 = r.flag();
         if(version>=5){d.telnet.host=r.text(253);d.telnet.port=r.small(65535);d.telnet.terminal_type=r.text(127);d.telnet.connection_timeout_seconds=r.small(120);}
+        if(version>=6)p.binary_io=r.flag();
     }else d.code=effective_door_code(d);
     return d;
 }
 }
 std::vector<std::uint8_t> encode_door_definition(const DoorDefinition& d){
     if(!valid_door_definition(d))return {};
-    const auto version = d.kind==DoorExecutionKind::telnet||!d.telnet.host.empty()?5u:needs_doordrop_version(d)?4u:3u;
+    const auto version = door_definition_version(d);
     Writer w;w.number(version);put(w,d,version);return w.b;
 }
 std::optional<DoorDefinition> decode_door_definition(const std::vector<std::uint8_t>& b){
     if(b.size()>32768)return std::nullopt;
-    Reader r{b};const auto version=r.number();if(version<1||version>5)return std::nullopt;auto d=get(r,version);
+    Reader r{b};const auto version=r.number();if(version<1||version>6)return std::nullopt;auto d=get(r,version);
     return r.ok&&r.p==b.size()&&valid_door_definition(d)?std::optional<DoorDefinition>(std::move(d)):std::nullopt;
 }
 std::vector<std::uint8_t> encode_door_catalog(const DoorCatalog& c){
     if(!validate_door_catalog(c).valid())return {};
-    const auto version = std::any_of(c.doors.begin(),c.doors.end(),[](const auto& d){return d.kind==DoorExecutionKind::telnet||!d.telnet.host.empty();})?5u:std::any_of(c.doors.begin(),c.doors.end(),needs_doordrop_version)?4u:3u;
+    unsigned version=3;for(const auto& door:c.doors)version=std::max(version,door_definition_version(door));
     Writer w;w.number(version);w.number(static_cast<std::uint64_t>(c.revision));w.number(c.doors.size());for(const auto& d:c.doors)put(w,d,version);
     w.number(c.menus.size());for(const auto& m:c.menus){w.number(m.id);w.text(m.name);put_requirements(w,m.access);put_requirements(w,m.execution);}
     w.number(c.entries.size());for(const auto& e:c.entries){w.number(e.menu);w.number(e.number);w.number(static_cast<unsigned>(e.kind));w.number(e.target);w.text(e.title);w.text(e.description);}return w.b;
 }
 std::optional<DoorCatalog> decode_door_catalog(const std::vector<std::uint8_t>& b){
     if(b.size()>48U*1024U*1024U)return std::nullopt;
-    Reader r{b};const auto version=r.number();if(version<1||version>5)return std::nullopt;DoorCatalog c;c.menus.clear();auto rev=r.number();
+    Reader r{b};const auto version=r.number();if(version<1||version>6)return std::nullopt;DoorCatalog c;c.menus.clear();auto rev=r.number();
     if(rev>static_cast<std::uint64_t>(INT64_MAX))return std::nullopt;
     c.revision=static_cast<std::int64_t>(rev);
     auto n=r.number();if(n>999)return std::nullopt;for(std::uint64_t i=0;i<n&&r.ok;++i)c.doors.push_back(get(r,version));

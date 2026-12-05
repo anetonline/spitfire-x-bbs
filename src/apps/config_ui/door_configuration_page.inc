@@ -97,6 +97,11 @@ void door_drop_encoding_visibility(const DoorEditorState& d) {
         door_drop_value(d)==static_cast<unsigned>(app::DoorDropFile::doordrop_ini);
     ShowWindow(d.drop_encoding_label,visible?SW_SHOW:SW_HIDE);
     ShowWindow(d.drop_encoding,visible?SW_SHOW:SW_HIDE);
+    const auto io_row=SendMessageW(d.io,CB_GETCURSEL,0,0);
+    const bool binary=d.editing() && d.selected_tab==0 && !door_remote_options(d) &&
+        SendMessageW(d.program_type,CB_GETCURSEL,0,0)==1 && io_row!=CB_ERR &&
+        SendMessageW(d.io,CB_GETITEMDATA,io_row,0)==static_cast<unsigned>(app::DoorIo::socket);
+    ShowWindow(d.binary_io,binary?SW_SHOW:SW_HIDE);
 }
 std::optional<app::DoorCatalog> load_door_catalog(State& s){
 #ifdef SFX_ALPHA_TEST_AUTOMATION
@@ -242,6 +247,7 @@ void load_door_fields(State& s){
     door_set(d.command_line,item.kind==app::DoorExecutionKind::telnet?sfx::config_ui::format_door_command(item.telnet):item.kind==app::DoorExecutionKind::rlogin?sfx::config_ui::format_door_command(t):item.program.command_line);door_check(d.enabled,item.enabled);door_set(d.host,t.host);door_set_number(d.port,t.port);
     door_set(d.startup,item.program.startup_directory);SendMessageW(d.program_type,CB_SETCURSEL,static_cast<unsigned>(item.program.type),0);door_io_choices(d,item.program.io);
     door_check(d.shell,item.program.command_shell);door_drop_choices(d,item.program.drop_file);SendMessageW(d.drop_location,CB_SETCURSEL,static_cast<unsigned>(item.program.drop_location),0);
+    door_check(d.binary_io,item.program.binary_io);
     SendMessageW(d.drop_encoding,CB_SETCURSEL,item.program.doordrop_utf8?1:0,0);
     door_check(d.multiple,item.allow_multiple);door_set(d.cleanup,item.program.cleanup_command);SendMessageW(d.automatic_event,CB_SETCURSEL,static_cast<unsigned>(item.automatic_event),0);door_check(d.event_only,item.event_only);
     d.selected_tab=0;d.suggest_code=false;TabCtrl_SetCurSel(d.tabs,0);
@@ -462,6 +468,8 @@ bool save_door_configuration_page(State& s){
     item.program.type=static_cast<app::DoorProgramType>(SendMessageW(d.program_type,CB_GETCURSEL,0,0));
     item.program.io=static_cast<app::DoorIo>(SendMessageW(d.io,CB_GETITEMDATA,SendMessageW(d.io,CB_GETCURSEL,0,0),0));
     item.program.command_shell=door_checked(d.shell);
+    item.program.binary_io=!door_remote_options(d)&&item.program.type==app::DoorProgramType::native&&
+        item.program.io==app::DoorIo::socket&&door_checked(d.binary_io);
     const auto drop_value=door_drop_value(d);
     if(drop_value<0||drop_value>static_cast<unsigned>(app::DoorDropFile::doordrop_ini))return door_problem(s,d.drop_file,L"Choose a Drop File Type.");
     item.program.drop_file=static_cast<app::DoorDropFile>(drop_value);
@@ -591,8 +599,8 @@ bool door_configuration_command(State& s,UINT id,UINT notification){
     if(id==IDC_DOOR_NAME&&notification==EN_KILLFOCUS&&d.suggest_code&&d.catalog){const auto previous=d.populating;d.populating=true;door_set(d.code,app::suggest_door_code(*d.catalog,door_text(d.name),d.door));d.populating=previous;return true;}
     if(id==IDC_DOOR_COMMAND_LINE&&notification==EN_CHANGE){d.telnet_helper_dirty=false;SetWindowTextW(d.advanced_button,door_telnet_options(d)?L"Telnet Options":L"RLogin Options");ShowWindow(d.advanced_button,d.editing()&&door_remote_options(d)?SW_SHOW:SW_HIDE);return true;}
     if(id==IDC_DOOR_COMMAND_LINE&&notification==EN_KILLFOCUS){door_access_controls(s);if(d.advanced&&!door_remote_options(d)){d.advanced=false;door_show_view(s,d.view);}return true;}
-    if(id==IDC_DOOR_PROGRAM_TYPE&&notification==CBN_SELCHANGE){door_io_choices(d,app::DoorIo::fossil_or_uart);return true;}
-    if(id==IDC_DOOR_DROP_FILE&&notification==CBN_SELCHANGE){door_drop_encoding_visibility(d);return true;}
+    if(id==IDC_DOOR_PROGRAM_TYPE&&notification==CBN_SELCHANGE){door_io_choices(d,app::DoorIo::fossil_or_uart);door_drop_encoding_visibility(d);return true;}
+    if((id==IDC_DOOR_IO||id==IDC_DOOR_DROP_FILE)&&notification==CBN_SELCHANGE){door_drop_encoding_visibility(d);return true;}
     if(id==IDC_DOOR_OPEN){door_open_category(s);return true;}
     if(id==IDC_DOOR_TREE&&notification==LBN_DBLCLK){door_open_category(s);return true;}
     if(id==IDC_DOOR_EDIT){if(d.view==DoorPage::definitions)return door_configuration_command(s,IDC_DOOR_ALL_LIST,LBN_DBLCLK);return door_configuration_command(s,IDC_DOOR_CATEGORY_EDIT,BN_CLICKED);}
@@ -686,7 +694,8 @@ void create_door_configuration_page(State& s){
     d.advanced_button=add(basic,L"BUTTON",L"RLogin options...",WS_TABSTOP|BS_PUSHBUTTON,340,344,166,24,IDC_DOOR_ADVANCED);
     d.program_type=combo(basic,L"Program Type",12,404,236,IDC_DOOR_PROGRAM_TYPE,{L"DOS program",L"Native program"});
     d.io=combo(basic,L"I/O Method",266,404,240,IDC_DOOR_IO,{});
-    d.shell=check(basic,L"Run using command shell",12,460,494,IDC_DOOR_SHELL);
+    d.shell=check(basic,L"Run using command shell",12,460,236,IDC_DOOR_SHELL);
+    d.binary_io=check(basic,L"Binary I/O (use the Door to quit)",266,460,240,IDC_DOOR_BINARY_IO);
     d.drop_file=combo(basic,L"Drop File Type",12,500,236,IDC_DOOR_DROP_FILE,{});door_drop_choices(d,app::DoorDropFile::none);
     const auto encoding_label=tab_begin();
     d.drop_encoding=combo(basic,L"DOORDROP.INI text encoding",266,500,240,IDC_DOOR_DROP_ENCODING,
@@ -696,7 +705,7 @@ void create_door_configuration_page(State& s){
     d.drop_location=combo(basic,L"Place Drop File In",12,556,494,IDC_DOOR_DROP_LOCATION,{L"Node Directory",L"Start-up Directory",L"Temporary Directory"});
     label_d(basic,L"Use a program command, rlogin host or telnet host[:port]. Blank keeps an unfinished slot.",12,612,494,36);
     tab_end(0,begin);
-    d.local_controls={d.startup,d.program_type,d.io,d.shell,d.drop_file,d.drop_location,d.drop_encoding};
+    d.local_controls={d.startup,d.program_type,d.io,d.shell,d.binary_io,d.drop_file,d.drop_location,d.drop_encoding};
     begin=tab_begin();
     d.security_mode=combo(basic,L"Access Requirements",12,292,236,IDC_DOOR_SECURITY_MODE,{L"At least this security level",L"At most this security level",L"Exactly this security level"});d.level=edit(basic,L"Security level (1-999)",266,292,240,IDC_DOOR_LEVEL,3,true);
     d.sysop=check(basic,L"Sysop Only - uses the BBS Sysop security level",12,346,494,IDC_DOOR_SYSOP);

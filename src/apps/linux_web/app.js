@@ -88,16 +88,17 @@ async function cpRetryRestart(){
 }
 function doorCatalogRoute(value){return value==='doors.manager';}
 let doorCatalogState={data:null,menu:0,action:null,entry:null,unconfirmed:null},doorCatalogRead=0;
-const doorSafeKeys=['name','code','enabled','access_mode','access_level','access_sysop_only','execution_mode','execution_level','execution_sysop_only','command','startup_directory','cleanup_command','program_type','io','command_shell','drop_file','drop_location','doordrop_utf8','allow_multiple','automatic_event','event_only','authentication','caller_password','salt','banner','clear_password','clear_pepper','placement_menu','placement_number','placement_title','placement_description','number','title','description','destination','target','kind'];
+const doorSafeKeys=['name','code','enabled','access_mode','access_level','access_sysop_only','execution_mode','execution_level','execution_sysop_only','command','startup_directory','cleanup_command','program_type','io','command_shell','binary_io','drop_file','drop_location','doordrop_utf8','allow_multiple','automatic_event','event_only','authentication','caller_password','salt','banner','clear_password','clear_pepper','placement_menu','placement_number','placement_title','placement_description','number','title','description','destination','target','kind'];
 function doorCatalogLocked(){return busy||saving||offlineBusy||offline?.active||maintenanceActive||mainPending||board?.readback_failed;}
 function doorCatalogControls(){dbulControls();if(!doorCatalogRoute(route))return;for(const b of $('door-catalog-section').querySelectorAll('button'))b.disabled=!!doorCatalogLocked();doorPilotControls();}
 function doorFieldVisibility(){
   if(!doorCatalogRoute(route)||doorCatalogState.action!=='door'||!board||doorCatalogState.create?.savedDoor)return;
   const command=$('field-command').value.trimStart(),rlogin=/^rlogin(?:\s|$)/.test(command),telnet=/^telnet(?:\s|$)/.test(command),local=!rlogin&&!telnet;
-  const localKeys=['startup_directory','cleanup_command','program_type','io','command_shell','drop_file','drop_location','doordrop_utf8'];
+  const localKeys=['startup_directory','cleanup_command','program_type','io','command_shell','binary_io','drop_file','drop_location','doordrop_utf8'];
   const remoteKeys=['authentication','caller_password','salt','banner','password','clear_password','pepper','clear_pepper'];
   for(const field of board.fields){const id='field-'+field.key,control=$(id);let visible=true;
     if(localKeys.includes(field.key))visible=local&&(field.key!=='doordrop_utf8'||$('field-drop_file').value==='14');
+    if(field.key==='binary_io')visible=local&&$('field-program_type').value==='1'&&$('field-io').value==='4';
     if(remoteKeys.includes(field.key))visible=rlogin;
     for(const suffix of ['','-label','-help']){const part=$(id+suffix);if(part)part.hidden=!visible;}
     if(!visible)control.disabled=true;
@@ -121,6 +122,7 @@ function doorCatalogFields(entry,action){
     add('command','Command Line','text',4096,'Program command, rlogin host[:port] or telnet host[:port]. Use %D for the drop-file folder.');
     add('startup_directory','Startup Directory','text',1024);add('cleanup_command','Cleanup Command','text',4096);
     add('program_type','Program Type','select',1,'',['DOS','Native']);add('io','I/O Method','select',4,'',entry.program_type===1?[{value:0,label:'Standard input/output'},{value:4,label:'Socket'}]:[{value:0,label:'Standard'},{value:1,label:'FOSSIL or UART'},{value:2,label:'UART Only'},{value:3,label:'FOSSIL Only'}]);
+    add('binary_io','Binary I/O','checkbox',0,'For binary protocols such as PTERM. Use the Door’s own quit command.');
     add('command_shell','Use command shell','checkbox');add('drop_file','Drop File Type','select',14,'',[
       {value:0,label:'None'},{value:1,label:'XTRN.DAT'},{value:2,label:'CHAIN.TXT'},{value:3,label:'DOOR.SYS (52 lines)'},{value:4,label:'DORINFO#.DEF'},{value:7,label:'SFDOORS.DAT'},{value:8,label:'DOOR.SYS (31 lines)'},{value:9,label:'DOORFILE.SR'},{value:10,label:'DORINFO1.DEF'},{value:12,label:'DOOR32.SYS'},{value:13,label:'BBSDEV.DRP'},{value:14,label:'DOORDROP.INI'},
       ...([5,6,11].includes(entry.drop_file)?[{value:entry.drop_file,label:'Saved legacy format ('+entry.drop_file+')'}]:[])]);
@@ -145,6 +147,7 @@ function doorCandidate(){
   if(!doorCatalogState.entry||!board)return null;const entry=structuredClone(doorCatalogState.entry),values=formValues(),action=doorCatalogState.action;
   if(action==='door'||action==='menu'){
     for(const [key,value] of Object.entries(values))if(!key.startsWith('access_')&&!key.startsWith('execution_')&&!key.startsWith('placement_'))entry[key]=value;
+    if(action==='door'&&(entry.program_type!==1||entry.io!==4||/^(?:rlogin|telnet)(?:\s|$)/.test(entry.command.trimStart())))entry.binary_io=false;
     for(const prefix of ['access','execution'])if(Object.hasOwn(values,prefix+'_mode'))entry[prefix]={mode:values[prefix+'_mode'],level:values[prefix+'_level'],sysop_only:values[prefix+'_sysop_only']};
   }else if(action==='entry'){
     entry.placement={...entry.placement,menu:values.destination,number:values.number,title:values.title,description:values.description,...(Object.hasOwn(values,'target')?{target:values.target,kind:values.kind}:{})};
