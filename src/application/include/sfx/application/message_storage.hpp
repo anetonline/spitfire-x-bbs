@@ -197,6 +197,8 @@ public:
         MessageId, bool, bool, MessageListDeleteScope) {
         return {StorageErrorCode::permission_denied,"change message list deletion"};
     }
+    virtual StorageResult<std::vector<MessageId>> message_thread(const MessageActor&,
+        const MessageQueryContext&, MessageId origin) = 0;
     virtual StorageResult<MessageHeader> message_number_header(const MessageActor&, const MessageQueryContext&, std::int64_t number) = 0;
     // Traversal opens recheck unread qualification inside the write transaction.
     // Manual list/Previous opens require current query scope/visibility instead.

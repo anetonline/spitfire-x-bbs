@@ -4,6 +4,7 @@
 #include "sfx/application/classic_information.hpp"
 #include <algorithm>
 #include <charconv>
+#include <utility>
 
 namespace sfx::application {
 TerminalDisplayProgram trim_menu_artwork_padding(TerminalDisplayProgram program) {
@@ -92,6 +93,19 @@ std::string location_status(const MenuSessionSnapshot& state,MenuId menu){
     if(menu==MenuId::chat)return "Current Chat Room: "+state.context.chat_room.value_or("None");
     return "It is presently "+footer_clock(state.context.time)+" on "+state.context.date.value_or("unavailable")+".";
 }
+bool show_menu_intro(const MenuSessionPorts& ports,const MenuSessionSnapshot& state,
+                     TrustedDisplayIdentity identity) {
+    TrustedDisplaySelectionRequest request;
+    request.identity=identity;
+    request.graphics=state.graphics;
+    request.context=state.context;
+    auto selected=ports.artwork(request);
+    if(!selected.available())return true;
+    auto& program=selected.program->terminal_program;
+    if(!prepare_acknowledged_display(program,state.graphics,std::uint8_t{7},true))return true;
+    return ports.display(program);
+}
+
 bool finish_goodbye(const MenuSessionPorts& ports,const MenuSessionSnapshot& state) {
     if(ports.door_event&&!ports.door_event(DoorAutomaticEvent::logoff))return false;
     TrustedDisplaySelectionRequest request;
@@ -122,6 +136,7 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
     std::string event;
     bool color_picker=false,transfer_picker=false,confirming_logoff=false;
     bool helping=false;
+    bool visited_messages=false,visited_files=false;
     std::optional<char> help_key;
     if(login_information) {
         const auto bulletins=run_bulletin_session(ports,ports.previous_login_utc,true);
@@ -155,6 +170,10 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
         if(published_location!=location){
             if(ports.menu_entered)ports.menu_entered(location);
             published_location=location;
+            if(!confirming_logoff && location==MenuId::messages && !std::exchange(visited_messages,true) &&
+               !show_menu_intro(ports,*state,TrustedDisplayIdentity::messages_first_visit))return false;
+            if(!confirming_logoff && location==MenuId::files && !std::exchange(visited_files,true) &&
+               !show_menu_intro(ports,*state,TrustedDisplayIdentity::files_first_visit))return false;
         }
         const bool ansi=state->graphics==GraphicsMode::ansi;
         const bool lightbar=color_picker && ansi && state->lightbars_enabled && state->preferences.preferences.lightbar;

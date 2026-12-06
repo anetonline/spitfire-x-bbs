@@ -94,6 +94,80 @@ TerminalOutcome display_body(const MessageReaderPorts& p,const OpenedMessage& me
     }
     return pager.run();
 }
+
+bool follow_message_thread(const MessageReaderPorts& p,const MessageQueryContext& current,
+    const MessageHeader& origin,bool preview,ReaderPager& original) {
+    auto context=current;
+    context.options={};
+    if(origin.target.kind==MessageKind::public_echo){
+        context.options.echo=origin.target.echo;
+        context.options.group={origin.position.group_id};
+    }else{
+        context.options.mode=MessageQueryMode::correspondence;
+        context.options.scope=MessageQueryScope::all_accessible;
+        context.options.caller_direction=MessageCallerDirection::both;
+    }
+    auto actor=p.actor();
+    if(!actor)return false;
+    const auto thread=p.storage.message_thread(*actor,context,origin.identity.id);
+    if(!thread || !thread.value){
+        original.notice(thread.status.code==StorageErrorCode::full?
+            "This thread is too long to display.":"Could not load this thread.");
+        return true;
+    }
+    if(thread.value->size()<2){
+        original.notice("No other messages in this thread are available.");
+        return true;
+    }
+    // Start with the oldest visible message. Q restores the original reader,
+    // with its own cursor, page and scan settings.
+    auto ports=p;
+    ports.allow_skip=false;
+    original.invalidate();
+    std::size_t position{};
+    for(;;){
+        if(ports.safe_boundary && !ports.safe_boundary())return false;
+        actor=ports.actor();
+        if(!actor)return false;
+        const auto id=(*thread.value)[position];
+        const auto open=ports.storage.open_query_message(*actor,context,id,false,false,preview);
+        if(!open || !open.value){
+            original.notice("Thread changed. Returning to your original message.");
+            return true;
+        }
+        ReaderPager pager(ports);
+        pager.footer_rows(2);
+        const auto result=display_body(ports,*open.value,pager);
+        if(failed_input(result))return false;
+        if(pager.message_command=='Q' || result==TerminalOutcome::cancelled)return true;
+        for(;;){
+            if(ports.safe_boundary && !ports.safe_boundary())return false;
+            if(pager.command_footer(2)!=TerminalOutcome::completed)return false;
+            const auto prompt="Thread "+std::to_string(position+1)+"/"+std::to_string(thread.value->size())+
+                " [N] Next [-] Prev [Q] Return ";
+            auto key=pager.message_command;
+            pager.message_command.reset();
+            if(!key){
+                const auto input=ports.terminal.read_key({"message.thread.command",prompt,
+                    {'N','-','Q'},'N',false,true,true});
+                if(input.outcome==TerminalOutcome::cancelled || input.key=='Q')return true;
+                if(input.navigation==TerminalNavigationKey::up || input.navigation==TerminalNavigationKey::down){
+                    const auto moved=pager.scroll(input.navigation==TerminalNavigationKey::up?-1:1);
+                    if(failed_input(moved) || failed_input(pager.wait(true)))return false;
+                    if(pager.message_command=='Q')return true;
+                    continue;
+                }
+                if(input.navigation==TerminalNavigationKey::left)key='-';
+                else if(input.navigation==TerminalNavigationKey::right)key='N';
+                else if(input.has_key())key=input.key;
+                else return false;
+            }
+            if(key=='N' && position+1<thread.value->size()){++position;break;}
+            if(key=='-' && position){--position;break;}
+            pager.notice(key=='-'?"Beginning of thread.":"End of thread.");
+        }
+    }
+}
 }
 MessageReaderOutcome read_local_messages(const MessageReaderPorts& p,const MessageQueryOptions& options,bool headers_only,std::optional<std::int64_t> number){
     if(!p.actor)return MessageReaderOutcome::failed;
@@ -133,7 +207,7 @@ MessageReaderOutcome read_local_messages(const MessageReaderPorts& p,const Messa
         ReaderPager pager(p);
         const auto initial_authority=p.storage.message_delete_authority(*actor);if(!initial_authority||!initial_authority.value)return MessageReaderOutcome::failed;
         const auto d=p.dimensions?p.dimensions():MessageEditorDimensions{};
-        const auto commands=message_reader_command_program(d.ansi,d.columns,*initial_authority.value||(opened.value->header.target.kind==MessageKind::private_local&&opened.value->header.target.recipient==actor->account&&!opened.value->header.inbox_removed),!p.sysop_review_only&&*initial_authority.value&&opened.value->header.target.kind==MessageKind::public_echo,!p.sysop_review_only,p.return_to_list,p.allow_skip,opened.value->header.permanent);
+        const auto commands=message_reader_command_program(d.ansi,d.columns,*initial_authority.value||(opened.value->header.target.kind==MessageKind::private_local&&opened.value->header.target.recipient==actor->account&&!opened.value->header.inbox_removed),!p.sysop_review_only&&*initial_authority.value&&opened.value->header.target.kind==MessageKind::public_echo,!p.sysop_review_only,p.return_to_list,p.allow_skip,opened.value->header.permanent,!p.sysop_review_only);
         pager.footer_rows(1+std::count_if(commands.operations.begin(),commands.operations.end(),[](const auto& op){return op.kind==TerminalDisplayOperationKind::logical_newline;}));
         const auto output=display_body(p,*opened.value,pager);
         if(failed_input(output))return MessageReaderOutcome::failed;
@@ -155,13 +229,13 @@ MessageReaderOutcome read_local_messages(const MessageReaderPorts& p,const Messa
             }
             const bool can_delete=global_delete || (opened.value->header.target.kind==MessageKind::private_local && opened.value->header.target.recipient==actor->account && !opened.value->header.inbox_removed);
             if(p.safe_boundary && !p.safe_boundary())return MessageReaderOutcome::failed;
-            std::vector<char> allowed{'N','-','L','Q'};if(p.allow_skip)allowed.push_back('K');if(!p.sysop_review_only)allowed.push_back('R');if(can_delete)allowed.push_back('D');if(can_mark)allowed.push_back('P');
+            std::vector<char> allowed{'N','-','L','Q'};if(p.allow_skip)allowed.push_back('K');if(!p.sysop_review_only){allowed.push_back('R');allowed.push_back('T');}if(can_delete)allowed.push_back('D');if(can_mark)allowed.push_back('P');
             const auto dimensions=p.dimensions?p.dimensions():MessageEditorDimensions{};
             TerminalKeyResult input;
             bool return_on_enter=false;
             if(pager.message_command){input={TerminalOutcome::completed,pager.message_command};pager.message_command.reset();}
             else {
-                const auto footer=message_reader_command_program(dimensions.ansi,dimensions.columns,can_delete,can_mark,!p.sysop_review_only,p.return_to_list,p.allow_skip,protected_message);
+                const auto footer=message_reader_command_program(dimensions.ansi,dimensions.columns,can_delete,can_mark,!p.sysop_review_only,p.return_to_list,p.allow_skip,protected_message,!p.sysop_review_only);
                 if(pager.command_footer(1+std::count_if(footer.operations.begin(),footer.operations.end(),[](const auto& op){return op.kind==TerminalDisplayOperationKind::logical_newline;}))!=TerminalOutcome::completed ||
                    p.terminal.present_display({"message.reader.command.options",&footer,{}})!=TerminalOutcome::completed)return MessageReaderOutcome::failed;
                 input=p.terminal.read_key({"message.reader.command",dimensions.columns<4?"\n":" ",allowed,p.return_to_list?'L':'N',false,true,true});
@@ -179,6 +253,11 @@ MessageReaderOutcome read_local_messages(const MessageReaderPorts& p,const Messa
             if(input.key=='K' && p.allow_skip)return MessageReaderOutcome::skipped;
             if(return_on_enter)input.key='L';
             if(std::find(allowed.begin(),allowed.end(),*input.key)==allowed.end())continue;
+            if(input.key=='T'){
+                if(!follow_message_thread(p,context,opened.value->header,*preview,pager))
+                    return MessageReaderOutcome::failed;
+                continue;
+            }
             if(input.key=='R'){if(!p.reply || !p.reply(*opened.value))return MessageReaderOutcome::failed;pager.invalidate();continue;}
             if(input.key=='P'){
                 pager.invalidate();

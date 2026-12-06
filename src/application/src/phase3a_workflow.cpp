@@ -1131,15 +1131,29 @@ private:
             return Phase3aWorkflowCode::storage_failure;
         }
         for (;;) {
+            if (const auto stop = present("authentication.replacement.requirements",
+                    caller_password_requirements(configuration_.password_mode()))) return *stop;
             TerminalInputResult permanent = read_password(
                 "authentication.replacement", "New permanent password: ");
             const WorkflowSecretGuard permanent_guard{permanent.value};
-            if (!permanent.has_value()) return code_for_terminal(permanent.outcome);
+            if (!permanent.has_value()) {
+                if (permanent.outcome == TerminalOutcome::invalid || permanent.outcome == TerminalOutcome::overlength) {
+                    if (const auto stop = present("authentication.replacement.policy",
+                            "The new password does not meet the configured policy.\n")) return *stop;
+                    continue;
+                }
+                return code_for_terminal(permanent.outcome);
+            }
             TerminalInputResult confirmation = read_password(
                 "authentication.replacement.confirm", "Confirm permanent password: ");
             const WorkflowSecretGuard confirmation_guard{confirmation.value};
             if (!confirmation.has_value()) {
                 explicitly_erase_terminal_secret(permanent.value);
+                if (confirmation.outcome == TerminalOutcome::invalid || confirmation.outcome == TerminalOutcome::overlength) {
+                    if (const auto stop = present("authentication.replacement.policy",
+                            "The new password does not meet the configured policy.\n")) return *stop;
+                    continue;
+                }
                 return code_for_terminal(confirmation.outcome);
             }
             if (permanent.value != confirmation.value) {

@@ -2,7 +2,7 @@
 #include "sfx/application/terminal.hpp"
 #include <functional>
 namespace sfx::application {
-TerminalDisplayProgram message_reader_command_program(bool ansi,unsigned columns,bool can_delete,bool can_mark,bool can_reply=true,bool list_return=false,bool allow_skip=false,bool permanent=false);
+TerminalDisplayProgram message_reader_command_program(bool ansi,unsigned columns,bool can_delete,bool can_mark,bool can_reply=true,bool list_return=false,bool allow_skip=false,bool permanent=false,bool can_follow_thread=false);
 class IMessageStorage;
 struct MessageActor;
 std::string message_network_name(IMessageStorage&,const MessageActor&,std::string_view code);

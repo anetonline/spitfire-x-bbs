@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Open the Sysop Console for this installation."""
+import os
+from pathlib import Path
+import sys
+
+launcher = str(Path(__file__).resolve().with_name('spitfire-x'))
+os.execv(sys.executable, [sys.executable, launcher, '--console'])

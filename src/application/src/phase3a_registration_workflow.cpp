@@ -406,6 +406,8 @@ private:
 
     std::optional<Phase3aWorkflowCode> acquire_credential(bool separate = true) {
         for (;;) {
+            if (const auto stop = present("registration.password.requirements",
+                    caller_password_requirements(configuration_.password_mode()))) return stop;
             const TerminalInputRequest password_request{"registration.password",
                 std::string(separate ? "\n" : "") + "Enter new password: ",
                 kPasswordMaximum, editing_ && draft_.credential ? EmptyInputPolicy::use_default : EmptyInputPolicy::reject};

@@ -1644,18 +1644,26 @@ public:
                     return ok?std::optional<std::string>(std::string{}):std::nullopt;
                 }
                 if(action==MenuAction::password) {
+                    const auto unfinished=[](const auto& input)->std::optional<std::string>{
+                        if(input.outcome==TerminalOutcome::cancelled)return "Password change cancelled.";
+                        if(input.outcome==TerminalOutcome::invalid || input.outcome==TerminalOutcome::overlength)
+                            return "Password not changed. Choose Change Password to try again.";
+                        return {};
+                    };
                     auto old_password=read_password_change_current(terminal,kPasswordMaximum);
                     struct Erase { std::string& value;~Erase(){explicitly_erase_terminal_secret(value);} } erase_old{old_password.value};
-                    if(!old_password.has_value()) return old_password.outcome==TerminalOutcome::cancelled ? std::optional<std::string>{"Password change cancelled."}:std::nullopt;
+                    if(!old_password.has_value()) return unfinished(old_password);
+                    PasswordPolicyContext policy;
+                    {std::lock_guard<std::mutex> lock(owner.state_mutex);policy.mode=owner.configuration.password_mode;policy.bbs_name=owner.configuration.bbs_name;}
+                    if (terminal.present({"menu.password.requirements", caller_password_requirements(policy.mode)})
+                        != TerminalOutcome::completed) return {};
                     auto replacement=terminal.read_secret({"menu.password.new","New password: ",kPasswordMaximum});
-                    Erase erase_new{replacement.value};if(!replacement.has_value()) return replacement.outcome==TerminalOutcome::cancelled ? std::optional<std::string>{"Password change cancelled."}:std::nullopt;
+                    Erase erase_new{replacement.value};if(!replacement.has_value()) return unfinished(replacement);
                     auto confirmation=terminal.read_secret({"menu.password.confirm","Confirm new password: ",kPasswordMaximum});
-                    Erase erase_confirm{confirmation.value};if(!confirmation.has_value()) return confirmation.outcome==TerminalOutcome::cancelled ? std::optional<std::string>{"Password change cancelled."}:std::nullopt;
+                    Erase erase_confirm{confirmation.value};if(!confirmation.has_value()) return unfinished(confirmation);
                     if(replacement.value!=confirmation.value) return "Passwords did not match. Nothing changed.";
                     const auto account=owner.storage.find_account_by_id(ready->account_id);
                     if(!account || !account.value || !account.value->display_name) return std::nullopt;
-                    PasswordPolicyContext policy;
-                    {std::lock_guard<std::mutex> lock(owner.state_mutex);policy.mode=owner.configuration.password_mode;policy.bbs_name=owner.configuration.bbs_name;}
                     policy.account_name=*account.value->display_name;
                     const auto changed=owner.authentication.change_account_password({ready->account_id,account.value->revision,
                         old_password.value,replacement.value,policy,ready->durable_session_id,

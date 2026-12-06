@@ -8,11 +8,14 @@ Fresh install
 Extract this TAR outside the board directory. From the extracted folder run:
 
     python3 install.py --prefix "$HOME/sfx-freebsd"
+
+Open the one-time Control Panel link printed by the installer. Complete
+Set Up Your BBS, then choose Start BBS. To get a new link, run:
+
     "$HOME/sfx-freebsd/spitfire-x" --print-url
 
-Open the one-time Control Panel link, complete Set Up Your BBS, then
-choose Start BBS. Use 127.0.0.1 for local callers. Use the LAN address or
-0.0.0.0 for callers on the LAN. Caller SSH uses a separate port.
+Use 127.0.0.1 for local callers. Use the LAN address or 0.0.0.0 for callers
+on the LAN. Caller SSH uses a separate port.
 
 Open the Control Panel from another computer
 Forward the port from the printed URL through SSH. Replace PORT, ACCOUNT,
@@ -33,7 +36,7 @@ upgrade, stop management and run install.py with --prefix and
 --restore-snapshot SNAPSHOT_FILENAME.
 
 Sysop Console
-Run "$HOME/sfx-freebsd/spitfire-x" --console in a terminal or SSH session.
+From the installed board folder, run ./sfx-top in a terminal or SSH session.
 Use B for BBS Controls, C for caller chat, M for a notice, L for Events,
 and Q to return to the shell. The console uses Python with curses.
 Complete first-time board setup in the Control Panel.
