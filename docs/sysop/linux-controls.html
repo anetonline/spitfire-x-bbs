@@ -39,8 +39,8 @@
 <h2 id="first-run">Fresh install on the Linux desktop</h2>
 <p>For a new board, use a terminal opened on the Linux desktop where SFX will run. Install as your normal account into a new, empty folder you own. Existing lowercase boards use the <a href="#update">upgrade steps</a>; older uppercase boards and backups are not converted.</p>
 <p>Download the single Linux <code>.tar.gz</code>, extract it once, and enter its versioned folder. For this release:</p>
-<pre><code>tar -xzf spitfire-x-1.0.0b17-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b17-linux-x86_64
+<pre><code>tar -xzf spitfire-x-1.0.0b18-linux-x86_64.tar.gz
+cd spitfire-x-1.0.0b18-linux-x86_64
 python3 install.py</code></pre>
 <p><strong>Staging and installation are different folders.</strong> The extracted versioned folder contains <code>install.py</code> and <code>payload/</code>. Run the installer there, then choose the separate folder that will hold your board, for example <code>$HOME/sfx</code>. The fresh destination must be new or empty. Do not select the extracted package folder or a parent that contains it.</p>
 <p>The installer asks for a full destination path and confirmation. Enter accepts the shown <code>~/sfx</code> default. The parent folder must exist; run without sudo. An explicit <code>--prefix "$HOME/sfx"</code> selects a destination without prompting. See <a href="linux-prerequisites.html">runtime and desktop requirements</a>.</p>

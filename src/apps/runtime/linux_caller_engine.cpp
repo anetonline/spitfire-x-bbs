@@ -380,7 +380,7 @@ public:
             ports.resize=[assignment](auto size){assignment->resize(size.columns,size.rows);};
             ports.encrypted=[assignment]{assignment->encrypted_transport_established();};
             ports.menus=[&](auto& ready,auto& stream){
-                try{return menus(*caller,ready,stream,ssh);}
+                try{return menus(*caller,ready,stream,ssh,socket);}
                 catch(const std::exception&){caller->diagnostic="linux_caller_menu_exception";throw;}
             };
             auto result=run_linux_caller_session(socket,ssh,std::move(ports));caller->ready=std::move(result.ready);caller->login_secret.clear();
@@ -403,7 +403,7 @@ public:
         if(!clean){std::lock_guard<std::mutex> lock(failed_mutex);failed_callers.push_back(std::move(caller));}
         return registry->forget(assignment->identity(),clean)&&clean;
     }
-    bool menus(Caller& caller,app::AuthenticatedCallerReady& ready,app::IInteractiveSessionByteStream& stream,bool ssh){
+    bool menus(Caller& caller,app::AuthenticatedCallerReady& ready,app::IInteractiveSessionByteStream& stream,bool ssh,[[maybe_unused]] int socket){
         auto config=caller.settings->configuration;const auto& local=caller.settings->local;const auto& zone=caller.settings->zone;
         auto assignment=caller.assignment;assignment->authenticated(ready.display_name,ready.account_id);
         caller.log_context.account_id=ready.account_id;caller.log_context.caller=ready.display_name;caller.log_context.durable_session_id=ready.durable_session_id;
@@ -784,6 +784,24 @@ public:
             struct ReservationRestore{app::DoorReservations::Lease& lease;bool& clean;~ReservationRestore(){if(clean)lease.release_after_cleanup();}}reservation_restore{*reservation,clean};
             const auto sequence=assignment->begin_door(launch.door.id,launch.door.name,app::DoorExecutionKind::local);if(!sequence)return {};
             auto* telnet=ssh?nullptr:&static_cast<AlphaTelnetStream&>(stream);
+#if defined(__FreeBSD__)
+            struct RestoreDoorLatency {
+                int socket;
+                bool changed{};
+                int previous{};
+                const std::shared_ptr<app::CallerAssignment>& state;
+                ~RestoreDoorLatency() {
+                    if(changed && setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &previous, sizeof(previous)) != 0)
+                        state->cleanup_health->failed = true;
+                }
+            } latency{socket, false, 0, assignment};
+            if(telnet && launch.door.program.type == app::DoorProgramType::dos) {
+                socklen_t length = sizeof(latency.previous);
+                const int immediate = 1;
+                if(getsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &latency.previous, &length) == 0 && !latency.previous)
+                    latency.changed = setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &immediate, sizeof(immediate)) == 0;
+            }
+#endif
             if(telnet&&!telnet->begin_gateway()){assignment->end_door(sequence);return {};}
             struct Restore{AlphaTelnetStream* stream;std::shared_ptr<app::CallerAssignment> state;std::uint64_t sequence;
                 ~Restore(){if(stream&&!stream->end_gateway())state->cleanup_health->failed=true;state->end_door(sequence);}}restore{telnet,assignment,sequence};
