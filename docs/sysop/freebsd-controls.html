@@ -37,10 +37,10 @@
  <p class="lead">Install Spitfire-X on FreeBSD, open the Sysop Control Panel, and connect a caller.</p>
  <h2 id="install">Install a fresh board</h2>
  <p>The package is built for FreeBSD 15.1 amd64. Use Python 3 and a private directory owned by your normal account on local UFS or a local ZFS dataset. Extract the FreeBSD TAR outside the board directory.</p>
- <p>From the extracted package folder, run the installer and start management.</p>
- <pre><code>python3 install.py --prefix "$HOME/sfx-freebsd"
-"$HOME/sfx-freebsd/spitfire-x" --print-url</code></pre>
- <p>Open the one-time link, complete <strong>Set Up Your BBS</strong>, and then choose <strong>Start BBS</strong>. For LAN callers, use the VM's LAN address or <code>0.0.0.0</code> as the caller listen address and choose unused ports. Caller SSH is optional.</p>
+ <p>From the extracted package folder, run the installer.</p>
+ <pre><code>python3 install.py --prefix "$HOME/sfx-freebsd"</code></pre>
+ <p>The installer starts local management and prints a one-time link. To get a new link, run <code>"$HOME/sfx-freebsd/spitfire-x" --print-url</code>.</p>
+ <p>Open the link, complete <strong>Set Up Your BBS</strong>, and then choose <strong>Start BBS</strong>. For LAN callers, use the VM's LAN address or <code>0.0.0.0</code> as the caller listen address and choose unused ports. Caller SSH is optional.</p>
  <h2 id="ssh-panel">Open the Control Panel through SSH</h2>
  <p>The Control Panel listens on FreeBSD's loopback address. To open it on another computer, forward the same port shown in the launcher URL. Replace <code>PORT</code>, <code>ACCOUNT</code> and <code>HOST</code> with your values.</p>
  <pre><code>ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT ACCOUNT@HOST</code></pre>
@@ -61,7 +61,7 @@ newswire-x-rss --drop "%D/DOORDROP.INI"</code></pre>
  <p>Choose <strong>DOS</strong> for a COM1 game. Set the game's startup directory and choose the drop file it expects. DOS drive <code>D:</code> maps to the game folder, <code>E:</code> to the node folder, and <code>F:</code> to the drop-file folder. Set <code>CanDisconnect=false</code> in the game's <code>sfxexec.ini</code> to let SFX manage the caller connection.</p>
  <p>For Outpost Trader, choose <code>DOOR.SYS</code> and use a game startup batch file to load the FOSSIL driver you installed in the game directory, then run <code>OTRADER.EXE /DF:\</code>. The bridge runs COM1 at 38400. ANSI screens can take longer to draw than in native FreeBSD doors.</p>
  <h2 id="sysop-console">Sysop Console over SSH</h2>
- <p>Run <code>./spitfire-x --console</code> from the installed directory. Use <strong>B</strong> for BBS controls and <strong>Q</strong> to return to the shell.</p>
+ <p>Run <code>./sfx-top</code> from the installed board folder. Use <strong>B</strong> for BBS controls and <strong>Q</strong> to return to the shell.</p>
  <h2 id="transfers">Files and offline mail</h2>
  <p>Use the File Menu for normal uploads and downloads. For offline mail, use <strong>Message Menu &gt; QWK / Offline Mail</strong> to download a QWK packet or upload a REP reply over ZMODEM. Set your offline reader to the board ID shown by SFX.</p>
  <p>For day-to-day controls and menu options, see <a href="linux-controls.html">the browser Control Panel guide</a>, <a href="files-transfers.html">Files and transfers</a>, and <a href="messages-mail.html">Messages and offline mail</a>.</p>

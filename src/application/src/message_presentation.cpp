@@ -215,11 +215,12 @@ bool present_message_login_summary(ICallerTerminal& terminal,const MessageLoginS
 bool present_message_read_options(ICallerTerminal& terminal,bool ansi,unsigned columns){
     return present_message_options(terminal,ansi,"message.read.menu",{{'T',"This Message Conference"},{'A',"All Message Conferences"},{'O',"Only Queued Conferences"},{'N',"New Message Scan"},{'Q',"Quit"}},columns);
 }
-TerminalDisplayProgram message_reader_command_program(bool ansi,unsigned columns,bool can_delete,bool can_mark,bool can_reply,bool list_return,bool allow_skip,bool permanent){
+TerminalDisplayProgram message_reader_command_program(bool ansi,unsigned columns,bool can_delete,bool can_mark,bool can_reply,bool list_return,bool allow_skip,bool permanent,bool can_follow_thread){
     struct Option {std::string key,label;bool enter{},comma{true};};
     std::vector<Option> options{{"ENT",list_return?"List":"Next",true},{"-","Last"}};
     if(list_return)options.push_back({"N","Next"});
     if(can_reply)options.push_back({"R","Reply"});
+    if(can_follow_thread)options.push_back({"T","Thread"});
     options.push_back({"L","List"});
     if(can_delete)options.push_back({"D","Delete"});
     if(can_mark)options.push_back({"P",permanent?"Unprotect":"Protect",false,false});
@@ -231,7 +232,11 @@ TerminalDisplayProgram message_reader_command_program(bool ansi,unsigned columns
     const auto newline=[&]{display.style(ansi,"\x1b[0;37;40m");display.newline();used=0;};
     for(std::size_t i=0;i<options.size();++i){const auto& option=options[i];const bool last=i+1==options.size();
         const auto text=(option.enter?"<":"[")+option.key+(option.enter?"> ":"] ")+option.label+(last||!option.comma?"":",");
-        if(used){if(used+1+text.size()+(last?suffix:0)>width)newline();else{display.style(ansi,"\x1b[0;37;40m");display.text(" ");++used;}}
+        // Keep Protect and Quit together when this terminal has room for both.
+        const auto quit_width=std::string_view(" [Q] Quit").size()+suffix;
+        const bool keep_with_quit=option.key=="P" && i+2==options.size() && text.size()+quit_width<=width;
+        const auto reserve=last?suffix:keep_with_quit?quit_width:0U;
+        if(used){if(used+1+text.size()+reserve>width)newline();else{display.style(ansi,"\x1b[0;37;40m");display.text(" ");++used;}}
         const auto emit=[&](std::size_t begin,std::size_t end){while(begin<end){const bool hot=begin>=1&&begin<1+option.key.size();const auto stop=std::min(end,begin<1?std::size_t{1}:hot?1+option.key.size():text.size());display.style(ansi,hot?"\x1b[1;37;40m":"\x1b[0;37;40m");display.text(text.substr(begin,stop-begin));used+=stop-begin;begin=stop;}};
         std::size_t begin{};while(text.size()-begin>width-used){const auto available=width-used;const auto space=text.rfind(' ',begin+available-1);const auto count=space!=text.npos&&space>=begin?space-begin+1:available;emit(begin,begin+count);begin+=count;newline();}emit(begin,text.size());
     }

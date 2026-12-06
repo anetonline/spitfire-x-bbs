@@ -39,8 +39,8 @@
 <h2 id="first-run">Fresh install on the Linux desktop</h2>
 <p>For a new board, use a terminal opened on the Linux desktop where SFX will run. Install as your normal account into a new, empty folder you own. Existing lowercase boards use the <a href="#update">upgrade steps</a>; older uppercase boards and backups are not converted.</p>
 <p>Download the single Linux <code>.tar.gz</code>, extract it once, and enter its versioned folder. For this release:</p>
-<pre><code>tar -xzf spitfire-x-1.0.0b18-linux-x86_64.tar.gz
-cd spitfire-x-1.0.0b18-linux-x86_64
+<pre><code>tar -xzf spitfire-x-1.0.0b19-linux-x86_64.tar.gz
+cd spitfire-x-1.0.0b19-linux-x86_64
 python3 install.py</code></pre>
 <p><strong>Staging and installation are different folders.</strong> The extracted versioned folder contains <code>install.py</code> and <code>payload/</code>. Run the installer there, then choose the separate folder that will hold your board, for example <code>$HOME/sfx</code>. The fresh destination must be new or empty. Do not select the extracted package folder or a parent that contains it.</p>
 <p>The installer asks for a full destination path and confirmation. Enter accepts the shown <code>~/sfx</code> default. The parent folder must exist; run without sudo. An explicit <code>--prefix "$HOME/sfx"</code> selects a destination without prompting. See <a href="linux-prerequisites.html">runtime and desktop requirements</a>.</p>
@@ -63,6 +63,7 @@ python3 install.py</code></pre>
 <h2 id="browser-launch">If the desktop browser does not open</h2>
 <p>Read the launcher result. Desktop <code>xdg-open</code> diagnostics go to the installed board's private <code>management/browser-launch.log</code>. A genuine launch failure names that log and offers the local <code>spitfire-x --print-url</code> route. Use the exact installed path, for example <code>"$HOME/sfx/spitfire-x" --print-url</code>, then open the full printed link in a browser on that same computer.</p>
 <p>The link contains temporary local access. Keep it and the browser-launch log private; redact sensitive information before asking for help. Browser output alone is not evidence of an SFX integrity or antivirus problem. For a host reached by SSH from another computer, follow the separate forwarding instructions below; remote loopback does not point at your local browser.</p>
+<p>Open the Sysop Console from a terminal or SSH. Run <code>./sfx-top</code> from the installed board folder. Press <strong>Q</strong> to return to the shell.</p>
 <h2 id="ssh-access">Use a browser through an SSH connection</h2>
 <p>This optional route needs an existing operating-system SSH login for the SFX owner account and permission to forward ports. The Linux host needs no desktop browser for <code>--print-url</code>; use the browser on your other computer. This route does not use the BBS caller SSH port or install an SSH service. Install or upgrade on the Linux host first, then run this in that SSH shell with your actual installation path:</p>
 <pre><code>"$HOME/sfx/spitfire-x" --print-url</code></pre>

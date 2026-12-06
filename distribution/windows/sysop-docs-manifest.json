@@ -6,7 +6,7 @@
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "4D6D068DC6A2FF352EB66277BE28284D6C2E2F20B50C0D364BE8836C1CF5578B"
+      "sha256": "32C9D87FFD644048C8C7ABDB7CA1D4F03C0A5303A6033649BB47BE7FBB8F5991"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/sysop/callers-chat.html",
-      "sha256": "17DBCE578C158644C6D6BFADA6BC062690EF49D7743FE39054DCEC8EE43EFBB5"
+      "sha256": "719D8AF1417D95FB8B90A31A8FB1B6BB6D39E4CDDA3BE5261E17C00273192B91"
     },
     {
       "path": "docs/sysop/custom-display-checks.html",
@@ -26,7 +26,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "73571584C81C1A36859AAE50AF7971BC093007973554D88010523805C4F99D76"
+      "sha256": "30CED75A5875ED88CE6FB1092C9E1C81ED2D0CA7BEE3700C2083BDBDB8CC68D0"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -50,7 +50,7 @@
     },
     {
       "path": "docs/sysop/freebsd-controls.html",
-      "sha256": "791ABF6B52742F559B44104C2E35E1B5C41584A8CDC5A289E38BD8738251F1F2"
+      "sha256": "89BFA6E576B85BCF2E9B37E5B9009FC92489CB5F8679AC55EDA1820AC625C841"
     },
     {
       "path": "docs/sysop/ftn-networks.html",
@@ -66,7 +66,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "92B9D38C1F9DF7AE97370E690484C5F4A080036B0DD8E696570D1A436D5A56D7"
+      "sha256": "113DE7787D74F6CC5B1080FE40AD3DFB00E4447CD32A3459DEA35CD9CE204D34"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",
@@ -78,7 +78,7 @@
     },
     {
       "path": "docs/sysop/messages-mail.html",
-      "sha256": "6DD6C1BA95AC555D27DA8EFCB6DEBBD919E48D079095B7D8F9D2FCE91E22C9C0"
+      "sha256": "0F2405CCB4B629BF08E530FB2E73B7BD631641BCE192B7D1843315D7FA8E057B"
     },
     {
       "path": "docs/sysop/search.html",

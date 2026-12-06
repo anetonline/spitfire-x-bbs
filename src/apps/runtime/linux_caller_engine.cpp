@@ -710,15 +710,20 @@ public:
             }
             if(action==app::MenuAction::password){
                 struct Erase{std::string& value;~Erase(){app::explicitly_erase_terminal_secret(value);}};
-                const auto cancelled=[](const auto& input)->std::optional<std::string>{
-                    return input.outcome==app::TerminalOutcome::cancelled?std::optional<std::string>{"Password change cancelled."}:std::nullopt;
+                const auto unfinished=[](const auto& input)->std::optional<std::string>{
+                    if(input.outcome==app::TerminalOutcome::cancelled)return "Password change cancelled.";
+                    if(input.outcome==app::TerminalOutcome::invalid || input.outcome==app::TerminalOutcome::overlength)
+                        return "Password not changed. Choose Change Password to try again.";
+                    return {};
                 };
                 auto old=app::read_password_change_current(terminal,app::kPasswordMaximum);Erase erase_old{old.value};
-                if(!old.has_value())return cancelled(old);
+                if(!old.has_value())return unfinished(old);
+                if (terminal.present({"menu.password.requirements", app::caller_password_requirements(config.password_mode)})
+                    != app::TerminalOutcome::completed) return {};
                 auto replacement=terminal.read_secret({"menu.password.new","New password: ",app::kPasswordMaximum});Erase erase_new{replacement.value};
-                if(!replacement.has_value())return cancelled(replacement);
+                if(!replacement.has_value())return unfinished(replacement);
                 auto confirmation=terminal.read_secret({"menu.password.confirm","Confirm new password: ",app::kPasswordMaximum});Erase erase_confirmation{confirmation.value};
-                if(!confirmation.has_value())return cancelled(confirmation);
+                if(!confirmation.has_value())return unfinished(confirmation);
                 if(replacement.value!=confirmation.value)return "Passwords did not match. Nothing changed.";
                 if(!caller.tick()||!caller.refresh_access())return {};
                 const auto account=database().find_account_by_id(ready.account_id);

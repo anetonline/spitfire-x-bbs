@@ -1268,6 +1268,8 @@ std::string_view display_basename(const TrustedDisplayIdentity identity) {
         case TrustedDisplayIdentity::lockout: return "LOCKOUT";
         case TrustedDisplayIdentity::sfasleep: return "SFASLEEP";
         case TrustedDisplayIdentity::sfnewsletter: return "SFNWSLTR";
+        case TrustedDisplayIdentity::messages_first_visit: return "MSGINTRO";
+        case TrustedDisplayIdentity::files_first_visit: return "FILEINTRO";
         default: break;
     }
     return {};
@@ -1379,6 +1381,8 @@ bool valid_trusted_display_selection_request(
         case TrustedDisplayIdentity::eventime: case TrustedDisplayIdentity::goodbye:
         case TrustedDisplayIdentity::lockout: case TrustedDisplayIdentity::sfasleep:
         case TrustedDisplayIdentity::sfnewsletter:
+        case TrustedDisplayIdentity::messages_first_visit:
+        case TrustedDisplayIdentity::files_first_visit:
         case TrustedDisplayIdentity::bulletin_page:
             return !request.authenticated_security_level.has_value();
         case TrustedDisplayIdentity::newuser:
@@ -1449,6 +1453,8 @@ bool valid_rendered_trusted_display_program(
         case TrustedDisplayIdentity::lockout: case TrustedDisplayIdentity::sfasleep:
         case TrustedDisplayIdentity::sfnewsletter: case TrustedDisplayIdentity::newreg:
         case TrustedDisplayIdentity::nonodes:
+        case TrustedDisplayIdentity::messages_first_visit:
+        case TrustedDisplayIdentity::files_first_visit:
             return !program.exact_security_match && base == display_basename(program.identity);
         case TrustedDisplayIdentity::sfprelog:
             return !program.exact_security_match &&

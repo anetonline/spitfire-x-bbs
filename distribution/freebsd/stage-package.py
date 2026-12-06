@@ -35,7 +35,7 @@ def native_executable(source):
 
 
 def want_stock(name):
-    if name in ("spitfire-x", "prepare-sfx", "bin/sfx-top"):
+    if name in ("spitfire-x", "prepare-sfx", "sfx-top", "bin/sfx-top"):
         return True
     if name.startswith(("bin/tzdata/", "config/", "display/", "web/")):
         return True

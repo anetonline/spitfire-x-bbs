@@ -77,7 +77,8 @@ enum class TrustedDisplayIdentity : std::uint8_t {
     menu_file_groups, menu_file_areas,
     all, chatdone, eventime, goodbye, lockout, sfasleep, sfnewsletter, bulletin_page,
     menu_batch_transfer, menu_qwk, door_submenu, door_prelaunch, menu_sysop,
-    door_bulletin_page, door_bulletin_generated
+    door_bulletin_page, door_bulletin_generated,
+    messages_first_visit, files_first_visit
 };
 
 enum class TrustedDisplaySelectionCode : std::uint8_t {

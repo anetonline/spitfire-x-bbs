@@ -267,6 +267,74 @@ application::StorageResult<application::MessageHeader> SqliteAccountRepository::
         return message.header;
     });
 }
+application::StorageResult<std::vector<application::MessageId>> SqliteAccountRepository::message_thread(
+    const application::MessageActor& caller,const application::MessageQueryContext& context,application::MessageId origin) {
+    using Mode=application::MessageQueryMode;
+    using Ids=std::vector<application::MessageId>;
+    const auto& options=context.options;
+    if(origin.value<=0 || !message_detail::valid_query_context(caller,context) ||
+       !options.search.empty() || (options.mode!=Mode::echo &&
+           !(options.mode==Mode::correspondence && options.caller_direction==application::MessageCallerDirection::both)))
+        return read_failure<Ids>(invalid("validate message thread"));
+    return impl_->readers_.read<Ids>("read visible message thread",[caller,context,origin](sqlite3* db){
+        message_detail::ReadSnapshot snapshot(db);
+        const auto authority=message_detail::actor(db,caller);
+        message_detail::check_query_context(db,context);
+        const auto anchor=message_detail::load(db,caller,authority,origin,false);
+        if(!message_detail::in_query(db,caller,context,anchor,false,false))message_detail::unavailable();
+        const auto echo=anchor.header.target.echo.value;
+        const bool public_message=anchor.header.target.kind==application::MessageKind::public_echo;
+        if(public_message!=(context.options.mode==Mode::echo))message_detail::unavailable();
+
+        // Stop at an inaccessible parent. Descend only through messages this
+        // caller can read. Monotonic arrival order rules out cycles.
+        constexpr std::int64_t limit=512;
+        const auto sql=message_detail::active_message_sql(db,R"SQL(
+WITH RECURSIVE
+  allowed(id,parent,arrival) AS NOT MATERIALIZED (
+    SELECT m.message_id,m.parent_message_id,m.arrival_ordinal
+    FROM sfx_active_local_messages m
+    WHERE m.arrival_ordinal<=?2 AND
+      ((?4>0 AND m.kind=0 AND m.echo_id=?4) OR
+       (?4=0 AND m.kind IN(1,2) AND
+        (m.author_account_id=?3 OR
+         (m.kind=1 AND m.recipient_account_id=?3 AND NOT EXISTS
+          (SELECT 1 FROM sfx_message_recipient_state r
+           WHERE r.message_id=m.message_id AND r.inbox_removed=1)))))
+  ),
+  ancestors(id,parent,arrival) AS (
+    SELECT id,parent,arrival FROM allowed WHERE id=?1
+    UNION ALL
+    SELECT m.id,m.parent,m.arrival FROM allowed m JOIN ancestors a ON m.id=a.parent
+    WHERE m.arrival<a.arrival LIMIT ?5
+  ),
+  root(id,arrival) AS (
+    SELECT id,arrival FROM ancestors ORDER BY arrival LIMIT 1
+  ),
+  thread(id,arrival) AS (
+    SELECT id,arrival FROM root
+    UNION ALL
+    SELECT m.id,m.arrival FROM allowed m JOIN thread t ON m.parent=t.id
+    WHERE m.arrival>t.arrival LIMIT ?5
+  )
+SELECT id,(SELECT count(*) FROM ancestors) FROM thread ORDER BY arrival
+)SQL");
+        SqliteStatement query(db,sql.c_str(),"follow visible reply links");
+        query.bind(1,origin.value);
+        query.bind(2,context.arrival_fence);
+        query.bind(3,caller.account);
+        query.bind(4,echo);
+        query.bind(5,limit+1);
+        Ids ids;
+        while(query.row()){
+            if(query.int64(1)>limit || ids.size()==static_cast<std::size_t>(limit))
+                throw StorageFailure(StorageErrorCode::full,"message thread exceeds the reader limit",SQLITE_TOOBIG);
+            ids.push_back({query.int64(0)});
+        }
+        return ids;
+    });
+}
+
 application::StorageResult<application::OpenedMessage> SqliteAccountRepository::open_query_message(
     const application::MessageActor& caller,const application::MessageQueryContext& context,application::MessageId id,bool traversal,bool history,bool preview) {
     if(id.value<=0 || !message_detail::valid_query_context(caller,context))return read_failure<application::OpenedMessage>(invalid("validate scoped message open"));

@@ -215,6 +215,11 @@ std::optional<std::string> MessageCallerSession::action(MenuAction action){
     if(!refresh_selection())return "Message selection could not be refreshed.";
     preview_.reset();
     if(action==MenuAction::message_change){
+        selection.lightbar=[&]{return p.dimensions().ansi &&
+            (!ports_.lightbars_enabled || ports_.lightbars_enabled());};
+        selection.write=p.write;
+        selection.byte=p.byte;
+        selection.accepted_key=p.accepted_key;
         const auto area=select_local_message_echo(selection);
         if(area.outcome==MessageSelectionOutcome::failed)return {};
         if(!area.selection)return "";

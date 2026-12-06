@@ -798,9 +798,11 @@ void test_temporary_password_replacement() {
         app::TemporaryPasswordRecord{42, 3, app::TemporaryPasswordState::active,
             1'699'999'000, 1'700'100'000, {}});
 
+    fixture.terminal.script_presentation("authentication.replacement.requirements");
     fixture.terminal.script_secret_completed("authentication.replacement", 8);
     fixture.terminal.script_secret_completed("authentication.replacement.confirm", 7);
     fixture.terminal.script_presentation("authentication.replacement.mismatch");
+    fixture.terminal.script_presentation("authentication.replacement.requirements");
     fixture.terminal.script_secret_completed("authentication.replacement", 8);
     fixture.terminal.script_secret_completed("authentication.replacement.confirm", 8);
     app::PasswordMutationResult policy;
@@ -808,6 +810,7 @@ void test_temporary_password_replacement() {
     policy.policy_code = app::PasswordPolicyCode::too_short;
     fixture.credentials.replacement_results.push_back(policy);
     fixture.terminal.script_presentation("authentication.replacement.policy");
+    fixture.terminal.script_presentation("authentication.replacement.requirements");
     fixture.terminal.script_secret_completed("authentication.replacement", 12);
     fixture.terminal.script_secret_completed("authentication.replacement.confirm", 12);
     app::PasswordMutationResult replaced;
@@ -853,6 +856,7 @@ void test_temporary_password_replacement() {
                 true, true, false, false});
         aborted.authentication_storage.temporary_result =
             fixture.authentication_storage.temporary_result;
+        aborted.terminal.script_presentation("authentication.replacement.requirements");
         aborted.terminal.script_secret_completed("authentication.replacement", 12);
         aborted.terminal.script_secret_outcome(
             "authentication.replacement.confirm", stop.first);
@@ -889,6 +893,7 @@ void test_temporary_password_replacement() {
             {app::AuthenticationOperationCode::password_change_required,
                 true, true, false, false});
         pressured.authentication_storage.temporary_result = fixture.authentication_storage.temporary_result;
+        pressured.terminal.script_presentation("authentication.replacement.requirements");
         pressured.terminal.script_secret_completed("authentication.replacement", 12);
         pressured.terminal.script_secret_completed(
             "authentication.replacement.confirm", 12);
@@ -1949,6 +1954,7 @@ void test_staged_ssh_password_entry() {
             fixture.authentication_storage.temporary_result = stored(
                 app::TemporaryPasswordRecord{42, 3, app::TemporaryPasswordState::active,
                     1'699'999'000, 1'700'100'000, {}});
+            fixture.terminal.script_presentation("authentication.replacement.requirements");
             fixture.terminal.script_secret_completed("authentication.replacement", 12);
             fixture.terminal.script_secret_completed("authentication.replacement.confirm", 12);
             app::PasswordMutationResult replaced;

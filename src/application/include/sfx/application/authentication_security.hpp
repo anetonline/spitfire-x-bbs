@@ -61,6 +61,8 @@ public:
     virtual bool contains_complete_case_insensitive(std::string_view candidate) const = 0;
 };
 
+std::string caller_password_requirements(PasswordMode mode);
+
 PasswordPolicyCode evaluate_password_policy(
     std::string_view candidate,
     const PasswordPolicyContext& context,

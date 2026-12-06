@@ -137,14 +137,25 @@ bool operator!=(const Argon2idProfile& left, const Argon2idProfile& right) noexc
     return !(left == right);
 }
 
+static std::size_t password_minimum(PasswordMode mode) noexcept {
+    return mode == PasswordMode::strong ? kPasswordMinimumStrong : kPasswordMinimumStandard;
+}
+
+std::string caller_password_requirements(PasswordMode mode) {
+    auto text = std::string{"Use "} + std::to_string(password_minimum(mode)) + " to " +
+        std::to_string(kPasswordMaximum) + " printable ASCII characters.\n";
+    if (mode == PasswordMode::strong) {
+        text += "Common passwords and passwords based on your caller name,\n"
+                "the BBS name, Spitfire, or SFX are rejected.\n";
+    }
+    return text;
+}
+
 PasswordPolicyCode evaluate_password_policy(
     const std::string_view candidate,
     const PasswordPolicyContext& context,
     const IPasswordBlocklist* const blocklist) noexcept {
-    const std::size_t minimum = context.mode == PasswordMode::strong
-        ? kPasswordMinimumStrong
-        : kPasswordMinimumStandard;
-    if (candidate.size() < minimum) return PasswordPolicyCode::too_short;
+    if (candidate.size() < password_minimum(context.mode)) return PasswordPolicyCode::too_short;
     if (candidate.size() > kPasswordMaximum) return PasswordPolicyCode::too_long;
     if (!printable_ascii(candidate)) return PasswordPolicyCode::non_printable_ascii;
     if (context.mode == PasswordMode::standard) return PasswordPolicyCode::accepted;

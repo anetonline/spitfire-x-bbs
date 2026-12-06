@@ -25,7 +25,7 @@ STOCK_DISPLAY_CONFIGS = {'config/ansi-speed.ini', 'config/jxl.ini'}
 LAYOUT_BYTES = b'SFX-LINUX-LAYOUT-1\nlinux-lowercase-v1\n'
 OWNED_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate', 'config', 'data',
                'files', 'ftn', 'logs', 'backup', 'work', 'node', 'management', 'games', 'service'}
-ROOT_FILES = {'spitfire-x', 'prepare-sfx', 'readme.txt'}
+ROOT_FILES = {'spitfire-x', 'prepare-sfx', 'readme.txt', 'sfx-top'}
 PAYLOAD_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate'}
 # Program roots whose unmodified stock files may be retired when a newer
 # package no longer ships them. Board content and help are never retired.
@@ -1148,6 +1148,26 @@ def choose_prefix(explicit, updating=False):
         return None
 
 
+def show_freebsd_setup(root, fresh):
+    command = [str(root / 'spitfire-x'), '--print-url']
+    if fresh:
+        print('Starting the private SFX Control Panel...', flush=True)
+        try:
+            result = subprocess.run(command, stdout=subprocess.PIPE, timeout=30, check=False)
+            url = result.stdout.strip()
+            match = re.fullmatch(rb'http://127\.0\.0\.1:([0-9]{4,5})/#launch=[0-9a-f]{64}', url)
+            if result.returncode == 0 and match and 1024 <= int(match[1]) <= 65535:
+                print('Open this one-time Set Up Your BBS link in your browser:')
+                print(url.decode('ascii'))
+            else:
+                print('The setup link is unavailable.')
+        except (OSError, subprocess.TimeoutExpired):
+            print('The setup link is unavailable.')
+    print('To get a new private Control Panel link on FreeBSD, run:')
+    print('  ' + shlex.join(command))
+    print('For a browser on another computer, forward the same port over SSH before opening the link.')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Install Spitfire-X as your normal account.')
     parser.add_argument('--prefix', help='Full SFX folder; omit to choose interactively (default: ~/sfx)')
@@ -1200,9 +1220,7 @@ def main():
                 print('\nClamAV setup did not finish. You can retry later from SFXConfig.')
         if (root / 'spitfire-x').is_file():
             if installer_platform() == 'freebsd-amd64':
-                print('Open the private SFX Control Panel with this command on FreeBSD:')
-                print('  ' + shlex.join([str(root / 'spitfire-x'), '--print-url']))
-                print('For a browser on another computer, forward the same port over SSH before opening the link.')
+                show_freebsd_setup(root, fresh=not args.upgrade and not args.rollback_update)
             else:
                 print('Next: open your SFX Control Panel on the Linux desktop.')
                 print('Run this exact command in a terminal on that desktop:')

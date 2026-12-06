@@ -60,6 +60,7 @@ public:
     application::StorageResult<application::MessageCatalogPage<application::LocalEcho>> local_echo_page(const application::MessageActor&,application::MessageGroupId,const application::MessageCatalogCursor&);
     application::StorageResult<application::MessageQueryContext> begin_message_query(const application::MessageActor&,const application::MessageQueryOptions&);
     application::StorageResult<application::MessageHeader> message_number_header(const application::MessageActor&,const application::MessageQueryContext&,std::int64_t);
+    application::StorageResult<std::vector<application::MessageId>> message_thread(const application::MessageActor&,const application::MessageQueryContext&,application::MessageId);
     application::StorageResult<application::OpenedMessage> open_query_message(const application::MessageActor&,const application::MessageQueryContext&,application::MessageId,bool,bool,bool);
     application::StorageResult<application::MessageGroupScanPreview> preview_group_scan_column(const application::MessageActor&,application::MessageGroupId,application::MessageScanColumn);
     application::StorageResult<bool> toggle_group_scan_column(const application::MessageActor&,application::Identifier128,const application::MessageGroupScanPreview&);

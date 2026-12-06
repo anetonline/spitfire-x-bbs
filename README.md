@@ -4,7 +4,7 @@ Spitfire-X is a bulletin board system for Windows, Linux, and FreeBSD, inspired 
 
 ## Download the public beta
 
-Get the Windows x86 ZIP, Linux x86-64 TAR, or FreeBSD 15.1 amd64 TAR and its SHA-256 checksum from the [v1.0.0b18 release](../../releases/tag/v1.0.0b18). Follow the README in your download to install or upgrade. Windows uses a desktop Control Panel and SFXConfig. Linux and FreeBSD offer browser-based Sysop controls and the `sfx-top` terminal console.
+Get the Windows x86 ZIP, Linux x86-64 TAR, or FreeBSD 15.1 amd64 TAR and its SHA-256 checksum from the [v1.0.0b19 release](../../releases/tag/v1.0.0b19). Follow the README in your download to install or upgrade. Windows uses a desktop Control Panel and SFXConfig. Linux and FreeBSD offer browser-based Sysop controls and the `sfx-top` terminal console.
 
 Optional SFX Doors and their installation guides are listed in the [Door catalog](doors/README.md).
 

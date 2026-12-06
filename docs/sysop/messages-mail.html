@@ -62,6 +62,8 @@
 <p>A reads accessible conferences in configured order. O uses conferences where <strong>Unread OR To-you</strong> is enabled in Scan Settings; it selects conferences, rather than meaning unread message bodies only. Each conference keeps its own saved position and T-style number/range/resume/List starting prompt.</p>
 <p><strong>K Skip Conference</strong> leaves the rest of that conference and advances to the next eligible one. At a long-body paging pause, <strong>S Stop</strong> stops displaying that body and reaches its reader controls; it does not skip the conference. <strong>Q</strong> ends the whole All/Queued run and returns to Message Menu. Empty conferences show a brief notice and advance; no eligible conferences or the end of the last one returns to Message Menu without wrapping.</p>
 <p>All/Queued does not replace your separately saved Change Conference choice. Skip or Quit does not catch up unread positions or mark skipped mail received; ordinary effects from a body already opened remain subject to the current Preview choice.</p>
+<h3>Follow a message thread</h3>
+<p>After opening a message, press <strong>T Thread</strong> to start at the oldest available message linked to that conversation. Use <strong>N</strong> or Right for the next message, <strong>-</strong> or Left for the previous one, and <strong>Q</strong> or Escape to return to the message you came from. Thread reading uses the same Preview choice as the original message.</p>
 <h3>New Message Scan</h3>
 <p>N retains the existing new-message scan and its current-echo, current-group or all-accessible scope. It uses the shared Unread/To-you selections. It is separate from Your Message Scan and the private Inbox/Sent views.</p>
 </section>
@@ -99,7 +101,7 @@
 <p>Q/Escape backs to the group list and then to the opening Message or QWK menu. QWK uses the same saved public-echo selections, with its separate received-private inclusion controlled by Packet Settings; it does not maintain a second subscription list.</p>
 </section>
 <section id="change-conference"><h2>C Change Conference</h2>
-<p>Choose a message group, then a numbered accessible conference. Cancelling before a valid change keeps the old selection. After a successful save, SFX asks whether to read the selected conference now, with <strong>Yes</strong> as the default.</p>
+<p>Choose a message group, then an accessible conference. With ANSI lightbars enabled, use Up and Down to move and Enter to select. Press L for the numbered picker. It also opens automatically on plain or smaller terminals and when lightbars are disabled. Cancelling before a valid change keeps the old selection. After a successful save, SFX asks whether to read the selected conference now, with <strong>Yes</strong> as the default.</p>
 <p>Yes enters that conference through T's reading flow directly, without another Read scope menu: applicable Preview, saved position/range, message number, Enter to resume and L List. No or cancellation at the read-now question returns to Message Menu while keeping the newly saved conference. A failed save is reported as a failure, not a successful change. Leaving the reader returns to Message Menu with the new conference retained.</p>
 </section>
 <section id="message-preview"><h2>System Sysop Preview and read state</h2>

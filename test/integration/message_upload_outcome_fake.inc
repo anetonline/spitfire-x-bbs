@@ -36,6 +36,7 @@ struct UploadOutcomeStorage final:app::IMessageStorage {
     UPLOAD_UNUSED(StorageResult<MessageQueryContext>,begin_message_query,(const app::MessageActor&,const app::MessageQueryOptions&))
     UPLOAD_UNUSED(StorageResult<MessageHeaderPage>,query_message_headers,(const app::MessageActor&,const app::MessageQueryContext&,const app::MessageQueryCursor&,std::size_t))
     UPLOAD_UNUSED(StorageResult<MessageHeader>,message_number_header,(const app::MessageActor&,const app::MessageQueryContext&,std::int64_t))
+    UPLOAD_UNUSED(StorageResult<std::vector<app::MessageId>>,message_thread,(const app::MessageActor&,const app::MessageQueryContext&,app::MessageId))
     UPLOAD_UNUSED(StorageResult<OpenedMessage>,open_query_message,(const app::MessageActor&,const app::MessageQueryContext&,app::MessageId,bool,bool,bool))
     UPLOAD_UNUSED(StorageResult<OpenedMessage>,open_message,(const app::MessageActor&,app::MessageId))
     UPLOAD_UNUSED(StorageResult<OpenedMessage>,quote_source,(const app::MessageActor&,app::MessageId))

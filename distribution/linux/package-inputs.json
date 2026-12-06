@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b18",
+  "version": "1.0.0b19",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -59,6 +59,13 @@
       "policy": "always",
       "kind": "source",
       "input": "distribution/linux/Spitfire-X"
+    },
+    {
+      "path": "sfx-top",
+      "mode": "0755",
+      "policy": "always",
+      "kind": "source",
+      "input": "distribution/linux/SFX-Top-Launcher"
     },
     {
       "path": "bin/sfx-top",
