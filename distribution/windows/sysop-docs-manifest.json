@@ -6,7 +6,7 @@
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "C3AD326909B0796041A19A7547D93D390B4773F0D31951E713929B11E4822F2D"
+      "sha256": "4D6D068DC6A2FF352EB66277BE28284D6C2E2F20B50C0D364BE8836C1CF5578B"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -50,7 +50,7 @@
     },
     {
       "path": "docs/sysop/freebsd-controls.html",
-      "sha256": "0D0C9A0861B162CCC2DB441D3F40A051F3771279DE79D621D88BDE75FDDFEAF5"
+      "sha256": "791ABF6B52742F559B44104C2E35E1B5C41584A8CDC5A289E38BD8738251F1F2"
     },
     {
       "path": "docs/sysop/ftn-networks.html",
@@ -66,7 +66,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "7BE37B09001BE9E5BE592D40771E6BCCDBBBF6E3D5452CC72CE5FD19BEA52A23"
+      "sha256": "92B9D38C1F9DF7AE97370E690484C5F4A080036B0DD8E696570D1A436D5A56D7"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",

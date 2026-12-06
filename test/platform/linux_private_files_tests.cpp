@@ -1,9 +1,11 @@
 #include "sfx/platform/linux/private_files.hpp"
 #include <fcntl.h>
+#if defined(__linux__)
 #include <linux/capability.h>
 #include <sys/prctl.h>
-#include <sys/stat.h>
 #include <sys/syscall.h>
+#endif
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <fstream>
@@ -66,6 +68,7 @@ int main(int argc,char** argv){try{
     const pid_t child=fork();check(child>=0,"fork isolated descriptor check");
     if(child==0){const auto fd=std::to_string(directory.get());execl(argv[0],argv[0],"--closed-fd",fd.c_str(),nullptr);_exit(2);}
     int status{};check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"private descriptor not inherited across exec");
+#if defined(__linux__)
     const int parent_privileges=prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0);
     const pid_t caps=fork();check(caps>=0,"fork isolated capability check");
     if(caps==0){
@@ -76,7 +79,8 @@ int main(int argc,char** argv){try{
     }
     check(waitpid(caps,&status,0)==caps&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"child has empty capability sets and no-new-privileges");
     check(prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0)==parent_privileges,"child restriction did not mutate parent");
+#endif
     host::LinuxSecureIdentifierGenerator ids;const auto a=ids.generate(),b=ids.generate();
     check(a.valid()&&b.valid()&&a.bytes!=b.bytes,"secure identifiers valid and distinct");
-    std::cout<<"PASS "<<checks<<" Linux private-file, storage, lock and unprivileged-child checks; privileged service proof separate\n";return 0;
+    std::cout<<"PASS "<<checks<<" private-file and storage checks; privileged service proof separate\n";return 0;
 }catch(const std::exception& error){std::cerr<<"FAIL "<<checks<<": "<<error.what()<<'\n';return 1;}}

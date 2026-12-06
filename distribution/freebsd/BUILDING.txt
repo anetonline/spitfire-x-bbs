@@ -15,7 +15,7 @@ Configure and build the SFX runtime, Control Panel, and transfer helpers.
     cmake --build out --target SFXRuntime SFXWeb SFXFileTransfer SFXQWKTransfer
 
 For the DOS bridge, build libDOSBox at commit
-cfbdcdcc3a82215e798da3e6634eab898dbf0f52 with its FreeBSD CMake project.
+27e1d4e7cad94602afbe0aef9a3f53d10db3159d with its FreeBSD CMake project.
 Collect its native libdosbox.so.2 and upstream COPYING in a separate DOS
 output directory. Build distribution/freebsd/dos-door-bridge.c with the
 matching public include directory and link the native libdosbox.so.2.

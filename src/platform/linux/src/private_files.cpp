@@ -30,12 +30,17 @@ bool local_filesystem(int fd) {
     // Only known local filesystem families; unknown/FUSE/network mounts need
     // separate qualification rather than silently claiming local semantics.
 #if defined(__FreeBSD__)
-    return (info.f_flags & MNT_LOCAL) != 0 && std::strcmp(info.f_fstypename, "ufs") == 0;
+    return (info.f_flags & MNT_LOCAL) != 0 &&
+        (std::strcmp(info.f_fstypename, "ufs") == 0 || std::strcmp(info.f_fstypename, "zfs") == 0);
 #else
     return info.f_type==EXT4_SUPER_MAGIC || info.f_type==XFS_SUPER_MAGIC ||
         info.f_type==BTRFS_SUPER_MAGIC || info.f_type==TMPFS_MAGIC ||
         info.f_type==RAMFS_MAGIC || info.f_type==OVERLAYFS_SUPER_MAGIC;
 #endif
+}
+bool private_regular_stat(const struct stat& info, std::uint64_t maximum) noexcept {
+    return S_ISREG(info.st_mode) && info.st_uid == geteuid() && (info.st_mode & 077) == 0 &&
+        info.st_nlink == 1 && info.st_size >= 0 && static_cast<std::uint64_t>(info.st_size) <= maximum;
 }
 std::string name_string(std::string_view name) {
     require(valid_private_name(name),"private_filename_invalid");return std::string(name);
@@ -67,9 +72,7 @@ FileDescriptor open_owned_directory(const std::filesystem::path& path,bool priva
 }
 bool private_regular_file(int fd,std::uint64_t maximum) noexcept {
     struct stat info{};
-    return fd>=0&&fstat(fd,&info)==0&&S_ISREG(info.st_mode)&&info.st_uid==geteuid()&&
-        (info.st_mode&077)==0&&info.st_nlink==1&&info.st_size>=0&&
-        static_cast<std::uint64_t>(info.st_size)<=maximum;
+    return fd >= 0 && fstat(fd, &info) == 0 && private_regular_stat(info, maximum);
 }
 std::vector<std::uint8_t> read_private_file(int directory,std::string_view name,std::size_t maximum) {
     const auto file_name=name_string(name);
@@ -176,13 +179,16 @@ application::StorageStatus LinuxLocalStoragePathPolicy::create_database_file_exc
 application::StorageStatus LinuxLocalStoragePathPolicy::protect_and_verify_database_file(const std::filesystem::path& path) const {
     try {
         auto directory=open_owned_directory(path.parent_path());const auto name=name_string(path.filename().string());
-        // O_PATH permits fstat without opening database content. Closing a
-        // regular descriptor here could release another live SQLite handle's
-        // process-scoped POSIX locks, even though this code never locks it.
+        // Closing a database descriptor can release this process's SQLite range locks.
+#if defined(__FreeBSD__)
+        struct stat info{};
+        const bool verified = fstatat(directory.get(), name.c_str(), &info, AT_SYMLINK_NOFOLLOW) == 0 &&
+            private_regular_stat(info, UINT64_MAX);
+#else
         const FileDescriptor file(openat(directory.get(),name.c_str(),O_PATH|O_NOFOLLOW|O_CLOEXEC));
-        // Do not repair an unexpected shared object in place. Restore/preparation
-        // is explicit; ordinary startup only accepts the private installation.
-        if(!private_regular_file(file.get(),UINT64_MAX))return {application::StorageErrorCode::permission_denied,"database_not_private"};
+        const bool verified = private_regular_file(file.get(), UINT64_MAX);
+#endif
+        if (!verified) return {application::StorageErrorCode::permission_denied, "database_not_private"};
         return {};
     }catch(const std::exception& error){return {application::StorageErrorCode::invalid_location,error.what()};}
 }

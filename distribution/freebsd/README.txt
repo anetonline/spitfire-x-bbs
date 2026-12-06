@@ -1,8 +1,8 @@
 Spitfire-X BBS @VERSION@ for FreeBSD amd64
 
 Requirements
-Use FreeBSD 15.1 amd64, Python 3, and a private directory on local UFS
-owned by your normal account. SFX uses base OpenSSL.
+Use FreeBSD 15.1 amd64, Python 3, and a private directory owned by your
+normal account on local UFS or a local ZFS dataset. SFX uses base OpenSSL.
 
 Fresh install
 Extract this TAR outside the board directory. From the extracted folder run:

@@ -12,6 +12,8 @@
 #include <unistd.h>
 
 struct bridge {
+    uint32_t tick_ms;
+    uint32_t last_io_ms;
     uint8_t input[4096];
     size_t offset;
     size_t pending;
@@ -41,9 +43,10 @@ static void fill(struct bridge *bridge)
     }
     const size_t end = bridge->offset + bridge->pending;
     const ssize_t count = read(STDIN_FILENO, bridge->input + end, sizeof(bridge->input) - end);
-    if (count > 0)
+    if (count > 0) {
         bridge->pending += (size_t)count;
-    else if (count == 0 || (errno != EAGAIN && errno != EINTR))
+        bridge->last_io_ms = bridge->tick_ms;
+    } else if (count == 0 || (errno != EAGAIN && errno != EINTR))
         bridge->closed = 1;
 }
 
@@ -87,6 +90,7 @@ static int send_byte(void *context, uint8_t byte)
     const ssize_t count = write(STDOUT_FILENO, &byte, 1);
     if (count == 1) {
         bridge->sent++;
+        bridge->last_io_ms = bridge->tick_ms;
         return 1;
     }
     if (count < 0 && errno != EAGAIN && errno != EINTR)
@@ -96,11 +100,12 @@ static int send_byte(void *context, uint8_t byte)
 
 static uint32_t ticks(void *context)
 {
-    (void)context;
+    struct bridge *bridge = context;
     struct timespec now;
-    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+    if (clock_gettime(CLOCK_MONOTONIC_FAST, &now) != 0)
         return 0;
-    return (uint32_t)((uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+    bridge->tick_ms = (uint32_t)((uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+    return bridge->tick_ms;
 }
 
 static void idle(void *context, uint32_t milliseconds)
@@ -112,7 +117,12 @@ static void idle(void *context, uint32_t milliseconds)
         struct pollfd input = { .fd = STDIN_FILENO, .events = POLLIN };
         if (bridge->pending == sizeof(bridge->input))
             input.fd = -1;
-        (void)poll(&input, 1, milliseconds > 25 ? 25 : (int)milliseconds);
+        int timeout = milliseconds > 25 ? 25 : (int)milliseconds;
+        /* Keep normal pacing around serial I/O. A readable pipe ends this wait early. */
+        if (timeout == 1 && (bridge->sent || bridge->received) && !bridge->pending &&
+            !bridge->closed && !interrupted && bridge->tick_ms - bridge->last_io_ms >= 200u)
+            timeout = 4;
+        (void)poll(&input, 1, timeout);
         fill(bridge);
     }
 }

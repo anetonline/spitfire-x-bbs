@@ -36,7 +36,7 @@
  <article data-search="article"><h1>FreeBSD install and controls</h1>
  <p class="lead">Install Spitfire-X on FreeBSD, open the Sysop Control Panel, and connect a caller.</p>
  <h2 id="install">Install a fresh board</h2>
- <p>The package is built for FreeBSD 15.1 amd64. Use Python 3 and a private directory on local UFS owned by your normal account. Extract the FreeBSD TAR outside the board directory.</p>
+ <p>The package is built for FreeBSD 15.1 amd64. Use Python 3 and a private directory owned by your normal account on local UFS or a local ZFS dataset. Extract the FreeBSD TAR outside the board directory.</p>
  <p>From the extracted package folder, run the installer and start management.</p>
  <pre><code>python3 install.py --prefix "$HOME/sfx-freebsd"
 "$HOME/sfx-freebsd/spitfire-x" --print-url</code></pre>
