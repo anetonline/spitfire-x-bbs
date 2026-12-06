@@ -658,6 +658,8 @@ inline application::RenderedTrustedDisplayProgram trusted_display_program(
         case application::TrustedDisplayIdentity::menu_qwk:
         case application::TrustedDisplayIdentity::door_submenu:
         case application::TrustedDisplayIdentity::door_prelaunch:
+        case application::TrustedDisplayIdentity::messages_first_visit:
+        case application::TrustedDisplayIdentity::files_first_visit:
         case application::TrustedDisplayIdentity::menu_sysop:
             // Other identities intentionally have no asset in this fake.
             break;

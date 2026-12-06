@@ -195,6 +195,7 @@ void script_name_checks(Fixture& fixture, std::string name, std::size_t count = 
 }
 
 void script_password(Fixture& fixture, std::size_t length = 12) {
+    fixture.terminal.script_presentation("registration.password.requirements");
     fixture.terminal.script_secret_completed("registration.password", length);
     fixture.terminal.script_secret_completed("registration.password.confirm", length);
 }
@@ -380,6 +381,7 @@ void test_password_failures_and_preconfirmation_zero_commit() {
              app::TerminalOutcome::shutdown_requested}) {
         Fixture fixture;
         fixture.names.results.push_back(stored(registerable("New Caller")));
+        fixture.terminal.script_presentation("registration.password.requirements");
         fixture.terminal.script_secret_outcome("registration.password", outcome);
         auto active = session();
         const auto result = run(fixture, configuration(), active);
@@ -391,6 +393,7 @@ void test_password_failures_and_preconfirmation_zero_commit() {
     {
         Fixture fixture;
         fixture.names.results.push_back(stored(registerable("New Caller")));
+        fixture.terminal.script_presentation("registration.password.requirements");
         fixture.terminal.script_secret_completed("registration.password", 8);
         fixture.terminal.script_secret_completed("registration.password.confirm", 9);
         fixture.terminal.script_presentation("registration.password.mismatch");
@@ -1227,6 +1230,7 @@ void script_stop_at(Fixture& fixture, ConfigurationOptions& options,
         return;
     }
     if (boundary == PreconfirmationBoundary::password_confirmation) {
+        fixture.terminal.script_presentation("registration.password.requirements");
         fixture.terminal.script_secret_completed("registration.password", 12);
         fixture.terminal.script_secret_outcome("registration.password.confirm", outcome);
         return;
@@ -1297,6 +1301,7 @@ void script_stop_at(Fixture& fixture, ConfigurationOptions& options,
             fixture.terminal.script_presentation("registration.review");
             fixture.terminal.script_key("registration.edit.action",
                 app::TerminalOutcome::completed, 'P');
+            fixture.terminal.script_presentation("registration.password.requirements");
             fixture.terminal.script_secret_outcome("registration.password", outcome);
             break;
         case PreconfirmationBoundary::newreg:
@@ -1394,6 +1399,7 @@ void test_c4_review_authority_and_failures() {
         fixture.terminal.script_visible("registration.name.first", app::TerminalOutcome::empty);
         fixture.terminal.script_presentation("registration.review");
         fixture.terminal.script_key("registration.edit.action", app::TerminalOutcome::completed, 'P');
+        fixture.terminal.script_presentation("registration.password.requirements");
         fixture.terminal.script_secret_outcome("registration.password", app::TerminalOutcome::empty);
         fixture.terminal.script_presentation("registration.review");
         fixture.terminal.script_key("registration.edit.action", app::TerminalOutcome::empty);
