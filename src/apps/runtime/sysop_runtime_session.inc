@@ -30,6 +30,15 @@ const auto sysop_menu=[&]() -> std::optional<std::string> {
             if(input.byte&&(*input.byte=='q'||*input.byte=='Q'||*input.byte==27)){terminal.finish_editor_key(false);return false;}
         }return true;
     };
+    sp.igs_artwork=[&](bool hotkeys)->std::optional<bool>{
+        if(!authorized())return false;
+        if(!igs_stream || !igs_stream->preferred())return {};
+        const auto snapshot=ports.snapshot();if(!snapshot)return false;
+        TrustedDisplaySelectionRequest request;request.identity=TrustedDisplayIdentity::menu_sysop;request.graphics=ready->graphics;request.authenticated_security_level=live_security_level.load();request.context=snapshot->context;
+        if(!hotkeys)return present_igs_page(request,terminal,true);
+        return show_igs_menu(request,{{MenuTextRole::status,"Time left: "+snapshot->context.time_left.value_or("Unknown")},
+            {MenuTextRole::prompt,"Command [C M F T L N Q]? "}});
+    };
     sp.artwork=[&]{
         if(!authorized()||terminal.clear_screen()!=TerminalOutcome::completed)return false;
         const auto snapshot=ports.snapshot();if(!snapshot)return false;

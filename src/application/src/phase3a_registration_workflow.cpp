@@ -334,8 +334,10 @@ private:
         GraphicsMode graphics, const std::string& terminal_identity,
         std::optional<std::uint16_t> security_level,
         const AccountRecord* const account = nullptr) {
-        const auto selected = dependencies_.displays.select(
-            {identity, graphics, security_level, display_context(account)});
+        const TrustedDisplaySelectionRequest display{identity, graphics, security_level, display_context(account)};
+        if (const auto outcome = dependencies_.displays.present_preferred_graphics(display, dependencies_.terminal))
+            return *outcome == TerminalOutcome::completed ? std::nullopt : std::optional{terminal_code(*outcome)};
+        const auto selected = dependencies_.displays.select(display);
         if (!selected.available()) return std::nullopt;
         if (!selected.program.has_value() ||
             selected.program->identity != identity ||

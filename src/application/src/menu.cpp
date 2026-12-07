@@ -336,12 +336,15 @@ std::string menu_input_echo(unsigned char byte,std::string_view before,
        decoded.kind==MenuInputKind::number||decoded.kind==MenuInputKind::redraw)echo+="\r\n";
     return echo;
 }
-MenuInput MenuInputDecoder::feed(unsigned char byte) {
+MenuInput MenuInputDecoder::feed(unsigned char byte, bool vt52) {
     if (escape_ != Escape::none) {
         if (escape_ == Escape::start) {
             if (byte == '[') { escape_=Escape::csi; return {}; }
             if (byte == 'O') { escape_=Escape::ss3; return {}; }
             escape_=Escape::none; text_.clear(); invalid_=false;
+            // Atari ST VT52 omits the CSI/SS3 introducer on horizontal cursor keys.
+            if (vt52 && activation_key_ && byte=='D') return {MenuInputKind::left};
+            if (vt52 && activation_key_ && byte=='C') return {MenuInputKind::right};
             return {MenuInputKind::back}; // also discard the non-CSI Escape tail
         }
         if (byte >= 0x40U && byte <= 0x7eU) {

@@ -124,7 +124,7 @@ public:
     explicit MenuInputDecoder(bool hotkey = false, bool numbered = false, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
     // Only these keys (case insensitive) activate the prompt, without menu echo.
     static MenuInputDecoder for_activation_keys(char primary, char alternate) noexcept;
-    MenuInput feed(unsigned char byte);
+    MenuInput feed(unsigned char byte, bool vt52 = false);
     MenuInput idle(); // resolve a bare Escape at a transport poll boundary
     void reset(bool hotkey, bool numbered, bool quick_goodbye = false, bool arrow_activate = false) noexcept;
     void set_numeric_digits(unsigned digits) noexcept { numeric_digits_ = digits; }

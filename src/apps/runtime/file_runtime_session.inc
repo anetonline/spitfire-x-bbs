@@ -43,8 +43,9 @@
                 return space;
             }catch(...){return {};}};
             file_ports.selection_artwork=[&](bool groups)->std::optional<bool>{
-                const auto reader=platform::win32::Win32TrustedDisplayAssetReader::open((file_installation/L"Display").wstring());if(!reader)return false;
                 TrustedDisplaySelectionRequest request;request.identity=groups?TrustedDisplayIdentity::menu_file_groups:TrustedDisplayIdentity::menu_file_areas;request.graphics=ready->graphics;request.authenticated_security_level=live_security_level.load();
+                if(const auto shown=present_igs_page(request,terminal,true))return shown;
+                const auto reader=platform::win32::Win32TrustedDisplayAssetReader::open((file_installation/L"Display").wstring());if(!reader)return false;
                 TrustedDisplaySelector selector(*reader);const auto artwork=selector.select(request);if(artwork.code==TrustedDisplaySelectionCode::not_found)return {};if(!artwork.available())return false;
                 return terminal.present_display({"files.selection.artwork",&artwork.program->terminal_program,{true,24}})==TerminalOutcome::completed;
             };

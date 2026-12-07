@@ -171,6 +171,8 @@ public:
         const TrustedDisplaySelectionRequest& request) = 0;
     virtual TrustedDisplaySelectionResult select_for_terminal(
         const TrustedDisplaySelectionRequest& request, ICallerTerminal&) { return select(request); }
+    virtual std::optional<TerminalOutcome> present_preferred_graphics(
+        const TrustedDisplaySelectionRequest&, ICallerTerminal&) { return std::nullopt; }
 };
 
 // A Vault listing and its reads use the same opened directory. Native adapters
@@ -242,12 +244,18 @@ DisplayParseResult parse_display(
     DisplayTrust trust,
     const DisplayTokenRegistry& registry);
 bool valid_include_filename(std::string_view filename) noexcept;
+bool valid_igs_display_name(std::string_view filename) noexcept;
 bool valid_trusted_display_filename(std::string_view filename) noexcept;
 // Shared legacy EOF/SAUCE framing; leaves the original captured bytes intact.
 std::optional<TerminalDisplayProgram> render_library_art(std::string_view bytes, bool msg,
     GraphicsMode graphics, unsigned columns);
 std::optional<std::string_view> display_asset_content(std::string_view bytes);
 std::string_view trusted_menu_basename(TrustedDisplayIdentity identity) noexcept;
+struct TrustedIgsDisplayNames {
+    std::string generic;
+    std::string exact;
+};
+TrustedIgsDisplayNames trusted_igs_display_names(const TrustedDisplaySelectionRequest& request);
 bool valid_trusted_display_selection_request(
     const TrustedDisplaySelectionRequest& request) noexcept;
 bool valid_rendered_trusted_display_program(

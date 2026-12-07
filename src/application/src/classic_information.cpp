@@ -118,13 +118,16 @@ bool other_board_page(const MenuSessionPorts& ports,const MenuSessionSnapshot& s
 std::vector<BulletinEntry> available_bulletins(const MenuSessionPorts& ports,const MenuSessionSnapshot& state) {
     std::vector<BulletinEntry> entries;
     for(unsigned n=1;n<=99;++n) {
-        const auto selected=ports.artwork(request(TrustedDisplayIdentity::bulletin_page,state,n));
+        const auto display=request(TrustedDisplayIdentity::bulletin_page,state,n);
+        const auto selected=ports.artwork(display);
+        const auto igs=ports.inspect_igs?ports.inspect_igs(display):std::nullopt;
         const auto image=state.graphics==GraphicsMode::ansi && ports.bulletin_image
             ? ports.bulletin_image(n,state.columns,state.rows,false) : std::nullopt;
-        if(selected.available() || image) {
+        if(selected.available() || image || igs) {
             auto modified=selected.available()?selected.program->modified_utc_100ns:
                 std::optional<std::int64_t>{};
             if(image && image->modified>modified) modified=image->modified;
+            if(igs && igs->modified_utc_100ns>modified)modified=igs->modified_utc_100ns;
             entries.push_back({n,modified});
         }
     }
@@ -137,14 +140,27 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
         const auto state=ports.snapshot();
         if(!state || state->access.security_level<1 || state->access.security_level>999) return BulletinOutcome::failed;
         const auto pages=available_bulletins(ports,*state);
-        const auto menu=ports.artwork(request(TrustedDisplayIdentity::menu_bulletins,*state));
-        if(skip_if_absent && pages.empty() && !menu.available()) return BulletinOutcome::continued;
+        const auto menu_request=request(TrustedDisplayIdentity::menu_bulletins,*state);
+        const auto menu=ports.artwork(menu_request);
+        if(skip_if_absent && pages.empty() && !menu.available() &&
+           (!ports.inspect_igs || !ports.inspect_igs(menu_request)))return BulletinOutcome::continued;
         skip_if_absent=false;
         input.reset(state->preferences.preferences.hotkey,true);
         std::vector<unsigned> choices;
         for(const auto& page:pages)choices.push_back(page.number);
         input.numeric_choices(std::move(choices));
         const auto draw=[&] {
+            constexpr const char* prompt="Bulletin <#>, <L>ist Bulletins, <N>ew Bulletins, < ENTER > To Continue? ";
+            auto updates=numbers(pages,previous,true);
+            auto notices=ports.notifications?ports.notifications():std::vector<MenuTextRow>{};
+            if(ports.show_igs_menu) {
+                std::vector<MenuTextRow> footer;
+                for(const auto& update:updates)footer.push_back({MenuTextRole::status,"Updated: "+update});
+                if(!feedback.empty())footer.push_back({MenuTextRole::feedback,feedback});
+                footer.insert(footer.end(),notices.begin(),notices.end());
+                footer.push_back({MenuTextRole::prompt,prompt,true});
+                if(const auto shown=ports.show_igs_menu(menu_request,footer))return *shown;
+            }
             if(!ports.write(state->graphics==GraphicsMode::ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n")) return false;
             if(menu.available()) {
                 auto program=menu.program->terminal_program;
@@ -169,7 +185,6 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
                 if(!paged(ports,*state,lines,false,true)) return false;
             }
             if(!menu.available() && !ports.write("\r\n"))return false;
-            auto updates=numbers(pages,previous,true);
             if(!updates.empty()) {
                 updates.front()="been updated since your last log-on... "+updates.front();
                 updates.insert(updates.begin(),state->context.name.value_or("Caller")+", the following bulletin(s) have");
@@ -182,9 +197,8 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
                 const MenuTextRow feedback_row{MenuTextRole::feedback,feedback};
                 if(!rows(ports,*state,std::vector<MenuTextRow>(1,feedback_row))) return false;
             }
-            if(ports.notifications && !rows(ports,*state,ports.notifications()))return false;
-            const MenuTextRow prompt_row{MenuTextRole::prompt,
-                "Bulletin <#>, <L>ist Bulletins, <N>ew Bulletins, < ENTER > To Continue? ",true};
+            if(!notices.empty() && !rows(ports,*state,std::move(notices)))return false;
+            const MenuTextRow prompt_row{MenuTextRole::prompt,prompt,true};
             return rows(ports,*state,std::vector<MenuTextRow>(1,prompt_row)) &&
                 ports.write(state->graphics==GraphicsMode::ansi?menu_text_sgr(state->input_color):std::string{});
         };
@@ -210,6 +224,11 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
             feedback.clear();continue;
         }
         if(choice->kind==MenuInputKind::number && choice->value>=1 && choice->value<=99) {
+            const auto display=request(TrustedDisplayIdentity::bulletin_page,*current,choice->value);
+            if(ports.show_igs_page)if(const auto shown=ports.show_igs_page(display,true)) {
+                if(!*shown)return BulletinOutcome::failed;
+                feedback.clear();continue;
+            }
             const bool has_image=current->graphics==GraphicsMode::ansi && ports.bulletin_image &&
                 ports.bulletin_image(choice->value,current->columns,current->rows,false).has_value();
             if (has_image && ports.bulletin_jxl) {
@@ -228,7 +247,7 @@ BulletinOutcome run_bulletin_session(const MenuSessionPorts& ports,std::optional
                     continue;
                 }
             }
-            auto selected=ports.artwork(request(TrustedDisplayIdentity::bulletin_page,*current,choice->value));
+            auto selected=ports.artwork(display);
             if(selected.available() && prepare_acknowledged_display(selected.program->terminal_program,current->graphics,std::uint8_t{7},true)) {
                 if(!ports.display(selected.program->terminal_program)) return BulletinOutcome::failed;
                 feedback.clear();
@@ -312,8 +331,12 @@ bool show_login_door_bulletin_updates(const MenuSessionPorts& ports){
 }
 bool offer_login_newsletter(const MenuSessionPorts& ports,std::optional<std::int64_t> previous) {
     const auto state=ports.snapshot();if(!state) return false;
-    auto newsletter=ports.artwork(request(TrustedDisplayIdentity::sfnewsletter,*state));
-    if(!newsletter.available() || !information_updated(newsletter.program->modified_utc_100ns,previous)) return true;
+    const auto initial=request(TrustedDisplayIdentity::sfnewsletter,*state);
+    auto newsletter=ports.artwork(initial);
+    const auto igs=ports.inspect_igs?ports.inspect_igs(initial):std::nullopt;
+    const bool updated_igs=igs && information_updated(igs->modified_utc_100ns,previous);
+    const bool updated_text=newsletter.available() && information_updated(newsletter.program->modified_utc_100ns,previous);
+    if(!updated_igs && !updated_text)return true;
     MenuInputDecoder input(true,false);
     const auto draw=[&] {
         auto notices=ports.notifications?ports.notifications():std::vector<MenuTextRow>{};
@@ -327,7 +350,9 @@ bool offer_login_newsletter(const MenuSessionPorts& ports,std::optional<std::int
         if(choice->kind==MenuInputKind::back || (choice->kind==MenuInputKind::command && choice->value=='N')) return true;
         if(choice->kind!=MenuInputKind::redraw && !(choice->kind==MenuInputKind::command && choice->value=='Y')) continue;
         const auto current=ports.snapshot();if(!current) return false;
-        newsletter=ports.artwork(request(TrustedDisplayIdentity::sfnewsletter,*current));
+        const auto display=request(TrustedDisplayIdentity::sfnewsletter,*current);
+        if(ports.show_igs_page)if(const auto shown=ports.show_igs_page(display,true))return *shown;
+        newsletter=ports.artwork(display);
         if(!newsletter.available()) return rows(ports,*current,{{MenuTextRole::feedback,"Newsletter is unavailable at this time. Please try again later."}});
         return prepare_acknowledged_display(newsletter.program->terminal_program,current->graphics,std::uint8_t{7}) &&
             ports.display(newsletter.program->terminal_program);

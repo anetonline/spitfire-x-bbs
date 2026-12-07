@@ -235,6 +235,20 @@ int main() {
                 app::menu_input_echo(byte,{},decoded,art_return.pending_text()).empty(),
                 "Enter and unrelated keys leave the finished artwork and cursor in place");
         }
+        art_return.feed(27,true);
+        require(art_return.feed('D',true).kind==Input::left,"VT52 Left opens the previous Vault item");
+        art_return.feed(27,true);
+        require(art_return.feed('C',true).kind==Input::right,"VT52 Right opens the next Vault item");
+        art_return.feed(27,true);
+        require(art_return.idle().kind==Input::back,"bare Escape remains Back in VT52");
+        art_return.feed(27);
+        require(art_return.feed('D').kind==Input::back,"VT52 shorthand applies only in VT52 mode");
+        art_return.feed(27);
+        art_return.feed('[');
+        require(art_return.feed('D').kind==Input::left,"ANSI Left remains available in the Vault");
+        art_return.feed(27);
+        art_return.feed('O');
+        require(art_return.feed('C').kind==Input::right,"SS3 Right remains available in the Vault");
         for(unsigned char byte:std::string("bBqQ")) {
             const auto decoded=art_return.feed(byte);
             require(decoded.kind==Input::activate &&

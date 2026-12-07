@@ -394,16 +394,19 @@ void AlphaOperationalJournal::clamav_health(bool scanning,bool healthy,bool usab
         emit({healthy?app::OperationalKind::file_maintenance:app::OperationalKind::file_maintenance_problem,healthy?app::OperationalOutcome::normal:app::OperationalOutcome::unavailable,std::move(c)});
     }catch(...){mark_event_failed();}
 }
-void AlphaOperationalJournal::problem(app::AttentionKind kind,std::string resource,std::string diagnostic)noexcept{
+void AlphaOperationalJournal::problem(app::AttentionKind kind,std::string resource,std::string diagnostic,
+    std::uint64_t file_revision)noexcept{
     try{
-        if(kind!=app::AttentionKind::saved_connection_unavailable&&kind!=app::AttentionKind::work_preserved&&kind!=app::AttentionKind::door_bulletin_unavailable){mark_event_failed();return;}
+        const bool igs=kind==app::AttentionKind::igs_artwork_invalid;
+        if(!igs&&kind!=app::AttentionKind::saved_connection_unavailable&&kind!=app::AttentionKind::work_preserved&&kind!=app::AttentionKind::door_bulletin_unavailable){mark_event_failed();return;}
         app::AttentionRecord notice;notice.kind=kind;notice.resource=std::move(resource);notice.diagnostic=std::move(diagnostic);
         notice.utc_seconds=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         if(!app::render_attention_journal(notice,[](std::int64_t){return std::optional<std::string>("2000-01-01 00:00:00");})){mark_event_failed();return;}
         {
-            std::lock_guard<std::mutex> guard(problem_mutex_);const auto key=std::to_string(static_cast<unsigned>(kind))+"/"+notice.resource+"/"+notice.diagnostic;
+            std::lock_guard<std::mutex> guard(problem_mutex_);const auto key=std::to_string(static_cast<unsigned>(kind))+"/"+notice.resource+"/"+notice.diagnostic+
+                (igs?"/"+std::to_string(file_revision):"");
             auto found=problem_windows_.find(key);const auto now=platform::network::monotonic_millis();
-            if(found!=problem_windows_.end()&&now-found->second.emitted<60000){++found->second.suppressed;return;}
+            if(found!=problem_windows_.end()&&(igs||now-found->second.emitted<60000)){++found->second.suppressed;return;}
             if(found==problem_windows_.end()){
                 if(problem_windows_.size()>=64){const auto oldest=std::min_element(problem_windows_.begin(),problem_windows_.end(),[](const auto& a,const auto& b){return a.second.emitted<b.second.emitted;});problem_windows_.erase(oldest);}
                 found=problem_windows_.emplace(key,ProblemWindow{}).first;
@@ -411,6 +414,7 @@ void AlphaOperationalJournal::problem(app::AttentionKind kind,std::string resour
             notice.occurrences=found->second.suppressed+1;found->second={now,0};
         }
         dispatch_clamav_attention(notice);
+        if(igs)return;
         app::OperationalContext context;context.resource_id=1;context.diagnostic_code=notice.diagnostic;
         if(notice.diagnostic=="file_identity_snapshot_unresolved_preserved")
             context.resource_name=notice.resource+". See BBS Health Check.";

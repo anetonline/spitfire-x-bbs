@@ -99,6 +99,7 @@ bool show_menu_intro(const MenuSessionPorts& ports,const MenuSessionSnapshot& st
     request.identity=identity;
     request.graphics=state.graphics;
     request.context=state.context;
+    if(ports.show_igs_page)if(const auto shown=ports.show_igs_page(request,true))return *shown;
     auto selected=ports.artwork(request);
     if(!selected.available())return true;
     auto& program=selected.program->terminal_program;
@@ -111,6 +112,7 @@ bool finish_goodbye(const MenuSessionPorts& ports,const MenuSessionSnapshot& sta
     TrustedDisplaySelectionRequest request;
     request.identity=TrustedDisplayIdentity::goodbye;request.graphics=state.graphics;
     request.context=state.context;
+    if(ports.show_igs_page)if(const auto shown=ports.show_igs_page(request,false))return *shown;
     const auto custom=ports.artwork(request);
     if(custom.available())return ports.display(custom.program->terminal_program);
     return ports.write("\r\n"+render_menu_rows({{MenuTextRole::feedback,"Goodbye from Spitfire-X BBS."}},
@@ -208,7 +210,7 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
             }
             // Opening the chooser appends below the echoed menu command. Only
             // the explanation and the approved return redraw clear the screen.
-            if((!color_picker||!ansi||color_screen.empty())&&!ports.write(helping && !help_key ? "\r\n" :
+            if((helping||transfer_picker||color_picker)&&(!color_picker||!ansi||color_screen.empty())&&!ports.write(helping && !help_key ? "\r\n" :
                 ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n")) return false;
             if(helping){
                 std::vector<MenuTextRow> rows{{MenuTextRole::heading,std::string(menu_definition(location).title)+" HELP..."},
@@ -303,22 +305,11 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
                 rows.insert(position,{MenuTextRole::status,"Current Message Conference is "+
                     (number?"#"+*number+" - \""+state->message_group+": "+state->message_echo+"\"":"None"),true});
             }
-            {
-                TrustedDisplaySelectionRequest request;
-                request.identity=menu_display_identity(location); request.graphics=state->graphics;
-                request.authenticated_security_level=state->access.security_level; request.context=state->context;
-                const auto artwork=ports.artwork(request);
-                const bool message_art_fits=(location!=MenuId::messages && location!=MenuId::qwk) || state->columns>=78;
-                if(artwork.available() && message_art_fits) {
-                    const auto program=trim_menu_artwork_padding(artwork.program->terminal_program);
-                    if(!program.operations.empty()) {
-                        if(!ports.display(program) || !ports.write(ansi?"\x1b[0m\r\n":"\r\n")) return false;
-                        rows.erase(std::remove_if(rows.begin(),rows.end(),[](const MenuTextRow& row) {
-                            return row.role==MenuTextRole::heading || row.role==MenuTextRole::command;
-                        }),rows.end());
-                    }
-                }
-            }
+            TrustedDisplaySelectionRequest request;
+            request.identity=menu_display_identity(location); request.graphics=state->graphics;
+            request.authenticated_security_level=state->access.security_level; request.context=state->context;
+            const auto artwork=ports.artwork(request);
+            const bool message_art_fits=(location!=MenuId::messages && location!=MenuId::qwk) || state->columns>=78;
             if(ports.notifications){
                 const auto notices=ports.notifications();
                 if(!notices.empty()) {
@@ -337,6 +328,27 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
                             (row.role == MenuTextRole::status && !row.text.empty());
                     });
                     rows.insert(at, {MenuTextRole::feedback, std::move(*warning), true});
+                }
+            }
+            if (ports.show_igs_menu) {
+                auto igs_rows=rows;
+                if(state->compact_footer) {
+                    auto at=std::find_if(igs_rows.begin(),igs_rows.end(),[](const MenuTextRow& row){return row.role==MenuTextRole::prompt;});
+                    if(at!=igs_rows.end())at->text=menu_prompt(shown);
+                    at=igs_rows.insert(at,{MenuTextRole::status,"Time left: "+duration(state->context.time_left),true});
+                    if(location==MenuId::files && !state->file_area.empty())
+                        igs_rows.insert(at,{MenuTextRole::status,"File Area: "+state->file_area,true});
+                }
+                if (const auto igs = ports.show_igs_menu(request, igs_rows)) return *igs;
+            }
+            if (!ports.write(ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n")) return false;
+            if(artwork.available() && message_art_fits) {
+                const auto program=trim_menu_artwork_padding(artwork.program->terminal_program);
+                if(!program.operations.empty()) {
+                    if(!ports.display(program) || !ports.write(ansi?"\x1b[0m\r\n":"\r\n")) return false;
+                    rows.erase(std::remove_if(rows.begin(),rows.end(),[](const MenuTextRow& row) {
+                        return row.role==MenuTextRole::heading || row.role==MenuTextRole::command;
+                    }),rows.end());
                 }
             }
             const bool file_menu=location==MenuId::files||location==MenuId::batch_transfer||location==MenuId::file_groups||location==MenuId::file_areas;
@@ -492,6 +504,10 @@ bool run_menu_session(const MenuSessionPorts& ports, MenuId initial_menu,bool lo
                     TrustedDisplaySelectionRequest request;
                     request.identity=TrustedDisplayIdentity::sfnewsletter;request.graphics=current->graphics;
                     request.context=current->context;
+                    if(ports.show_igs_page)if(const auto igs=ports.show_igs_page(request,true)) {
+                        if(!*igs)return false;
+                        break;
+                    }
                     auto newsletter=ports.artwork(request);
                     if(newsletter.available() && prepare_acknowledged_display(newsletter.program->terminal_program,current->graphics,
                         current->preferences.preferences.color?current->preferences.preferences.color:current->default_color)) {

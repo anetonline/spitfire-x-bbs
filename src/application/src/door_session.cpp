@@ -121,11 +121,25 @@ std::optional<DoorMenuExit> run_door_session(const DoorSessionPorts& p){
             }
             return std::pair{std::move(row),key.size()+3+clipped.size()};
         };
+        bool igs_visible=false;
         const auto draw=[&](bool list_only){
+            igs_visible=false;
             if(confirming_logoff){
                 auto rows=ports.notifications?ports.notifications():std::vector<MenuTextRow>{};
                 rows.push_back({MenuTextRole::feedback,"Logoff the BBS? [Y/n]"});
                 return ports.write("\r\n"+render_menu_rows(rows,ansi,state->preferences.preferences,state->default_color));
+            }
+            if(!shown.has_hidden_entries && ports.show_igs_menu) {
+                auto footer=ports.notifications?ports.notifications():std::vector<MenuTextRow>{};
+                if(!feedback.empty())footer.push_back({MenuTextRole::feedback,feedback});
+                footer.push_back({MenuTextRole::status,"Time left: "+door_minutes(state->context.time_left)});
+                if(pages>1)footer.push_back({MenuTextRole::status,"Page "+std::to_string(page+1)+
+                    "/"+std::to_string(pages)+"   Enter for more  P previous"});
+                footer.push_back({MenuTextRole::prompt,"Command [Door # X Q G /G]? ",true});
+                if(const auto shown_igs=ports.show_igs_menu(request,footer)) {
+                    igs_visible=*shown_igs;
+                    return *shown_igs;
+                }
             }
             std::vector<std::string> lines;
             std::string heading;
@@ -199,10 +213,11 @@ std::optional<DoorMenuExit> run_door_session(const DoorSessionPorts& p){
         };
         input.reset(confirming_logoff||state->preferences.preferences.hotkey,!confirming_logoff,
             !confirming_logoff,native_lightbar&&!confirming_logoff);
+        if(!draw(std::exchange(update_list,false)))return {};
+        if(igs_visible && native_lightbar)input.reset(state->preferences.preferences.hotkey,true,true,false);
         if(scrolling&&!confirming_logoff)input.enable_page_keys();
         std::vector<unsigned> numbers;for(const auto& e:shown.entries)numbers.push_back(e.number);
         input.numeric_choices(std::move(numbers));
-        if(!draw(std::exchange(update_list,false)))return {};
         const auto choice=ports.read(input,[&]{return draw(false);});if(!choice)return {};
         if(confirming_logoff){
             const auto latest=ports.snapshot();if(!latest||!p.actor())return {};
@@ -289,7 +304,9 @@ std::optional<DoorMenuExit> run_door_session(const DoorSessionPorts& p){
         if(!launch||!launch.value){feedback=launch.status.code==StorageErrorCode::permission_denied?"You do not have security clearance to run this Door.":"Door settings changed or access is no longer available. Choose again.";continue;}
         state=ports.snapshot();if(!state)return {};
         auto pre=door_art(*state,TrustedDisplayIdentity::door_prelaunch,launch.value->door.id);pre.context.door_name=launch.value->door.name;pre.context.door_number=std::to_string(launch.value->door.id);pre.context.door_menu=breadcrumb;
-        const auto display=ports.artwork(pre);if(display.available()){
+        const auto igs=ports.show_igs_page?ports.show_igs_page(pre,true):std::nullopt;
+        if(igs && !*igs)return {};
+        const auto display=igs?TrustedDisplaySelectionResult{}:ports.artwork(pre);if(display.available()){
             auto program=display.program->terminal_program;
             for(auto& op:program.operations)if(op.kind==TerminalDisplayOperationKind::paging_newline)op.kind=TerminalDisplayOperationKind::logical_newline;
             if(!ports.display(program))return {};

@@ -46,6 +46,7 @@ struct SysopSessionPorts {
     // null page means latest. Fixed enum only; never a caller-supplied path.
     std::function<SysopTextPage(SysopLog,std::optional<std::uint64_t>)> log{};
     std::function<bool()> newsletter{};
+    std::function<std::optional<bool>(bool)> igs_artwork{};
 };
 class SysopCallerSession final {
 public:
@@ -53,7 +54,7 @@ public:
     bool run();
 private:
     bool text(std::string_view),screen(std::string_view,const std::vector<std::pair<char,std::string>>&);
-    std::optional<char> command(std::string_view keys,char fallback='Q');
+    std::optional<char> command(std::string_view keys,char fallback='Q',bool positioned=false);
     std::optional<std::string> line(std::string_view,std::size_t=128,std::string initial={});
     bool confirm(std::string_view),ack(std::string_view),pause(std::string_view);
     bool callers(),accounts(),edit_account(LocalAccountSnapshot,bool),files(),ftn(),logs();

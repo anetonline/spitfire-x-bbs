@@ -4,6 +4,7 @@
 #include "sfx/application/control_panel.hpp"
 #include <algorithm>
 #include <map>
+#include <utility>
 
 namespace sfx::application {
 namespace {
@@ -94,7 +95,7 @@ DoorBulletinPreview preview_door_bulletin(IDoorStorage& storage,DoorBulletinId i
 }
 bool run_door_bulletin_session(IDoorStorage& storage,const MenuSessionPorts& ports,
     const std::function<std::optional<MessageActor>()>& actor,const DoorBulletinRefresh& refresh,MenuInputDecoder* invoker_input){
-    std::size_t page{},highlight{};bool highlighted{};std::string feedback;MenuInputDecoder local_input;auto& input=invoker_input?*invoker_input:local_input;
+    std::size_t page{},highlight{};bool highlighted{},intro_checked{},igs_intro{};std::string feedback;MenuInputDecoder local_input;auto& input=invoker_input?*invoker_input:local_input;
     if(ports.menu_entered)ports.menu_entered(MenuId::door_bulletins);
     for(;;){
         const auto a=actor();const auto state=ports.snapshot();if(!a||!state)return false;
@@ -105,7 +106,11 @@ bool run_door_bulletin_session(IDoorStorage& storage,const MenuSessionPorts& por
         const bool lightbar=ansi&&state->lightbars_enabled&&state->preferences.preferences.lightbar;
         if(highlight>=items.size()){highlight=0;highlighted=false;}
         TrustedDisplaySelectionRequest art;art.identity=TrustedDisplayIdentity::menu_door_bulletins;art.graphics=state->graphics;art.authenticated_security_level=state->access.security_level;art.context=state->context;
-        const auto artwork=ports.artwork(art);
+        if(!std::exchange(intro_checked,true) && ports.show_igs_page)if(const auto shown=ports.show_igs_page(art,true)) {
+            if(!*shown)return false;
+            igs_intro=true;
+        }
+        const auto artwork=igs_intro?TrustedDisplaySelectionResult{}:ports.artwork(art);
         const auto draw=[&]{
             if(!ports.write(ansi?"\x1b[0m\x1b[2J\x1b[H":"\r\n"))return false;
             if(artwork.available()){auto program=artwork.program->terminal_program;for(auto& op:program.operations)if(op.kind==TerminalDisplayOperationKind::paging_newline)op.kind=TerminalDisplayOperationKind::logical_newline;program.operations.erase(std::remove_if(program.operations.begin(),program.operations.end(),[&](const auto& op){if(op.kind!=TerminalDisplayOperationKind::pause)return false;program.output_byte_count-=2;return true;}),program.operations.end());if(!ports.display(program)||!ports.write("\r\n"))return false;}
@@ -130,6 +135,10 @@ bool run_door_bulletin_session(IDoorStorage& storage,const MenuSessionPorts& por
         const auto found=std::find_if(items.begin(),items.end(),[&](const auto& item){return item.id.value==number;});if(found==items.end()){feedback="Choose a listed Bulletin ID, N, P or Q.";continue;}
         art.identity=TrustedDisplayIdentity::door_bulletin_page;art.door_asset_number=static_cast<std::uint16_t>(number);
         const auto result=refresh?refresh({static_cast<std::uint16_t>(number)},art,found->revision):DoorBulletinRefreshResult{};
+        if(result.status && ports.show_igs_page)if(const auto shown=ports.show_igs_page(art,true)) {
+            if(!*shown)return false;
+            input.discard_pending();feedback.clear();continue;
+        }
         if(!result.status||!result.display){feedback=std::string(kDoorBulletinUnavailable);continue;}
         auto program=result.display->terminal_program;if(!prepare_acknowledged_display(program,state->graphics,std::nullopt,true)||!ports.display(program))return false;
         input.discard_pending();feedback.clear();

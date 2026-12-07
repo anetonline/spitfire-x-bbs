@@ -5,6 +5,7 @@
 #include <functional>
 
 namespace sfx::apps::runtime {
+class IgsRuntimeStream;
 // One admitted native socket. The acceptor retains sole descriptor ownership
 // and joins this call before closing it. All ports outlive the session.
 struct LinuxCallerSessionPorts {
@@ -29,6 +30,7 @@ struct LinuxCallerSessionPorts {
     // Atomically publish against the host's pre-login revocation checkpoint.
     // Transport authentication alone cannot authorize a concurrently revoked caller.
     std::function<bool(const application::AuthenticatedCallerReady&)> authorize_ready;
+    std::function<void(IgsRuntimeStream&)> bind_igs{};
 };
 struct LinuxCallerSessionResult {
     application::Phase3aWorkflowCode login{application::Phase3aWorkflowCode::invalid_context};

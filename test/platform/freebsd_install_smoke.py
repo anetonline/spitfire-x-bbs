@@ -32,10 +32,10 @@ def verify_caller(port, version):
             if not answered_challenge and b"Press ESC or * twice if human" in display:
                 client.sendall(b"**")
                 answered_challenge = True
-            if re.search(banner, display) and b"Do you want ANSI COLOR GRAPHICS?" in display:
-                print(f"Caller received the {version} banner and ANSI prompt over local Telnet.")
+            if re.search(banner, display) and b"Your choice [A/B/C] (Enter = ANSI) >" in display:
+                print(f"Caller received the {version} banner and graphics choice over local Telnet.")
                 return
-    raise RuntimeError(f"Expected the {version} caller banner and ANSI prompt over local Telnet: {bytes(received[-900:])!r}")
+    raise RuntimeError(f"Expected the {version} caller banner and graphics choice over local Telnet: {bytes(received[-900:])!r}")
 
 
 def verify_board(board):

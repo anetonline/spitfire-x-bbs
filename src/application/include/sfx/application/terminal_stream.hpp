@@ -50,6 +50,7 @@ struct StreamCallerTerminalOptions {
     // Optional session-owned style observation for a noninteractive inactivity
     // notice. It grants no identity or ANSI capability before the choice.
     TerminalTextStyle* effective_style{nullptr};
+    std::function<void(bool)> igs_choice{};
 };
 
 bool valid_interactive_stream_read_result(
@@ -116,6 +117,8 @@ public:
     BinaryInputPrefix take_binary_input_prefix();
     bool supports_sixel();
     bool supports_jxl() override;
+    bool offers_igs_choice() const noexcept override { return static_cast<bool>(options_.igs_choice); }
+    void choose_igs(bool selected) override { if (options_.igs_choice) options_.igs_choice(selected); }
     InteractiveStreamReadResult take_buffered_input(std::size_t maximum);
 
 private:

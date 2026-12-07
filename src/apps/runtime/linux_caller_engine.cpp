@@ -12,7 +12,7 @@
 #include "caller_runtime_accounting.hpp"
 #include "sfx/application/external_events.hpp"
 #include "caller_runtime_helpers.hpp"
-#include "alpha_trusted_displays.hpp"
+#include "unix_igs_displays.hpp"
 #include "alpha_local_door.hpp"
 #include "alpha_telnet_stream.hpp"
 #include "alpha_durable_journal.hpp"
@@ -208,7 +208,7 @@ public:
     std::shared_ptr<const app::Phase3aConfigurationSnapshot> caller_config;
     std::atomic<std::uint64_t> menu_configuration_revision{1};
     std::shared_ptr<const AlphaSshBackend> ssh_backend;
-    AlphaTrustedDisplays displays;app::HostIndependentAccountSessionAdmissionCoordinator admission;
+    app::HostIndependentAccountSessionAdmissionCoordinator admission;
     app::ChatHub chat;app::DoorReservations reservations;
     SysopWork sysop_work;
     std::shared_ptr<LinuxFtnEngine> ftn_engine;
@@ -222,7 +222,7 @@ public:
     const app::NodeEnablement enabled_nodes;
     Impl(std::filesystem::path r,LinuxRuntimeStore& s,app::IClock& c,app::Identifier128 e,
         std::shared_ptr<AlphaOperationalJournal> j,std::shared_ptr<AlphaDurableJournal> d,std::array<std::uint64_t,app::kAlphaNodePoolCapacity> generations,app::NodeEnablement enabled):
-        root(std::move(r)),store(s),clock(c),epoch(e),displays(root),journal(std::move(j)),durable(std::move(d)),previous_generations(generations),enabled_nodes(enabled){}
+        root(std::move(r)),store(s),clock(c),epoch(e),journal(std::move(j)),durable(std::move(d)),previous_generations(generations),enabled_nodes(enabled){}
     adapters::storage::SqliteStorage& database(){if(!store.storage())throw std::runtime_error("caller_store_closed");return *store.storage();}
     bool revoke(const app::SessionRevocationCommand& command)override{return !registry||registry->revoke(command);}
     bool refresh_account_access(app::AccountId account)override{
@@ -362,6 +362,10 @@ public:
             const auto source=assignment->snapshot().source_ip;
             core::Session session("linux-"+std::to_string(assignment->identity().generation),*core::NodeNumber::create(assignment->identity().node),
                 {ssh?core::TransportKind::ssh:core::TransportKind::telnet,source,{},""});
+            AlphaTrustedDisplays displays(root);
+            UnixIgsDisplays igs(root/"display",[&](const auto& file,std::string reason,std::uint64_t revision){
+                journal->problem(app::AttentionKind::igs_artwork_invalid,file,std::move(reason),revision);
+            });
             app::Phase3aPrivateCompositionDependencies dependencies{database(),*credentials,database(),database(),database(),database(),admission,database(),
                 displays,*rates,*local,statistics,*local,clock,store.identifiers(),caller.get(),assignment->cleanup_health,&durable->new_names(),
                 [&](app::AccountId id,const app::CredentialEnvelope& proof,std::string_view password){caller->login_secret.capture(id,proof,password);}};
@@ -379,8 +383,9 @@ public:
             ports.payload_activity=[assignment](bool input){assignment->payload_activity(input);};
             ports.resize=[assignment](auto size){assignment->resize(size.columns,size.rows);};
             ports.encrypted=[assignment]{assignment->encrypted_transport_established();};
+            ports.bind_igs=[&](auto& wire){igs.bind(wire,displays);};
             ports.menus=[&](auto& ready,auto& stream){
-                try{return menus(*caller,ready,stream,ssh,socket);}
+                try{return menus(*caller,ready,stream,ssh,socket,displays,igs);}
                 catch(const std::exception&){caller->diagnostic="linux_caller_menu_exception";throw;}
             };
             auto result=run_linux_caller_session(socket,ssh,std::move(ports));caller->ready=std::move(result.ready);caller->login_secret.clear();
@@ -403,12 +408,13 @@ public:
         if(!clean){std::lock_guard<std::mutex> lock(failed_mutex);failed_callers.push_back(std::move(caller));}
         return registry->forget(assignment->identity(),clean)&&clean;
     }
-    bool menus(Caller& caller,app::AuthenticatedCallerReady& ready,app::IInteractiveSessionByteStream& stream,bool ssh,[[maybe_unused]] int socket){
+    bool menus(Caller& caller,app::AuthenticatedCallerReady& ready,app::IInteractiveSessionByteStream& stream,
+        bool ssh,[[maybe_unused]] int socket,AlphaTrustedDisplays& displays,UnixIgsDisplays& igs){
         auto config=caller.settings->configuration;const auto& local=caller.settings->local;const auto& zone=caller.settings->zone;
         auto assignment=caller.assignment;assignment->authenticated(ready.display_name,ready.account_id);
         caller.log_context.account_id=ready.account_id;caller.log_context.caller=ready.display_name;caller.log_context.durable_session_id=ready.durable_session_id;
         caller.log(app::OperationalKind::authenticated); // The journal emits the typed login sound once.
-        MenuModalStream guarded(stream,[&]{return caller.tick();},[&]{caller.keyboard();});
+        MenuModalStream guarded(igs.stream(),[&]{return caller.tick();},[&]{caller.keyboard();});
         app::StreamCallerTerminal terminal(guarded,{app::SecretInputEchoMode::masked,config.menus.text_color,config.menus.input_color,&caller.caller_color});
         (void)terminal.set_text_style(ready.graphics==app::GraphicsMode::ansi?app::TerminalTextStyle::ogsf_ansi:app::TerminalTextStyle::plain);
         const auto message_actor=[&]() -> std::optional<app::MessageActor>{
@@ -544,6 +550,19 @@ public:
             return result;
         };
         ports.artwork=[&](const auto& request){return displays.select_for_terminal(request,terminal);};
+        ports.show_igs_menu=[&](const auto& request,const auto& rows)->std::optional<bool>{
+            if(!caller.tick())return false;
+            return igs.show_igs_menu(request,rows);
+        };
+        ports.inspect_igs=[&](const auto& request){return igs.inspect(request);};
+        ports.show_igs_page=[&](const auto& request,bool acknowledge)->std::optional<bool>{
+            if(!caller.tick())return false;
+            return igs.present_igs_page(request,terminal,acknowledge);
+        };
+        ports.vault_igs=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+            if(!caller.tick())return false;
+            return igs.vault(file,bytes,footer);
+        };
         ports.jxl_cache_directory=root/"work";
         ports.jxl_configuration=root/"config"/"jxl.ini";
         ports.open_vault_directory = [vault_root = root/"display"/"libraryvault"](const auto& route) {
@@ -603,10 +622,13 @@ public:
                 if(!input.bytes.empty())notifications.clear();
                 for(const auto byte:input.bytes){
                     const auto before=std::string(decoder.pending_text());
-                    const auto decoded=decoder.feed(byte);
+                    const auto decoded=decoder.feed(byte,igs.stream().active());
                     const auto after=std::string(decoder.pending_text());
-                    const auto echo=app::menu_input_echo(byte,before,decoded,after);
-                    if(!echo.empty()&&!write_all(guarded,echo))return std::nullopt;
+                    auto echo=app::menu_input_echo(byte,before,decoded,after);
+                    if(igs.stream().active()){
+                        if(const auto end=echo.find_first_of("\r\n");end!=echo.npos)echo.resize(end);
+                        if(!echo.empty()&&!igs.stream().echo(echo))return std::nullopt;
+                    }else if(!echo.empty()&&!write_all(guarded,echo))return std::nullopt;
                     if(decoded.kind!=app::MenuInputKind::pending){
                         return decoded;
                     }
@@ -627,9 +649,17 @@ public:
             if(action>=app::MenuAction::qwk_download&&action<=app::MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
             if(action>=app::MenuAction::message_change&&action<=app::MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
             if(action==app::MenuAction::graphics){
-                if(ready.graphics==app::GraphicsMode::ansi&&!write_all(guarded,"\x1b[0m"))return {};
-                ready.graphics=ready.graphics==app::GraphicsMode::ansi?app::GraphicsMode::ascii:app::GraphicsMode::ansi;
-                return ready.graphics==app::GraphicsMode::ansi?"Graphics: ANSI.":"Graphics: ASCII.";
+                const auto selected=igs.stream().preferred()?"IGS":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
+                const auto choice=terminal.read_key({"menu.graphics",
+                    "\r\nSelected for this call: "+std::string(selected)+
+                    "\r\n[A] ANSI  [B] ASCII  [C] IGS  [Q] Back\r\nGraphics: ",
+                    {'A','a','B','b','C','c','Q','q'},'Q'});
+                if(!choice.has_key())return {};
+                const auto key=*choice.key;
+                if(key=='Q'||key=='q')return std::string{};
+                igs.stream().choose(key=='C'||key=='c');
+                ready.graphics=key=='B'||key=='b'?app::GraphicsMode::ascii:app::GraphicsMode::ansi;
+                return std::string{};
             }
             if(action==app::MenuAction::other_boards){
                 return app::run_other_board_session(ports,terminal,[&](std::int64_t after){
@@ -775,6 +805,7 @@ public:
             const auto actor=message_actor();if(!actor)return {};
             const auto authorized=authorize_door(*actor,selected);if(!authorized||!authorized.value)return app::DoorEnd::authority_lost;
             const auto launch=*authorized.value;
+            if(!igs.stream().restore())return {};
 #include "linux_caller_remote_door.inc"
 #if defined(__FreeBSD__)
             if(launch.door.program.type==app::DoorProgramType::dos){
@@ -882,7 +913,10 @@ public:
             app::TrustedDisplaySelectionRequest pre;pre.identity=app::TrustedDisplayIdentity::door_prelaunch;pre.graphics=screen->graphics;
             pre.authenticated_security_level=screen->access.security_level;pre.context=screen->context;pre.door_asset_number=authorized.value->door.id;
             pre.context.door_name=authorized.value->door.name;pre.context.door_number=std::to_string(authorized.value->door.id);pre.context.door_menu=authorized.value->menu.name;
-            const auto artwork=ports.artwork(pre);if(artwork.available()){
+            const auto shown_igs=ports.show_igs_page(pre,true);
+            if(shown_igs && !*shown_igs)return {};
+            const auto artwork=shown_igs?app::TrustedDisplaySelectionResult{}:ports.artwork(pre);
+            if(artwork.available()){
                 auto program=artwork.program->terminal_program;
                 for(auto& op:program.operations)if(op.kind==app::TerminalDisplayOperationKind::paging_newline)op.kind=app::TerminalDisplayOperationKind::logical_newline;
                 if(!ports.display(program))return {};

@@ -40,7 +40,7 @@ application::TrustedDisplayAssetReadResult LinuxTrustedDisplayAssetReader::read_
     std::string_view logical, std::size_t maximum, std::size_t prefix_bytes) {
     using Code=application::TrustedDisplayAssetReadCode;
     if(invalidated_.load())return {Code::unavailable,{},{},{},{}};
-    if((!application::valid_trusted_display_filename(logical)&&!application::is_bulletin_image_name(logical) && !application::is_jxl_display_name(logical)&&logical!="bg-prelog.ans"&&logical!="chat-emote.txt"&&logical!="thoughts.bbs")||
+    if((!application::valid_trusted_display_filename(logical)&&!application::valid_igs_display_name(logical)&&!application::is_bulletin_image_name(logical) && !application::is_jxl_display_name(logical)&&logical!="bg-prelog.ans"&&logical!="chat-emote.txt"&&logical!="thoughts.bbs")||
         maximum==0||maximum>application::bulletin_image_source_limit(logical))return {Code::invalid,{},{},{},{}};
     try{
         auto current=open_owned_directory(root_,false);

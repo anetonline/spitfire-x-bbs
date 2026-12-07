@@ -536,8 +536,10 @@ private:
         const std::string& terminal_identity,
         const std::optional<std::uint16_t> security_level = std::nullopt,
         const AccountRecord* const account = nullptr) {
-        const TrustedDisplaySelectionResult selected = dependencies_.displays.select_for_terminal(
-            {identity, graphics, security_level, display_context(account)}, dependencies_.terminal);
+        const TrustedDisplaySelectionRequest display{identity, graphics, security_level, display_context(account)};
+        if (const auto outcome = dependencies_.displays.present_preferred_graphics(display, dependencies_.terminal))
+            return *outcome == TerminalOutcome::completed ? std::nullopt : std::optional{code_for_terminal(*outcome)};
+        const TrustedDisplaySelectionResult selected = dependencies_.displays.select_for_terminal(display, dependencies_.terminal);
         if (!selected.available()) return std::nullopt;
         if (!selected.program.has_value() ||
             selected.program->identity != identity ||
@@ -597,14 +599,18 @@ private:
             stop.has_value()) {
             return stop;
         }
-        const TerminalKeyRequest request{"prelogin.graphics",
+        const bool offer_igs = dependencies_.terminal.offers_igs_choice();
+        const TerminalKeyRequest request = offer_igs ? TerminalKeyRequest{"prelogin.graphics",
+            "Do you want [A] ANSI, [B] ASCII or [C] IGS Graphics?\n\nYour choice [A/B/C] (Enter = ANSI) > ",
+            {'A','a','B','b','C','c','Y','y','N','n'},'A'} : TerminalKeyRequest{"prelogin.graphics",
             "Do you want ANSI COLOR GRAPHICS? [Y/n] ",
             {'Y', 'y', 'N', 'n'}, 'Y'};
         const TerminalKeyResult graphics = dependencies_.terminal.read_key(request);
         if (!valid_terminal_key_result(request, graphics) || !graphics.has_key())
             return code_for_terminal(graphics.outcome);
-        graphics_ = (*graphics.key == 'Y' || *graphics.key == 'y')
-            ? GraphicsMode::ansi : GraphicsMode::ascii;
+        dependencies_.terminal.choose_igs(*graphics.key == 'C' || *graphics.key == 'c');
+        graphics_ = (*graphics.key == 'N' || *graphics.key == 'n' || *graphics.key == 'B' || *graphics.key == 'b')
+            ? GraphicsMode::ascii : GraphicsMode::ansi;
         const auto styled = dependencies_.terminal.set_text_style(graphics_ == GraphicsMode::ansi
             ? TerminalTextStyle::ogsf_ansi : TerminalTextStyle::plain);
         if (styled != TerminalOutcome::completed) return code_for_terminal(styled);

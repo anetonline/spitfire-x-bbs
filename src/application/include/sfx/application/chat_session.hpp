@@ -16,6 +16,7 @@ struct ChatSessionPorts {
     std::function<void(bool)> accepted_key{};
     std::function<std::vector<ChatEmote>()> emotes{};
     std::function<std::optional<std::string>(bool)> private_art{};
+    std::function<std::optional<bool>()> private_igs{};
     std::function<std::optional<MenuDoorCommands>()> door_commands{};
     std::function<std::optional<std::string>(const MenuDoorSelection&)> door_command{};
     std::function<std::uint8_t()> text_color{};
