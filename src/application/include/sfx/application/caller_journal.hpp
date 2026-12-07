@@ -43,7 +43,7 @@ enum class AttentionKind : std::uint8_t {
     configured_event, verified_sysop_utility, door_helper_failure,
     botgate_security, botgate_feed_failure, operational_logging_failure,
     clamav_failure, clamav_recovery, clamav_finding,
-    saved_connection_unavailable, work_preserved, door_bulletin_unavailable
+    saved_connection_unavailable, work_preserved, door_bulletin_unavailable, igs_artwork_invalid
 };
 enum class AttentionIdentity : std::uint8_t { none, claimed, verified };
 struct AttentionRecord {

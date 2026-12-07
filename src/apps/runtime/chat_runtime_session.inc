@@ -81,6 +81,16 @@ chat_ports.node_count=[&]{std::lock_guard<std::mutex> lock(owner.state_mutex);re
 chat_ports.accepted_key=[&](bool cr){terminal.finish_editor_key(cr);};
 chat_ports.emotes=[&]{const auto text=chat_asset("chat-emote.txt");return text?parse_chat_emotes(*text):std::vector<ChatEmote>{};};
 chat_ports.private_art=[&](bool ansi){return chat_asset(ansi?"pchat.ans":"pchat.asc");};
+chat_ports.private_igs=[&]()->std::optional<bool>{
+    if(!igs_stream || !igs_stream->preferred() || ready->graphics!=GraphicsMode::ansi)return {};
+    if(!chat_refresh())return false;
+    if(const auto reader=open_native_display_reader(igs_display_root()))if(const auto art=read_igs(*reader,"PCHAT.IG")) {
+        const auto shown=igs_stream->screen(art->artwork,{"Press <ENTER> to continue."},art->name,{});
+        if(shown && *shown)return terminal.pause({"chat.igs.continue"})==TerminalOutcome::completed;
+        return shown;
+    }
+    return {};
+};
 chat_ports.door_commands=[&]{return primary_door_commands?primary_door_commands(MenuId::chat):std::optional<MenuDoorCommands>{};};
 chat_ports.door_command=[&](const MenuDoorSelection& selection){return primary_door_launch?primary_door_launch(selection):std::optional<std::string>{};};
 ChatCallerSession chat(owner.chat_hub,chat_identity,std::move(chat_ports));

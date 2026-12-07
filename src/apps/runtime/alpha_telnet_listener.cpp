@@ -72,6 +72,7 @@
 #include "sfx/application/calling_time.hpp"
 #include "sfx/platform/win32/storage_dacl_policy.hpp"
 #include "alpha_trusted_displays.hpp"
+#include "igs_runtime.hpp"
 
 #include <windows.h>
 
@@ -182,7 +183,9 @@ std::optional<application::MenuInput> read_menu_input(application::IInteractiveS
     application::CallerInactivity& inactivity, const std::function<bool()>& refresh_access,
     const std::function<bool()>& menu_changed, const std::function<void()>& before_inactivity_disconnect,
     const std::function<bool()>& inactivity_warning,const std::function<bool()>& message_boundary={},
-    const std::function<bool()>& accepted_keyboard={}) {
+    const std::function<bool()>& accepted_keyboard={},
+    const std::function<bool(std::string_view)>& write_echo={},
+    const IgsRuntimeStream* igs=nullptr) {
     for (;;) {
         if (!refresh_access()) return std::nullopt;
         const auto idle = inactivity.poll(GetTickCount64());
@@ -238,10 +241,10 @@ std::optional<application::MenuInput> read_menu_input(application::IInteractiveS
                 continue;
             }
             const auto before=std::string(decoder.pending_text());
-            const auto decoded=decoder.feed(byte);
+            const auto decoded=decoder.feed(byte,igs && igs->active());
             const auto after=std::string(decoder.pending_text());
             const auto echo=application::menu_input_echo(byte,before,decoded,after);
-            if(!echo.empty()&&!write_all(stream,echo))return std::nullopt;
+            if(!echo.empty() && !(write_echo?write_echo(echo):write_all(stream,echo)))return std::nullopt;
             if(decoded.kind!=application::MenuInputKind::pending) {
                 if (!refresh_access()) return std::nullopt;
                 return decoded;
@@ -801,6 +804,7 @@ public:
         std::unique_ptr<core::Session> caller_session;
         application::Phase3aExistingCallerRequest request;
         std::unique_ptr<application::IInteractiveSessionByteStream> transport;
+        std::unique_ptr<IgsRuntimeStream> igs_stream;
         std::unique_ptr<MenuModalStream> accounted_stream;
         std::unique_ptr<application::LoginInactivityStream> login_stream;
         std::unique_ptr<application::StreamCallerTerminal> caller_terminal;
@@ -1001,7 +1005,10 @@ public:
                 if(remaining_calling_seconds && *remaining_calling_seconds==0) {
                     calling_time_expired=true;last_menu_outcome=InteractiveStreamOutcome::timed_out;
                     const bool ansi=ready?ready->graphics==GraphicsMode::ansi:login_text_style==TerminalTextStyle::ogsf_ansi;
-                    if(!message_binary_owned.load()&&!door_active.load())(void)write_all(*transport,"\r\n"+(ansi?menu_text_sgr(15):std::string{})+"Your calling time has expired.\r\n");
+                    if(!message_binary_owned.load()&&!door_active.load()) {
+                        auto& output=igs_stream?static_cast<IInteractiveSessionByteStream&>(*igs_stream):*transport;
+                        (void)write_all(output,"\r\n"+(ansi?menu_text_sgr(15):std::string{})+"Your calling time has expired.\r\n");
+                    }
                     return false;
                 }
             }
@@ -1063,6 +1070,7 @@ public:
             caller_terminal.reset(); // erases pending terminal secrets/bytes
             login_stream.reset();
             accounted_stream.reset();
+            igs_stream.reset();
             transport.reset(); // closes channel and joins demux; callback state still lives
             if (caller_session) {
                 (void)caller_session->request_disconnect();
@@ -1126,6 +1134,10 @@ public:
 
         void show_inactivity_display(application::IInteractiveSessionByteStream& stream, application::GraphicsMode graphics) {
             using namespace application;
+            TrustedDisplaySelectionRequest igs_request;
+            igs_request.identity=TrustedDisplayIdentity::sfasleep;igs_request.graphics=graphics;
+            if(show_igs(igs_request,{}))return;
+            if(igs_stream && !igs_stream->restore())return;
             TrustedDisplaySelectionRequest ending_request;
             ending_request.identity=TrustedDisplayIdentity::sfasleep;ending_request.graphics=graphics;
             auto selected=alpha_displays.select(ending_request);
@@ -1161,6 +1173,85 @@ public:
             }
             StreamCallerTerminal ending(stream,{SecretInputEchoMode::masked,7,11,&caller_text_color});
             (void)ending.present_display({"caller.sfasleep",&program,{false,24}});
+        }
+
+        struct IgsDisplay {
+            std::string name;
+            IgsArtwork artwork;
+            std::optional<std::int64_t> modified;
+        };
+
+        std::filesystem::path igs_display_root() const {
+            return owner.database_path.parent_path().parent_path()/"Display";
+        }
+
+        std::optional<IgsDisplay> read_igs(application::ITrustedDisplayAssetReader& reader,std::string filename) {
+            using namespace application;
+            const auto file=reader.read_asset(filename,32768);
+            const auto warn=[&](std::string reason) {
+                owner.journal->problem(AttentionKind::igs_artwork_invalid,filename,std::move(reason),
+                    static_cast<std::uint64_t>(file.modified_utc_100ns.value_or(0)));
+            };
+            if (file.code==TrustedDisplayAssetReadCode::invalid)warn("unreadable_or_oversized_asset");
+            if (file.code!=TrustedDisplayAssetReadCode::available)return {};
+            auto art=igs_visual_commands(file.bytes);
+            if (!art){warn("invalid_or_out_of_bounds_igs_commands");return {};}
+            return IgsDisplay{std::move(filename),std::move(*art),file.modified_utc_100ns};
+        }
+
+        std::optional<IgsDisplay> select_igs(application::ITrustedDisplayAssetReader& reader,
+            const application::TrustedDisplaySelectionRequest& selection) {
+            using namespace application;
+            if (!igs_stream || !igs_stream->preferred())return {};
+            const auto names=trusted_igs_display_names(selection);
+            if (names.generic.empty())return {};
+            if(!names.exact.empty()) {
+                if(auto exact=read_igs(reader,names.exact))return exact;
+                TrustedDisplaySelector selector(reader);
+                const auto existing=selector.select(selection);
+                if(existing.available() && existing.program->exact_security_match)return {};
+            }
+            return read_igs(reader,names.generic);
+        }
+
+        std::optional<bool> show_igs(const application::TrustedDisplaySelectionRequest& selection,
+            const std::vector<std::string>& footer) {
+            using namespace application;
+            if (!igs_stream || !igs_stream->preferred() || selection.graphics!=GraphicsMode::ansi)return {};
+            const auto reader=open_native_display_reader(igs_display_root());
+            if(!reader)return {};
+            const auto selected=select_igs(*reader,selection);
+            if(!selected)return {};
+            const auto cue=reader->read_asset(selected->name.substr(0,selected->name.size()-3)+".SND",64);
+            std::optional<unsigned> effect;
+            if (cue.code==TrustedDisplayAssetReadCode::available) {
+                const auto end=cue.bytes.find_last_not_of(" \r\n\t");
+                if(end!=cue.bytes.npos)effect=igs_number(std::string_view(cue.bytes).substr(0,end+1));
+                if(effect && *effect>19)effect.reset();
+            }
+            return igs_stream->screen(selected->artwork,footer,selected->name,effect);
+        }
+
+        std::optional<bool> present_igs_page(const application::TrustedDisplaySelectionRequest& selection,
+            application::ICallerTerminal& terminal,bool acknowledge) {
+            const auto shown=show_igs(selection,acknowledge?std::vector<std::string>{"Press <ENTER> to continue."}:
+                std::vector<std::string>{});
+            if(!shown || !*shown || !acknowledge)return shown;
+            return terminal.pause({"caller.igs.continue"})==application::TerminalOutcome::completed;
+        }
+
+        std::optional<bool> show_igs_menu(const application::TrustedDisplaySelectionRequest& selection,
+            const std::vector<application::MenuTextRow>& rows) {
+            using namespace application;
+            if (!igs_stream || !igs_stream->preferred() || selection.graphics!=GraphicsMode::ansi)return {};
+            std::vector<std::string> footer;
+            for (const auto& row:rows) {
+                if (row.role==MenuTextRole::heading || row.role==MenuTextRole::command || row.text.empty())continue;
+                if (rows.size()>3 && row.text.compare(0,16,"It is presently ")==0)continue;
+                if (row.text.size()>79)return {}; // use the ordinary full-width presentation
+                footer.push_back(row.text);
+            }
+            return show_igs(selection,footer);
         }
 
         bool run_menus(application::IInteractiveSessionByteStream& stream) {
@@ -1483,6 +1574,21 @@ public:
                 TrustedDisplaySelector selector(*reader);return selector.select(request);
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
+            ports.show_igs_menu=[&](const auto& request,const auto& rows)->std::optional<bool>{
+                if (!igs_stream || !igs_stream->preferred())return {};
+                if(!refresh())return false;
+                return show_igs_menu(request,rows);
+            };
+            ports.inspect_igs=[&](const auto& request)->std::optional<IgsDisplayInfo>{
+                if(!igs_stream || !igs_stream->preferred() || request.graphics!=GraphicsMode::ansi)return {};
+                const auto reader=open_native_display_reader(igs_display_root());
+                if(reader)if(const auto art=select_igs(*reader,request))return IgsDisplayInfo{art->modified};
+                return {};
+            };
+            ports.show_igs_page=[&](const auto& request,bool acknowledge)->std::optional<bool>{
+                if(!refresh())return false;
+                return present_igs_page(request,terminal,acknowledge);
+            };
             ports.jxl_cache_directory=owner.database_path.parent_path().parent_path()/"Work";
             ports.jxl_configuration=owner.database_path.parent_path().parent_path()/"Config"/"jxl.ini";
             ports.open_vault_directory = [vault_root = owner.database_path.parent_path().parent_path()/"Display"/"LibraryVault"](const auto& route) {
@@ -1491,6 +1597,12 @@ public:
             ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
             ports.vault_display=[&](const TerminalDisplayPresentationRequest& request) {
                 return terminal.present_display(request);
+            };
+            ports.vault_igs=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+                if(!igs_stream || !igs_stream->preferred() || !refresh())return {};
+                const auto art=igs_visual_commands(bytes);
+                if(!art)return {};
+                return igs_stream->screen(*art,{std::string(footer)},file,{});
             };
             ports.login_thoughts_file=[&]() -> std::string {
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
@@ -1517,7 +1629,12 @@ public:
                 owner.chat_hub.safe(chat_identity,true);
                 if(!afk_music())return std::optional<MenuInput>{};
                 MenuDelimiterStream menu_stream(stream,terminal,decoder);
-                active_menu_redraw=[&]{return redraw() && (notice.waiting() || decoder.pending_text().empty() || write_all(stream,decoder.pending_text()));};
+                const auto echo_input=[&](std::string_view echo) {
+                    if(!igs_stream || !igs_stream->active())return write_all(menu_stream,echo);
+                    if (const auto end=echo.find_first_of("\r\n");end!=echo.npos)echo=echo.substr(0,end);
+                    return igs_stream->echo(echo);
+                };
+                active_menu_redraw=[&]{return redraw() && (notice.waiting() || decoder.pending_text().empty() || echo_input(decoder.pending_text()));};
                 struct RestoreNoticeSurface {std::function<bool()>& redraw;bool& surface;~RestoreNoticeSurface(){redraw={};surface=false;}} restore_notice_surface{active_menu_redraw,menu_notice_surface};
                 std::uint64_t revision;
                 {std::lock_guard<std::mutex> lock(owner.state_mutex);revision=owner.configuration.configuration_revision;}
@@ -1527,7 +1644,7 @@ public:
                     std::lock_guard<std::mutex> lock(owner.state_mutex);
                     return revision!=owner.configuration.configuration_revision || level!=live_security_level.load() || sysop!=live_sysop.load();
                 };
-                return read_menu_input(menu_stream,last_menu_outcome,notice,owner.drain_deadline,decoder,active_menu_redraw,inactivity,refresh,changed,asleep,warn,menu_message_boundary,dismiss_notifications);
+                return read_menu_input(menu_stream,last_menu_outcome,notice,owner.drain_deadline,decoder,active_menu_redraw,inactivity,refresh,changed,asleep,warn,menu_message_boundary,dismiss_notifications,echo_input,igs_stream.get());
             };
             ports.save_preferences=[&](const UpdateMenuPreferenceRequest& request) {
                 return refresh() && request.account_id==ready->account_id && owner.storage.update_menu_preferences(request).succeeded();
@@ -1550,9 +1667,18 @@ public:
                 if(action>=MenuAction::message_change && action<=MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
                 if(action>=MenuAction::qwk_download && action<=MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
                 if(action==MenuAction::graphics) {
-                    if(ready->graphics==GraphicsMode::ansi && !write_all(stream,"\x1b[0m")) return std::nullopt;
-                    ready->graphics=ready->graphics==GraphicsMode::ansi?GraphicsMode::ascii:GraphicsMode::ansi;
-                    return ready->graphics==GraphicsMode::ansi?"Graphics: ANSI.":"Graphics: ASCII.";
+                    const auto selected=igs_stream->preferred()?"IGS":
+                        ready->graphics==GraphicsMode::ascii?"ASCII":"ANSI";
+                    const auto choice=terminal.read_key({"menu.graphics",
+                        "\r\nSelected for this call: "+std::string(selected)+
+                        "\r\n[A] ANSI  [B] ASCII  [C] IGS  [Q] Back\r\nGraphics: ",
+                        {'A','a','B','b','C','c','Q','q'},'Q'});
+                    if(!choice.has_key())return std::nullopt;
+                    const auto key=*choice.key;
+                    if (key=='Q' || key=='q')return std::string{};
+                    igs_stream->choose(key=='C' || key=='c');
+                    ready->graphics=key=='B' || key=='b'?GraphicsMode::ascii:GraphicsMode::ansi;
+                    return std::string{};
                 }
                 if(action==MenuAction::other_boards) {
                     return run_other_board_session(ports,terminal,[&](std::int64_t after) {
@@ -1730,7 +1856,13 @@ public:
                 auto& stream = *transport;
                 if (ssh) static_cast<AlphaSshStream&>(stream).enable_menu_polling();
                 else static_cast<AlphaTelnetStream&>(stream).enable_menu_polling();
-                accounted_stream=std::make_unique<MenuModalStream>(stream,[&]{return calling_time_tick();},[&] {
+                igs_stream=std::make_unique<IgsRuntimeStream>(stream);
+                alpha_displays.preferred_igs=[&]{return igs_stream->preferred();};
+                alpha_displays.show_igs_page=[&](const auto& request,bool acknowledge) {
+                    return show_igs(request,acknowledge?std::vector<std::string>{"Press <ENTER> to continue."}:
+                        std::vector<std::string>{});
+                };
+                accounted_stream=std::make_unique<MenuModalStream>(*igs_stream,[&]{return calling_time_tick();},[&] {
                     if(post_login_inactivity) post_login_inactivity->keyboard(owner.clock.monotonic_millis());
                 },true);
                 login_stream = std::make_unique<application::LoginInactivityStream>(
@@ -1763,6 +1895,7 @@ public:
                 terminal_options.secret_input_echo=application::SecretInputEchoMode::masked;
                 terminal_options.caller_text_color=&caller_text_color;
                 terminal_options.effective_style=&login_text_style;
+                terminal_options.igs_choice=[&](bool requested){igs_stream->choose(requested);};
                 {
                     std::lock_guard<std::mutex> lock(owner.state_mutex);
                     terminal_options.text_color=owner.configuration.menus.text_color;
@@ -1829,7 +1962,7 @@ public:
                 if (result.ready) ready = result.ready->take();
                 if (ready && owner.caller_interlock) owner.caller_interlock(AlphaCallerBoundary::ready_handoff);
                 const bool reset_written = !alpha_displays.ansi_selected() ||
-                    write_all(stream, "\x1b[0m");
+                    write_all(*igs_stream, "\x1b[0m");
                 if (!ready) {
                     if (result.code == application::Phase3aWorkflowCode::cleanup_failure)
                         state->cleanup_health->failed.store(true);

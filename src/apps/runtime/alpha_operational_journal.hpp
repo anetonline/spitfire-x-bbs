@@ -39,7 +39,8 @@ public:
     void attention_sink(std::function<void(application::AttentionRecord)> sink);
     void clamav_health(bool scanning,bool healthy,bool definitions_usable,std::string diagnostic) noexcept;
     void clamav_finding(application::AttentionRecord) noexcept;
-    void problem(application::AttentionKind,std::string resource,std::string diagnostic) noexcept;
+    void problem(application::AttentionKind,std::string resource,std::string diagnostic,
+        std::uint64_t file_revision=0) noexcept;
     void emit(application::OperationalEvent event) noexcept;
     void sound(application::SoundEvent event) noexcept;
     application::SoundPollSnapshot sound_poll(const application::SoundPollRequest& r,const application::EventSoundConfiguration& c);

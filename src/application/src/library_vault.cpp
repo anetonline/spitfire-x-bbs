@@ -32,7 +32,7 @@ void prefer_jpeg_originals(std::vector<Entry>& entries) {
 
 bool eligible(const fs::path& name) {
     const auto ext = extension(name);
-    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".jxl" || jpeg_extension(ext);
+    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".ig" || ext == ".jxl" || jpeg_extension(ext);
 }
 } // namespace
 
@@ -174,8 +174,24 @@ ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::st
     }
 }
 
+std::optional<ViewExit> view_igs(Screen& screen,std::string_view file,std::string_view bytes,FileNavigation navigation) {
+    if(!screen.ansi || !screen.p.vault_igs)return {};
+    const auto footer=navigation.footer(39);
+    const auto shown=screen.p.vault_igs(file,bytes,footer);
+    if(!shown)return {};
+    if(!*shown)return ViewExit::disconnected;
+    auto decoder=MenuInputDecoder::for_activation_keys('B','Q');
+    const auto redraw=[&]{return screen.p.vault_igs(file,bytes,footer).value_or(false);};
+    for(;;) {
+        const auto key=screen.p.read(decoder,redraw);
+        if(!key)return ViewExit::disconnected;
+        if(const auto action=navigation.command(*key))return *action;
+    }
+}
+
 ViewExit view(Screen& s,const Entry& entry,std::string bytes,FileNavigation navigation) {
     const auto ext=extension(entry.name);
+    if(ext==".ig")return view_art(s,nullptr,"IGS artwork is unavailable on this connection.",navigation);
     if (ext == ".jxl" || jpeg_extension(ext)) {
         if (ext == ".jxl" && !valid_jxl_display(bytes))
             return view_art(s,nullptr,"This JPEG XL file could not be displayed.",navigation);
@@ -240,6 +256,9 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
     for(;;){
         auto dir = ports.open_vault_directory ? ports.open_vault_directory(route) : nullptr;
         auto entries = dir ? dir->list() : std::vector<Entry>{};
+        if(!ports.vault_igs)entries.erase(std::remove_if(entries.begin(),entries.end(),[](const auto& entry){
+            return !entry.directory && extension(entry.name)==".ig";
+        }),entries.end());
         prefer_jpeg_originals(entries);
         std::sort(entries.begin(),entries.end(),[](const Entry& a,const Entry& b){
             if(a.directory!=b.directory)return a.directory;
@@ -305,12 +324,23 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                     auto limit = kMaximumTrustedDisplaySourceBytes;
                     if (ext == ".jxl") limit = maximum_jxl_source_bytes;
                     if (jpeg_extension(ext)) limit = maximum_jpeg_source_bytes;
-                    auto bytes = dir->read(current->name,limit);
-                    if (!bytes) { notice="File unavailable."; break; }
                     // Folders sort before all files, so adjacent files are direct neighbors.
                     const FileNavigation navigation{current!=entries.begin() && !(current-1)->directory,
                                                     current+1!=entries.end()};
-                    const auto action=view(screen,*current,std::move(*bytes),navigation);
+                    std::optional<ViewExit> result;
+                    if(ports.vault_igs && (ext==".ans" || ext==".ig")) {
+                        auto companion=current->name;companion.replace_extension(".ig");
+                        if(const auto igs=dir->read(companion,32768))result=view_igs(screen,companion.u8string(),*igs,navigation);
+                    }
+                    if(!result) {
+                        auto fallback=*current;
+                        if(ext==".ig" && screen.ansi)fallback.name.replace_extension(".ans");
+                        auto bytes=dir->read(fallback.name,limit);
+                        if(!bytes && ext==".ig") {fallback=*current;bytes=std::string{};}
+                        if(!bytes) {notice="File unavailable.";break;}
+                        result=view(screen,fallback,std::move(*bytes),navigation);
+                    }
+                    const auto action=*result;
                     if (action == ViewExit::next) { ++current; continue; }
                     if (action == ViewExit::previous) { --current; continue; }
                     if (action == ViewExit::disconnected) return false;

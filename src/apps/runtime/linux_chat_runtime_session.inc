@@ -59,6 +59,17 @@ chat_ports.text_color=chat_text_color;
 chat_ports.hotkeys=[&]{const auto saved=database().menu_preferences(ready.account_id);return saved&&saved.value&&saved.value->preferences.hotkey;};
 chat_ports.emotes=[&]{const auto text=chat_asset("chat-emote.txt");return text?app::parse_chat_emotes(*text):std::vector<app::ChatEmote>{};};
 chat_ports.private_art=[&](bool ansi){return chat_asset(ansi?"pchat.ans":"pchat.asc");};
+chat_ports.private_igs=[&]()->std::optional<bool>{
+    if(!igs.stream().preferred() || ready.graphics!=app::GraphicsMode::ansi)return {};
+    if(!chat_refresh())return false;
+    const auto reader=open_native_display_reader(root/"display");
+    if(!reader)return {};
+    const auto art=igs.read_igs(*reader,"PCHAT.IG");
+    if(!art)return {};
+    const auto shown=igs.stream().screen(art->artwork,{"Press <ENTER> to continue."},art->name,{});
+    if(shown && *shown)return terminal.pause({"chat.igs.continue"})==app::TerminalOutcome::completed;
+    return shown;
+};
 chat_ports.page_accepted=[&]{journal->sound(app::SoundEvent::page_sysop);};
 chat_ports.door_commands=[&]{return primary_door_commands?primary_door_commands(app::MenuId::chat):std::optional<app::MenuDoorCommands>{};};
 chat_ports.door_command=[&](const app::MenuDoorSelection& selection){return primary_door_launch?primary_door_launch(selection):std::optional<std::string>{};};

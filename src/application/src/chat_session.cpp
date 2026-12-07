@@ -415,7 +415,7 @@ bool ChatCallerSession::help(bool private_mode){
         }
     }return true;
 }
-bool ChatCallerSession::private_chat(){const auto me=hub_.participant(identity_);const ChatRoomId prior_room=me?me->room:ChatRoomId{};auto history=std::move(history_);auto draft=std::move(draft_);const auto version=history_version_;history_.clear();draft_.clear();history_version_=plain_seen_=0;plain_ready_=false;auto exit=ChatExit::main_menu;const auto ok=run_conversation(true,exit);hub_.end(identity_,ports_.now());hub_.end_operator(identity_,ports_.now());if(prior_room)hub_.join(identity_,prior_room);history_=std::move(history);draft_=std::move(draft);history_version_=version;plain_seen_=version;plain_ready_=false;private_return_to_menu_=true;return ok;}
+bool ChatCallerSession::private_chat(){const auto me=hub_.participant(identity_);const ChatRoomId prior_room=me?me->room:ChatRoomId{};auto history=std::move(history_);auto draft=std::move(draft_);const auto version=history_version_;history_.clear();draft_.clear();history_version_=plain_seen_=0;plain_ready_=false;auto exit=ChatExit::main_menu;const auto intro=ports_.private_igs?ports_.private_igs():std::nullopt;const auto ok=(!intro || *intro)&&run_conversation(true,exit);hub_.end(identity_,ports_.now());hub_.end_operator(identity_,ports_.now());if(prior_room)hub_.join(identity_,prior_room);history_=std::move(history);draft_=std::move(draft);history_version_=version;plain_seen_=version;plain_ready_=false;private_return_to_menu_=true;return ok;}
 std::optional<bool> ChatCallerSession::page_sysop(){
     if(ports_.ansi()&&!present(menu_text_sgr(7)))return {};
     hub_.safe(identity_,true);const auto request=hub_.page(identity_,ports_.now());

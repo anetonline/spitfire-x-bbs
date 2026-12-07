@@ -138,7 +138,9 @@ DoorSessionPorts doors{owner.storage,ports,message_actor,{}};
                     TrustedDisplaySelectionRequest pre;pre.identity=TrustedDisplayIdentity::door_prelaunch;pre.graphics=screen->graphics;
                     pre.authenticated_security_level=screen->access.security_level;pre.context=screen->context;pre.door_asset_number=authorized.value->door.id;
                     pre.context.door_name=authorized.value->door.name;pre.context.door_number=std::to_string(authorized.value->door.id);pre.context.door_menu=authorized.value->menu.name;
-                    const auto artwork=ports.artwork(pre);if(artwork.available()){
+                    const auto igs=ports.show_igs_page?ports.show_igs_page(pre,true):std::nullopt;
+                    if(igs && !*igs)return {};
+                    const auto artwork=igs?TrustedDisplaySelectionResult{}:ports.artwork(pre);if(artwork.available()){
                         auto program=artwork.program->terminal_program;
                         for(auto& op:program.operations)if(op.kind==TerminalDisplayOperationKind::paging_newline)op.kind=TerminalDisplayOperationKind::logical_newline;
                         if(!ports.display(program))return {};

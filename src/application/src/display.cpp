@@ -286,6 +286,16 @@ bool valid_trusted_display_filename(const std::string_view filename) noexcept {
     return valid_display_filename(filename, true);
 }
 
+bool valid_igs_display_name(const std::string_view filename) noexcept {
+    const auto dot=filename.find('.');
+    if (dot==filename.npos || dot>12)return false;
+    const auto base=filename.substr(0,dot);
+    const auto extension=filename.substr(dot);
+    return (extension==".IG" || extension==".SND") && all_basename_characters(base) &&
+        std::none_of(kReservedDeviceBasenames.begin(),kReservedDeviceBasenames.end(),
+            [base](std::string_view reserved){return ascii_case_equal(base,reserved);});
+}
+
 std::optional<DisplayLookupPlan> make_display_lookup_plan(
     const std::string_view basename,
     const GraphicsMode graphics,
@@ -1354,6 +1364,23 @@ std::string door_display_base(TrustedDisplayIdentity id,std::uint16_t number){
     if(number<1 || number>999)return {};
     return std::string(id==TrustedDisplayIdentity::door_submenu?"DR":id==TrustedDisplayIdentity::door_prelaunch?"DP":"DB")+std::to_string(1000U+number).substr(1);
 }
+std::string single_display_base(const TrustedDisplaySelectionRequest& request) {
+    if(request.identity==TrustedDisplayIdentity::welcome1)return "WELCOME"+std::to_string(request.welcome_number);
+    if(request.identity==TrustedDisplayIdentity::bulletin_page)return "BULLET"+std::to_string(request.bulletin_number);
+    return std::string(display_basename(request.identity));
+}
+}
+TrustedIgsDisplayNames trusted_igs_display_names(const TrustedDisplaySelectionRequest& request) {
+    if(request.graphics!=GraphicsMode::ansi || !valid_trusted_display_selection_request(request) ||
+       request.identity==TrustedDisplayIdentity::door_bulletin_generated)return {};
+    const auto menu=door_display_base(request.identity,request.door_asset_number);
+    const auto base=menu.empty()?single_display_base(request):menu;
+    if(base.empty())return {};
+    TrustedIgsDisplayNames names{base+".IG",{}};
+    if(request.authenticated_security_level && request.identity!=TrustedDisplayIdentity::menu_bulletins &&
+       (!menu.empty() || request.identity==TrustedDisplayIdentity::newuser))
+        names.exact=base+std::to_string(*request.authenticated_security_level)+".IG";
+    return names;
 }
 bool valid_trusted_display_selection_request(
     const TrustedDisplaySelectionRequest& request) noexcept {
@@ -1533,13 +1560,7 @@ TrustedDisplaySelectionResult TrustedDisplaySelector::select(
             candidates.push_back({plan->exact_security_candidate, true});
             candidates.push_back({plan->fallback_candidate, false});
         } else {
-            candidates.push_back(
-                {request.identity==TrustedDisplayIdentity::welcome1
-                    ? "WELCOME"+std::to_string(request.welcome_number)+(request.graphics==GraphicsMode::ansi?".ANS":".ASC")
-                    : request.identity==TrustedDisplayIdentity::bulletin_page
-                    ? "BULLET"+std::to_string(request.bulletin_number)+(request.graphics==GraphicsMode::ansi?".ANS":".ASC")
-                    : std::string(display_basename(request.identity)) +
-                        (request.graphics==GraphicsMode::ansi?".ANS":".ASC"), false});
+            candidates.push_back({single_display_base(request)+(request.graphics==GraphicsMode::ansi?".ANS":".ASC"),false});
         }
 
         // Preserve the order within each format, including exact security

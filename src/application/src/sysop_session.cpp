@@ -78,10 +78,10 @@ bool SysopCallerSession::screen(std::string_view title,const std::vector<std::pa
         if(!p_.write(system_menu_text(prefix,p_.ansi())+dots+inert(item.second)+"\r\n"))return false;
     }return true;
 }
-std::optional<char> SysopCallerSession::command(std::string_view keys,char fallback){
+std::optional<char> SysopCallerSession::command(std::string_view keys,char fallback,bool positioned){
     for(;;){if(!p_.authorized())return {};
         if(p_.hotkeys()){
-            auto r=p_.terminal.read_key({"sysop.command","Command: ",std::vector<char>(keys.begin(),keys.end()),fallback,false,true});
+            auto r=p_.terminal.read_key({"sysop.command","Command: ",std::vector<char>(keys.begin(),keys.end()),fallback,false,true,false,true,positioned});
             if(r.outcome==TerminalOutcome::cancelled)return fallback;
             if(r.has_key())return *r.key;
             return {};
@@ -106,8 +106,12 @@ bool SysopCallerSession::pause(std::string_view identity){return p_.authorized()
 bool SysopCallerSession::ack(std::string_view s){return text(s)&&pause("sysop.ack");}
 bool SysopCallerSession::run(){
     while(p_.authorized()){
-        if(!p_.artwork||!p_.artwork())if(!screen("Spitfire-X Sysop Utilities",{{'C',"Callers"},{'M',"Messages"},{'F',"Files"},{'T',"FTN"},{'L',"Log Viewer"},{'N',"Edit Newsletter"},{'Q',"Return to Main Menu"}}))return false;
-        const auto key=command("CMFTLNQ");if(!key)return false;if(*key=='Q')return true;
+        const bool hotkeys=p_.hotkeys();
+        const auto igs=p_.igs_artwork?p_.igs_artwork(hotkeys):std::optional<bool>{};
+        if(igs && !*igs)return false;
+        if(!igs && (!p_.artwork||!p_.artwork()))if(!screen("Spitfire-X Sysop Utilities",{{'C',"Callers"},{'M',"Messages"},{'F',"Files"},{'T',"FTN"},{'L',"Log Viewer"},{'N',"Edit Newsletter"},{'Q',"Return to Main Menu"}}))return false;
+        if(igs && !hotkeys && !screen("Spitfire-X Sysop Utilities",{{'C',"Callers"},{'M',"Messages"},{'F',"Files"},{'T',"FTN"},{'L',"Log Viewer"},{'N',"Edit Newsletter"},{'Q',"Return to Main Menu"}}))return false;
+        const auto key=command("CMFTLNQ",'Q',hotkeys&&igs.has_value());if(!key)return false;if(*key=='Q')return true;
         bool ok=true;switch(*key){case 'C':ok=callers();break;case 'M':ok=p_.messages();break;case 'F':ok=files();break;case 'T':ok=ftn();break;case 'L':ok=logs();break;case 'N':ok=p_.newsletter?p_.newsletter():ack("Newsletter editor unavailable.");break;default:break;}
         if(!ok)return false;
     }return true;

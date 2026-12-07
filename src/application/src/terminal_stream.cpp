@@ -202,8 +202,8 @@ bool valid_interactive_stream_write_result(
 
 StreamCallerTerminal::StreamCallerTerminal(
     IInteractiveSessionByteStream& stream,
-    const StreamCallerTerminalOptions options) noexcept
-    : stream_(stream), options_(options) {}
+    StreamCallerTerminalOptions options) noexcept
+    : stream_(stream), options_(std::move(options)) {}
 
 StreamCallerTerminal::~StreamCallerTerminal() {
     wipe_pending();

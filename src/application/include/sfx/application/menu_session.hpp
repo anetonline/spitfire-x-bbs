@@ -39,6 +39,7 @@ struct MenuSessionSnapshot {
     unsigned rows{25};
 };
 enum class DoorMenuExit { main_menu, goodbye, quick_goodbye, confirmed_goodbye };
+struct IgsDisplayInfo {std::optional<std::int64_t> modified_utc_100ns;};
 struct MenuSessionPorts {
     std::function<std::optional<MenuSessionSnapshot>()> snapshot;
     std::function<TrustedDisplaySelectionResult(const TrustedDisplaySelectionRequest&)> artwork;
@@ -81,6 +82,10 @@ struct MenuSessionPorts {
     std::function<bool(DoorAutomaticEvent)> door_event;
     std::function<std::optional<std::vector<DoorBulletinNotice>>(std::int64_t)> door_bulletin_updates;
     std::function<std::optional<std::string>()> calling_time_warning;
+    std::function<std::optional<bool>(const TrustedDisplaySelectionRequest&,
+        const std::vector<MenuTextRow>&)> show_igs_menu;
+    std::function<std::optional<IgsDisplayInfo>(const TrustedDisplaySelectionRequest&)> inspect_igs;
+    std::function<std::optional<bool>(const TrustedDisplaySelectionRequest&,bool)> show_igs_page;
     std::function<std::optional<BulletinImage>(unsigned,unsigned,unsigned,bool)> bulletin_image;
     std::function<bool()> supports_sixel;
     std::function<std::optional<BulletinImage>(unsigned, unsigned, unsigned)> bulletin_jxl;
@@ -91,6 +96,7 @@ struct MenuSessionPorts {
     std::filesystem::path jxl_configuration;
     std::function<bool()> vault_supports_jxl;
     std::function<TerminalOutcome(const TerminalDisplayPresentationRequest&)> vault_display;
+    std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_igs;
 };
 // True only for a caller-requested normal Goodbye. Null/failure/cancellation
 // exits false and leaves the caller session's established lifetime owner intact.

@@ -1,5 +1,6 @@
 #include "linux_caller_session.hpp"
 #include "alpha_telnet_stream.hpp"
+#include "igs_runtime.hpp"
 #include "sfx/application/admission_notices.hpp"
 #include "sfx/application/login_inactivity_stream.hpp"
 #include "sfx/platform/network.hpp"
@@ -66,7 +67,13 @@ LinuxCallerSessionResult run_linux_caller_session(int socket, bool ssh,
     TerminalTextStyle style=TerminalTextStyle::plain;
     ports.terminal_options.effective_style=&style;
     ports.terminal_options.secret_input_echo=SecretInputEchoMode::masked;
-    LoginInactivityStream login_stream(stream,ports.login_idle_seconds,
+    IgsRuntimeStream igs(stream);
+    if (ports.bind_igs) {
+        ports.bind_igs(igs);
+        ports.terminal_options.igs_choice=[&](bool requested){igs.choose(requested);};
+    }
+    auto& presentation=ports.bind_igs?static_cast<IInteractiveSessionByteStream&>(igs):stream;
+    LoginInactivityStream login_stream(presentation,ports.login_idle_seconds,
         [&]{return ports.application.clock.monotonic_millis();});
     Phase3aNonNetworkComposition composition(ports.application);
     Phase3aWorkflowResult login_result;
@@ -105,7 +112,7 @@ LinuxCallerSessionResult run_linux_caller_session(int socket, bool ssh,
         // or menu callbacks can fail. Their destructors retain the shared policy.
         outcome.ready=login_result.ready?login_result.ready->take():
             std::optional<AuthenticatedCallerReady>{};
-        if(style==TerminalTextStyle::ogsf_ansi && !reset_ansi(stream)) {
+        if(style==TerminalTextStyle::ogsf_ansi && !reset_ansi(presentation)) {
             outcome.diagnostic="caller_terminal_ended";
             return outcome;
         }
@@ -123,11 +130,12 @@ LinuxCallerSessionResult run_linux_caller_session(int socket, bool ssh,
         }
         outcome.caller_ready=true;
         outcome.normal_logoff=ports.menus(*outcome.ready,stream);
+        if (ports.bind_igs && !igs.restore())outcome.normal_logoff=false;
         if(ssh) static_cast<AlphaSshStream&>(stream).finish_shell(outcome.normal_logoff);
         outcome.diagnostic="caller_session_ended";
         return outcome;
     } catch(...) {
-        if(style==TerminalTextStyle::ogsf_ansi) (void)reset_ansi(stream);
+        if(style==TerminalTextStyle::ogsf_ansi) (void)reset_ansi(presentation);
         outcome.diagnostic="caller_session_failed";
         return outcome;
     }
