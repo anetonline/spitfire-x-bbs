@@ -116,7 +116,9 @@ bool LinuxRuntimeStore::persistent_state() const {
         "ansi-speed.ini" : "";
     const std::string_view jxl_seed = has_stock_settings(config, "jxl.ini", stock_config::jxl_bytes) ?
         "jxl.ini" : "";
-    return directory_has_entries(config, {"linux-layout.v1", ansi_seed, jxl_seed}) ||
+    // The replaceable Door recipe catalog contains no board state, even when
+    // a Sysop has customized its recipes before configuring the BBS.
+    return directory_has_entries(config, {"linux-layout.v1", "door-catalog.json", ansi_seed, jxl_seed}) ||
         directory_has_entries(data_directory_.get());
 }
 

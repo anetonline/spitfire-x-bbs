@@ -1,6 +1,7 @@
 #include "resource.h"
 #include "routes.hpp"
 #include "door_command_line.hpp"
+#include "door_import.hpp"
 #include "door_bulletin_window.hpp"
 #include "sfx/platform/win32/configuration_link.hpp"
 #include "sfx/platform/win32/botgate_rule_files.hpp"

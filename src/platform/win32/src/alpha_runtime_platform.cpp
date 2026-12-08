@@ -621,6 +621,18 @@ application::StorageResult<bool> alpha_installation_has_persistent_state(
                         stock_settings_match(stock_config::ansi_speed_bytes)) ||
                     (_wcsicmp(data.cFileName, L"jxl.ini") == 0 &&
                         stock_settings_match(stock_config::jxl_bytes))) continue;
+                if (_wcsicmp(data.cFileName, L"door-catalog.json") == 0 &&
+                    data.nFileSizeLow == stock_config::door_catalog_size) {
+                    try {
+                        const auto path = directory / data.cFileName;
+                        auto pin = installation::open_object(path, false, GENERIC_READ | READ_CONTROL, FILE_SHARE_READ);
+                        const auto bytes = installation::read_file(path, stock_config::door_catalog_size);
+                        if (policy.assess(path, StorageDaclObjectKind::file).status.succeeded() &&
+                            installation::sha256(bytes) == stock_config::door_catalog_sha256) continue;
+                    } catch (...) {
+                        // Treat an unreadable or altered catalog as existing state.
+                    }
+                }
             }
             // Setup creates protected, empty optional list files
             // before the first Control Panel launch. It is installer metadata,

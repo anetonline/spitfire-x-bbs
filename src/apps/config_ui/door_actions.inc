@@ -31,6 +31,7 @@ void door_update_delete_actions(State& s){
         if(id==IDC_DOOR_EDIT||id==IDC_DOOR_CATEGORY_EDIT){SetWindowTextW(h,category?L"Edit Name / Security Levels":L"Edit Door");allowed=bool(item);}
         else if(id==IDC_DOOR_OPEN){SetWindowTextW(h,L"Open Category");allowed=category&&(view!=DoorPage::entries||item->entry.target!=d.menu);}
         else if(id==IDC_DOOR_PLACEMENT_EDIT||id==IDC_DOOR_SHOW_ANOTHER||id==IDC_DOOR_ENTRY_REMOVE)allowed=placed;
+        else if(id==IDC_DOOR_RENUMBER)allowed=view==DoorPage::entries||category;
         else if(id==IDC_DOOR_DELETE_SELECTED){SetWindowTextW(h,category?L"Delete Category":L"Delete Door");allowed=door||(category&&item->entry.target);}
         else if(id==IDC_DOOR_MENU_DUPLICATE)allowed=category&&app::next_unused_door_menu_id(*d.catalog).has_value();
         else if(id==IDC_DOOR_NEW||id==IDC_DOOR_TREE_ADD_DOOR||id==IDC_DOOR_MENU_NEW||id==IDC_DOOR_ADD_EXISTING){

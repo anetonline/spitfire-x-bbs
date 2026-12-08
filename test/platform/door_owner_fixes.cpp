@@ -33,9 +33,183 @@ LRESULT CALLBACK final_notifications(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR id
 void choose_combo(HWND h,unsigned value){for(LRESULT n=0;n<SendMessageW(h,CB_GETCOUNT,0,0);++n)if(SendMessageW(h,CB_GETITEMDATA,n,0)==static_cast<LRESULT>(value)){SendMessageW(h,CB_SETCURSEL,n,0);return;}throw std::runtime_error("named menu choice absent");}
 void pump(){MSG m{};while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}}
 void visible_focus(State& s,HWND h){SetFocus(h);pump();RECT r{},v{};GetWindowRect(h,&r);MapWindowPoints(HWND_DESKTOP,s.pages[26],reinterpret_cast<POINT*>(&r),2);GetClientRect(s.pages[26],&v);check(IsWindowVisible(h)&&IsWindowEnabled(h)&&GetFocus()==h&&r.top>=0&&r.bottom<=v.bottom,"keyboard focus scrolled into page viewport");}
+
+void check_dos_import(State& s, const std::filesystem::path& recipe_file,
+                      const std::filesystem::path& pit, const std::filesystem::path& output) {
+    const auto matched = sfx::config_ui::match_dos_door(recipe_file, pit);
+    check(matched.settings.has_value(), "released The PIT DOS executable matches the catalog");
+    auto game = *matched.settings;
+    check(game.name == "The PIT 4.18" &&
+          game.program.io == app::DoorIo::fossil_only &&
+          game.program.drop_file == app::DoorDropFile::door_sys52 &&
+          game.program.drop_location == app::DoorDropLocation::node,
+          "The PIT uses FOSSIL and node-directory DOOR.SYS");
+    const auto aliases = output / "aliases.json";
+    std::ofstream(aliases) << R"({
+      "schema":1, "games":[{
+        "name":"The PIT", "executable":"PIT.EXE", "versions":[
+          {"md5":"e3fae33054532c53aa2bf61d4440abab","version":"4.18"},
+          {"md5":"e3fae33054532c53aa2bf61d4440abab","version":"4.18 alternate"}],
+        "command":"PIT.EXE", "cleanup":"", "io":3, "shell":false,
+        "drop_file":3, "drop_location":0, "multiple":false, "notes":""
+      }]
+    })";
+    const auto aliased = sfx::config_ui::match_dos_door(aliases, pit);
+    check(aliased.settings && aliased.message.find("4.18 / 4.18 alternate") != std::string::npos,
+          "identical executable fingerprints within one recipe are version aliases");
+
+    auto& d = s.doors;
+    game.id = *app::next_unused_door_id(*d.catalog);
+    game.code = app::suggest_door_code(*d.catalog, game.name, game.id);
+    game.security_level = game.execution.level = 10;
+    door_import_choose_menu(s, {}, game, utf8_to_wide(matched.message));
+    check(!save_door_configuration_page(s) && catalog.doors.size() == 2,
+          "import requires an explicit menu");
+    choose_combo(d.destination, 2);
+    check(save_door_configuration_page(s) && d.editing() && text(d.entry_number) == L"43" &&
+          !door_checked(d.sysop) && !door_checked(d.execution_sysop) && catalog.doors.size() == 2,
+          "import previews appended placement and leaves Sysop Only unchecked before saving");
+    check(save_door_configuration_page(s) && catalog.doors.size() == 3 &&
+          app::find_door(catalog, game.id)->program.command_line == game.program.command_line,
+          "save keeps the matched command and creates one Door");
+
+    const auto* existing = door_already_configured(s, pit);
+    check(existing && existing->id == game.id, "same game folder reuses saved Door");
+    door_import_choose_menu(s, {0, 0, app::DoorEntryKind::door, game.id, game.name, {}},
+                            {}, utf8_to_wide(game.name));
+    choose_combo(d.destination, 2);
+    check(!save_door_configuration_page(s), "import rejects a second placement on the same menu");
+    choose_combo(d.destination, 8);
+    check(save_door_configuration_page(s) && catalog.doors.size() == 3 &&
+          std::count_if(catalog.entries.begin(), catalog.entries.end(), [&](const auto& entry) {
+              return entry.kind == app::DoorEntryKind::door && entry.target == game.id;
+          }) == 2, "a different menu adds a placement to the same Door");
+
+    const auto other = output / "another-pit";
+    std::filesystem::create_directory(other);
+    std::filesystem::copy_file(pit / "PIT.EXE", other / "PIT.EXE");
+    check(!door_already_configured(s, other) && sfx::config_ui::match_dos_door(recipe_file, other).settings,
+          "a second copy can be imported from a different directory");
+    std::ofstream(other / "PIT.EXE", std::ios::binary | std::ios::app).put('\0');
+    const auto altered = sfx::config_ui::match_dos_door(recipe_file, other);
+    check(!altered.settings && altered.recipes.size() >= 2,
+          "changed PIT checksum offers separate legacy and 4.18 recipes without auto-import");
+    check(matched.recipes.empty(), "exact PIT recipe takes precedence over other filename matches");
+
+    const auto cards = output / "copied-cards";
+    std::filesystem::create_directory(cards);
+    std::ofstream(cards / "ACEY.EXE", std::ios::binary) << "Copied DOS door test fixture";
+    const auto options = sfx::config_ui::match_dos_door(recipe_file, cards);
+    check(!options.settings && options.recipes.size() == 2 &&
+          options.recipes[0].settings.name != options.recipes[1].settings.name,
+          "two distinct catalog games share ACEY.EXE and both are offered");
+    const auto before = app::encode_door_catalog(catalog);
+    door_choose_recipe(s, options.recipes);
+    check(d.view == DoorPage::import_recipes && SendMessageW(d.recipe_list, LB_GETCOUNT, 0, 0) == 2 &&
+          text(d.help).find(L"Version unverified") != std::wstring::npos, "recipe picker warns and lists both matches");
+    press(s, IDC_DOOR_RECIPE_USE);
+    check(d.view == DoorPage::import_recipes, "recipe choice is explicit");
+    press(s, IDC_DOOR_CANCEL);
+    check(app::encode_door_catalog(catalog) == before, "recipe cancellation leaves the menu untouched");
+    door_choose_recipe(s, options.recipes);
+    SendMessageW(d.recipe_list, LB_SETCURSEL, 1, 0);
+    door_configuration_command(s, IDC_DOOR_RECIPE_LIST, LBN_SELCHANGE);
+    check(text(d.recipe_detail).find(utf8_to_wide(options.recipes[1].settings.program.command_line)) !=
+          std::wstring::npos, "highlighted recipe shows its command before selection");
+    press(s, IDC_DOOR_RECIPE_USE);
+    check(d.view == DoorPage::destination && d.import_unverified, "chosen recipe enters normal destination");
+    choose_combo(d.destination, 2);
+    check(save_door_configuration_page(s) && d.editing() &&
+          text(d.help).find(L"Version unverified") != std::wstring::npos &&
+          door_text(d.command_line) == options.recipes[1].settings.program.command_line &&
+          app::encode_door_catalog(catalog) == before, "unverified settings are prefilled for review before save");
+    const auto imported_id = d.door;
+    check(save_door_configuration_page(s) &&
+          app::find_door(catalog, imported_id)->program.startup_directory == cards.u8string(),
+          "reviewed recipe saves settings for the copied folder");
+    check(door_already_configured(s, cards)->id == imported_id, "reimport identifies this existing folder");
+
+    const auto unrelated = output / "unknown";
+    std::filesystem::create_directory(unrelated);
+    std::ofstream(unrelated / "unknown.exe") << "Unrelated file";
+    const auto no_match = sfx::config_ui::match_dos_door(recipe_file, unrelated);
+    check(!no_match.settings && no_match.recipes.empty(), "unknown filename keeps the manual path");
+}
+
+void check_renumber(State& s) {
+    seed();
+    catalog.menus.resize(1);
+    catalog.entries.clear();
+    for (std::uint16_t category = 1; category <= 20; ++category) {
+        const auto label = "Category " + std::to_string(category);
+        catalog.menus.push_back({category, label});
+        catalog.entries.push_back({0, static_cast<std::uint8_t>(category * 3),
+                                   app::DoorEntryKind::submenu, category, label, {}});
+    }
+    const auto sample = catalog.doors.front();
+    catalog.doors.clear();
+    for (std::uint16_t id = 1; id <= 50; ++id) {
+        auto door = sample;
+        door.id = id;
+        door.code = "TEST" + std::to_string(id);
+        door.name = "Door " + std::to_string(id);
+        catalog.entries.push_back({1, static_cast<std::uint8_t>(id + (id - 1) / 2 + 1),
+                                   app::DoorEntryKind::door, id, door.name, "Keep description"});
+        catalog.doors.push_back(std::move(door));
+    }
+    auto& d = s.doors;
+    d.navigation_revision = -1;
+    refresh_door_configuration_page(s);
+    TreeView_SelectItem(s.navigation, s.route_items[26]);
+    const auto original = app::encode_door_catalog(catalog);
+    press(s, IDC_DOOR_RENUMBER);
+    check(d.view == DoorPage::confirm && d.confirmation->entry.menu == 0 &&
+          SendMessageW(d.renumber_rows, LB_GETCOUNT, 0, 0) == 20 &&
+          app::encode_door_catalog(catalog) == original, "root preview shows 20 moves without writing");
+    wchar_t line[128]{};
+    SendMessageW(d.renumber_rows, LB_GETTEXT, 19, reinterpret_cast<LPARAM>(line));
+    check(std::wstring(line).find(L"60  ->  20") == 0, "preview shows old and new caller numbers");
+    press(s, IDC_DOOR_CANCEL);
+    check(d.view == DoorPage::categories && changes == 0, "cancel leaves all caller numbers unchanged");
+    press(s, IDC_DOOR_RENUMBER);
+    const auto unaffected = door_tree_entries(catalog, 1);
+    press(s, IDC_DOOR_CONFIRM);
+    auto root = door_tree_entries(catalog, 0);
+    check(changes == 1 && root.size() == 20 &&
+          std::equal(unaffected.begin(), unaffected.end(), door_tree_entries(catalog, 1).begin(),
+              [](const auto& a, const auto& b) { return a.number == b.number && a.target == b.target; }),
+          "root renumber applies in one save and leaves the category unchanged");
+    for (std::size_t i = 0; i < root.size(); ++i)
+        check(root[i].number == i + 1 && root[i].target == i + 1, "root order and targets preserved");
+    HTREEITEM first{};
+    for (const auto& node : d.navigation_items)
+        if (node.entry.kind == app::DoorEntryKind::submenu && node.entry.target == 1) first = node.handle;
+    check(first && TreeView_SelectItem(s.navigation, first) && d.view == DoorPage::entries,
+          "open a category from the left navigation");
+    press(s, IDC_DOOR_RENUMBER);
+    check(d.view == DoorPage::confirm && d.confirmation->entry.menu == 1 &&
+          SendMessageW(d.renumber_rows, LB_GETCOUNT, 0, 0) == 50, "50-door preview uses its own menu");
+    const auto wire = app::encode_door_configuration_change([&] {
+        auto request = *d.confirmation;
+        request.operation.bytes[0] = 1;
+        return request;
+    }());
+    const auto compact = app::decode_door_configuration_change(wire);
+    check(compact && compact->compact_numbers, "wire roundtrip retains renumber action");
+    press(s, IDC_DOOR_CONFIRM);
+    check(changes == 2 && d.view == DoorPage::entries, "50-door category renumbers in one save");
+    const auto rows = door_tree_entries(catalog, 1);
+    check(rows.size() == 50, "every door placement is present");
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        check(rows[i].number == i + 1 && rows[i].target == unaffected[i].target &&
+              rows[i].title == unaffected[i].title && rows[i].description == unaffected[i].description,
+              "door order, targets, names and descriptions survive");
+    press(s, IDC_DOOR_RENUMBER);
+    check(d.view == DoorPage::entries && changes == 2, "already numbered menu is a no-op");
+}
 }
 int main(int argc,char** argv){try{
-    check(argc==2,"fresh final evidence directory");const auto output=std::filesystem::absolute(argv[1]);check(!std::filesystem::exists(output),"retain earlier final evidence");std::filesystem::create_directories(output);parser_checks();unsigned captures{};
+    check(argc==2||argc==4,"fresh final evidence directory, optionally catalog and PIT folder");const auto output=std::filesystem::absolute(argv[1]);check(!std::filesystem::exists(output),"retain earlier final evidence");std::filesystem::create_directories(output);parser_checks();unsigned captures{};
     for(const auto dpi:{96,144,192})for(unsigned theme=0;theme<2;++theme){
         State s;s.dpi=dpi;s.instance=GetModuleHandleW(nullptr);s.root=L"C:\\sfxtst\\synthetic-final-ui-not-installed";
         // Dedicated test preference only; never change the owner's theme key.
@@ -52,6 +226,19 @@ int main(int argc,char** argv){try{
         door_catalog_fixture=snapshot;door_change_fixture=change;seed();show_page(s,26);refresh_door_configuration_page(s);remember_page(s);s.appearance.apply_controls(s.window);ShowWindow(s.window,SW_SHOWNOACTIVATE);UpdateWindow(s.window);auto& d=s.doors;
         const auto capture=[&](const char* name,bool bottom=false,bool all=false,int offset=0){if(!all&&(dpi!=96||theme!=1))return;pump();layout(s,width,height);SendMessageW(s.pages[26],WM_VSCROLL,bottom?SB_BOTTOM:SB_TOP,0);if(offset){SCROLLINFO info{sizeof(info),SIF_POS};info.nPos=MulDiv(offset,dpi,96);SetScrollInfo(s.pages[26],SB_VERT,&info,TRUE);layout(s,width,height);}render_png(s,output/(std::to_string(dpi)+"-"+(theme?"dark-":"classic-")+name+".png"));++captures;};
         check(text(s.status).find(L"loaded")!=std::wstring::npos,"initial list reports loaded state");
+        if(argc==4) {
+            const auto before = checks;
+            check_dos_import(s, argv[2], std::filesystem::absolute(argv[3]), output);
+            check_renumber(s);
+            DestroyWindow(s.window);
+            DeleteObject(s.heading_font);
+            DeleteObject(s.ui_font);
+            door_catalog_fixture = nullptr;
+            door_change_fixture = nullptr;
+            std::cout << "PASS " << checks - before
+                      << " native DOS Door import and menu renumber assertions.\n";
+            return 0;
+        }
         {
             const auto root=s.route_items[26];wchar_t title[64]{};TVITEMW item{};item.hItem=root;item.mask=TVIF_TEXT;item.pszText=title;item.cchTextMax=64;
             check(TreeView_GetItem(s.navigation,&item)&&std::wstring(title)==L"Main Doors","left route is named Main Doors");

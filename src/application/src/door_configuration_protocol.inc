@@ -30,6 +30,7 @@ std::vector<std::uint8_t> encode_door_configuration_change(const DoorConfigurati
     case DoorConfigurationAction::duplicate_menu:w.u16(c.menu.id);if(!w.text(c.menu.name,64))return {};break;
     }
     w.u8(c.move_entry?1:0);w.u8(static_cast<std::uint8_t>(c.order.size()));for(const auto n:c.order)w.u8(n);
+    if(c.compact_numbers)w.u8(1);
     return w.take();
 }
 std::optional<DoorConfigurationChange> decode_door_configuration_change(const std::vector<std::uint8_t>& b){
@@ -48,7 +49,12 @@ std::optional<DoorConfigurationChange> decode_door_configuration_change(const st
     }
     std::uint8_t move{},count{};if(!r.u8(move)||move>1||!r.u8(count)||count>99)return {};c.move_entry=move!=0;
     for(unsigned i=0;i<count;++i){std::uint8_t n{};if(!r.u8(n))return {};c.order.push_back(n);}
-    if(!r.complete()||!valid_door_change(c))return {};
+    if(!r.complete()){
+        std::uint8_t compact{};
+        if(!r.u8(compact)||compact!=1||!r.complete())return {};
+        c.compact_numbers=true;
+    }
+    if(!valid_door_change(c))return {};
     return c;
 }
 std::vector<std::uint8_t> encode_door_configuration_result(const LocalDoorResult& s){

@@ -14,9 +14,24 @@ app::CompleteFirstRunRequest stage_door_defaults(storage::SqliteStorage& db) {
 }
 
 void check_starter_door_categories(const app::DoorCatalog& catalog) {
-    check(catalog.revision==2&&catalog.menus.size()==4&&catalog.entries.size()==3,
+#ifdef __FreeBSD__
+    const auto gateways=app::fresh_install_starter_doors(app::StarterDoorPlatform::linux_native,false);
+#else
+    const std::vector<app::DoorDefinition> gateways;
+#endif
+    check(catalog.revision==2&&catalog.menus.size()==4&&catalog.entries.size()==3+gateways.size(),
         "first run publishes three categories with one catalog revision");
-    check(catalog.doors.empty(),"starter categories create no Door target or credential");
+    check(catalog.doors.size()==gateways.size(),"only the platform's initial gateways are present");
+    for(std::size_t i=0;i<gateways.size();++i){
+        const auto& gateway=gateways[i];
+        const auto* saved=app::find_door(catalog,gateway.id);
+        check(saved&&app::encode_door_definition(*saved)==app::encode_door_definition(gateway),
+            "FreeBSD initial gateway retains its stock settings");
+        const auto& entry=catalog.entries[3+i];
+        check(entry.menu==2&&entry.number==i+1&&entry.kind==app::DoorEntryKind::door&&
+              entry.target==gateway.id&&entry.title==gateway.name,
+            "FreeBSD initial gateway appears under BBS Transporter");
+    }
     const auto* root=app::find_door_menu(catalog,0);
     check(root&&root->name=="Door Menu"&&root->access.level==1&&root->execution.level==1,
         "starter defaults preserve root menu settings");

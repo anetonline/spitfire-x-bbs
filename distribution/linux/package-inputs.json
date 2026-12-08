@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b20",
+  "version": "1.0.0b21",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -360,6 +360,13 @@
       "policy": "fresh",
       "kind": "source",
       "input": "distribution/Display/spitfire-x.ans"
+    },
+    {
+      "path": "config/door-catalog.json",
+      "mode": "0600",
+      "policy": "fresh",
+      "kind": "source",
+      "input": "distribution/Config/door-catalog.json"
     },
     {
       "path": "display/thoughts.zip",

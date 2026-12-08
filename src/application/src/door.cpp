@@ -81,7 +81,7 @@ std::optional<DoorCatalog> changed_door_catalog(DoorCatalog c,const DoorConfigur
             if(std::any_of(c.entries.begin(),c.entries.end(),[&](const auto& e){return e.menu==r.entry.menu && e.number==r.entry.number;}) ||
                 !remove(c.entries,[&](const auto& e){return e.menu==r.entry.menu && e.number==r.previous_number;}))return false;
         }
-        save(c.entries,r.entry,[&](const auto& e){return e.menu==r.entry.menu && e.number==r.entry.number;});
+        if(!r.compact_numbers)save(c.entries,r.entry,[&](const auto& e){return e.menu==r.entry.menu && e.number==r.entry.number;});
         if(!r.order.empty()){
             std::vector<DoorMenuEntry> entries;
             for(const auto& e:c.entries)if(e.menu==r.entry.menu)entries.push_back(e);
@@ -89,7 +89,8 @@ std::optional<DoorCatalog> changed_door_catalog(DoorCatalog c,const DoorConfigur
             std::sort(entries.begin(),entries.end(),[](const auto& a,const auto& b){return a.number<b.number;});
             std::vector<DoorMenuEntry> ordered;
             for(const auto n:r.order){const auto i=std::find_if(entries.begin(),entries.end(),[&](const auto& e){return e.number==n;});if(i==entries.end())return false;ordered.push_back(*i);}
-            for(std::size_t i=0;i<ordered.size();++i)ordered[i].number=entries[i].number;
+            for(std::size_t i=0;i<ordered.size();++i)
+                ordered[i].number=r.compact_numbers?static_cast<std::uint8_t>(i+1):entries[i].number;
             c.entries.erase(std::remove_if(c.entries.begin(),c.entries.end(),[&](const auto& e){return e.menu==r.entry.menu;}),c.entries.end());
             c.entries.insert(c.entries.end(),ordered.begin(),ordered.end());
         }
@@ -113,6 +114,9 @@ bool valid_door_change(const DoorConfigurationChange& c) noexcept {
         (c.create_only && c.previous_number && !c.move_entry) ||
         (c.move_entry&&(c.action!=DoorConfigurationAction::save_entry||!c.create_only||!c.previous_number||c.source_menu>999)) ||
         (!c.order.empty()&&c.action!=DoorConfigurationAction::save_entry) || c.order.size()>99)return false;
+    if(c.compact_numbers&&(c.action!=DoorConfigurationAction::save_entry||c.create_only||c.move_entry||
+        c.previous_number||c.order.empty()||c.entry.number!=c.order.front()||
+        !std::is_sorted(c.order.begin(),c.order.end())))return false;
     std::array<bool,100> numbers{};
     for(const auto n:c.order){if(!n||n>99||numbers[n])return false;numbers[n]=true;}
     switch(c.action){

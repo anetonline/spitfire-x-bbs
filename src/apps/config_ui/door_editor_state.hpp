@@ -27,10 +27,11 @@ enum DoorControlId {
     IDC_DOOR_TABS,IDC_DOOR_CODE,IDC_DOOR_STARTUP,IDC_DOOR_PROGRAM_TYPE,IDC_DOOR_IO,
     IDC_DOOR_SHELL,IDC_DOOR_DROP_FILE,IDC_DOOR_DROP_LOCATION,IDC_DOOR_MULTIPLE,
     IDC_DOOR_CLEANUP,IDC_DOOR_AUTO_EVENT,IDC_DOOR_EVENT_ONLY,IDC_DOOR_DROP_ENCODING,
-    IDC_DOOR_TELNET_HOST,IDC_DOOR_TELNET_PORT,IDC_DOOR_TELNET_TERMINAL,IDC_DOOR_TELNET_TIMEOUT,IDC_DOOR_TELNET_APPLY,IDC_DOOR_BULLETINS,IDC_DOOR_BINARY_IO,IDC_DOOR_LAST
+    IDC_DOOR_TELNET_HOST,IDC_DOOR_TELNET_PORT,IDC_DOOR_TELNET_TERMINAL,IDC_DOOR_TELNET_TIMEOUT,IDC_DOOR_TELNET_APPLY,IDC_DOOR_BULLETINS,IDC_DOOR_BINARY_IO,IDC_DOOR_IMPORT,
+    IDC_DOOR_RENUMBER,IDC_DOOR_RENUMBER_ROWS,IDC_DOOR_RECIPE_LIST,IDC_DOOR_RECIPE_USE,IDC_DOOR_LAST
 };
 enum class DoorPage : unsigned { categories, entries, settings, remote, existing, destination, held,
-    definitions, category, placement, duplicate, confirm };
+    definitions, category, placement, duplicate, confirm, import_recipes };
 struct DoorEditorState {
     struct TreeItem {HTREEITEM handle{};app::DoorMenuEntry entry;bool unplaced{},group{};};
     std::optional<app::DoorCatalog> catalog;
@@ -62,6 +63,11 @@ struct DoorEditorState {
     HTREEITEM drag_target{};int drag_position{};
     std::optional<app::DoorConfigurationChange> confirmation;
     app::DoorMenuEntry destination_entry;
+    std::optional<app::DoorDefinition> import_draft;
+    std::wstring import_note;
+    bool import_destination{}, import_review{}, import_unverified{};
+    HWND import_summary{},recipe_list{},recipe_detail{},renumber_rows{};
+    std::vector<sfx::config_ui::DoorImportRecipe> recipes;
     app::DoorMenuId menu{};app::DoorId door{};std::uint8_t entry{};
     HWND categories{},heading{},help{},error{},recovery{},entries{},entry_number{},entry_title{},entry_description{};
     std::array<HWND,2> action_detail{};
@@ -79,7 +85,7 @@ struct DoorEditorState {
     std::vector<HWND> local_controls;
     std::array<HWND,6> category_requirements{};
     HWND placement_number{},placement_title{},placement_description{},duplicate_name{},confirm_text{},confirm_button{},confirm_cancel{},reload_draft{},back_settings{};
-    std::array<std::vector<HWND>,12> controls;
+    std::array<std::vector<HWND>,13> controls;
     std::vector<HWND> settings_fields,existing_fields,destination_fields,category_fields,placement_fields,duplicate_fields,placement_controls,category_placement_controls,after_placement,advanced_controls,after_advanced;
     bool editing()const noexcept{return view==DoorPage::settings||view==DoorPage::remote;}
     bool draft_control(HWND h)const {

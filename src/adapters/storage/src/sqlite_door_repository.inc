@@ -74,6 +74,7 @@ std::array<std::uint8_t,32> fingerprint(const app::MessageConfigurationActor& a,
     case app::DoorConfigurationAction::remove_entry:f.number(r.entry.menu);f.number(r.entry.number);break;
     case app::DoorConfigurationAction::duplicate_menu:f.number(r.menu.id);f.text(r.menu.name);break;
     }
+    if(r.compact_numbers)f.number(1);
     return f.value();
 }
 }

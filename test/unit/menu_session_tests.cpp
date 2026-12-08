@@ -78,7 +78,49 @@ struct Fixture {
         ports.utc_now=[] {return std::int64_t{1788990001};};
     }
 };
+class CaseSensitiveVault final : public app::IVaultDirectory {
+public:
+    std::vector<app::VaultDirectoryEntry> list() const override {
+        return {{"alpha.IG", "alpha.IG", false}, {"bravo.ig", "bravo.ig", false},
+                {"charlie.ANS", "charlie.ANS", false}, {"charlie.IG", "charlie.IG", false}};
+    }
+
+    std::optional<std::string> read(const std::filesystem::path& name,
+                                    std::size_t) const override {
+        if (name == "alpha.IG") return "UPPERCASE IGS";
+        if (name == "bravo.ig") return "LOWERCASE IGS";
+        if (name == "charlie.IG") return "COMPANION IGS";
+        if (name == "charlie.ANS") return "COMPANION ANSI";
+        return {};
+    }
+};
+
+void check_vault_igs() {
+    Fixture f("\r\x1b[C\x1b[D" "B3\r\x1b[C" "BQ", true);
+    f.ports.open_vault_directory = [](const auto&) { return std::make_unique<CaseSensitiveVault>(); };
+    std::vector<std::pair<std::string, std::string>> igs;
+    f.ports.vault_igs = [&](std::string_view name, std::string_view bytes, std::string_view)
+        -> std::optional<bool> {
+        igs.emplace_back(name, bytes);
+        if (name == "charlie.IG" && igs.size() == 5) return std::nullopt;
+        return true;
+    };
+    std::string ansi;
+    f.ports.vault_display = [&](const app::TerminalDisplayPresentationRequest& request) {
+        for (const auto& op : request.program->operations) ansi += op.bytes;
+        return app::TerminalOutcome::completed;
+    };
+    check(app::run_library_vault(f.ports, f.state), "Vault returns after mixed-case artwork");
+    check(igs == std::vector<std::pair<std::string, std::string>>{
+        {"alpha.IG", "UPPERCASE IGS"}, {"bravo.ig", "LOWERCASE IGS"}, {"alpha.IG", "UPPERCASE IGS"},
+        {"charlie.IG", "COMPANION IGS"}, {"charlie.IG", "COMPANION IGS"}},
+        "Vault opens exact .IG and .ig names, follows arrows, and finds uppercase companions");
+    check(ansi.find("COMPANION ANSI") != std::string::npos,
+          "Vault falls back from uppercase .IG to uppercase .ANS");
+}
+
 int main(){try {
+    check_vault_igs();
     for(bool ansi:{false,true})for(bool hotkey:{false,true}){
         Fixture f("",ansi);f.input=hotkey?"C/g\r":"C\r/g\r";f.state.preferences.preferences.hotkey=hotkey;
         unsigned entered{},chat_calls{},logoffs{};f.ports.menu_entered=[&](auto menu){if(menu==app::MenuId::chat)++entered;};
