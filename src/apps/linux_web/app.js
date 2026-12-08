@@ -211,6 +211,137 @@ async function doorCatalogRemove(action,id,number){
     catch(error){$('config-result').textContent=error.message+' Refresh Saved Settings before another action. This removal will not be repeated.';}
   }finally{busy=false;lockBoard(false);setDirty(dirty);doorCatalogControls();}
 }
+function doorTask(title, nodes, actions, focus) {
+  const dialog = $('door-task-dialog');
+  const body = $('door-task-body');
+  const buttons = $('door-task-actions');
+  $('door-task-title').textContent = title;
+  body.replaceChildren(...nodes);
+  buttons.replaceChildren();
+  dialog.returnValue = '';
+  const controls = actions.map(([value,label]) => {
+    const control = element('button',label);
+    control.type = 'button';
+    control.onclick = () => dialog.close(value);
+    buttons.append(control);
+    return control;
+  });
+  buttons.lastElementChild.autofocus = true;
+  const result = new Promise(resolve => dialog.addEventListener('close', () => {
+    body.replaceChildren();
+    buttons.replaceChildren();
+    resolve(dialog.returnValue);
+  }, {once:true}));
+  dialog.showModal();
+  focus?.focus();
+  return {result,controls};
+}
+
+async function doorRenumber(menu) {
+  const data = await api('/api/config/doors/catalog?menu='+menu);
+  if(!data.entries.length){notice('This menu has no entries.');return;}
+  if(data.entries.every((row,index)=>row.number===index+1)){
+    notice('This menu is already numbered from 1 in caller order.');
+    return;
+  }
+  const preview = document.createElement('ul');
+  preview.className = 'door-renumber-preview';
+  for(const [index,row] of data.entries.entries())
+    preview.append(element('li',row.number+' → '+(index+1)+'   '+row.title));
+  const task = doorTask('Renumber This Menu',[
+    element('p','Review the old and new caller numbers for '+doorMenuName(menu)+'.'),
+    preview
+  ],[['save','Save Renumbering'],['','Cancel']]);
+  if(await task.result!=='save')return;
+  await saveDoorCandidate({revision:data.revision,operation:data.operation,action:'renumber',entry:{menu}});
+}
+
+function doorFolderLabel(text,field) {
+  const label = element('label',text);
+  label.htmlFor = field.id;
+  return label;
+}
+
+async function doorImportOpen(menu) {
+  const folder = document.createElement('input');
+  folder.id = 'door-import-folder';
+  folder.type = 'text';
+  folder.maxLength = 4096;
+  folder.value = 'doors/';
+  const task = doorTask('Import Door Settings',[
+    doorFolderLabel('Game folder on the BBS host',folder), folder,
+    element('p','Enter the folder containing the unpacked DOS game. Relative paths start in this board folder.','field-help')
+  ],[['check','Check Folder'],['','Cancel']],folder);
+  folder.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();task.controls[0].click();}});
+  if(await task.result!=='check')return;
+  if(!folder.value.trim())throw new Error('Enter the game folder on the BBS host.');
+  const result = await api('/api/config/doors/import',{directory:folder.value.trim()});
+  if(!doorCatalogRoute(route)||!authenticated)return;
+
+  if(result.existing){
+    const {id,name,placements}=result.existing;
+    const rows=placements.map(row=>doorMenuName(row.menu)+' ['+row.number+']');
+    const found=doorTask('Game Folder Already Configured',[
+      element('p',name+(rows.length?' appears on '+rows.join(', ')+'.':' is saved without a menu entry.'))
+    ],[['open','Open Existing Settings'],['place','Show on Another Menu'],['','Cancel']]);
+    const choice=await found.result;
+    if(choice==='open'){await doorCatalogEdit(id);return;}
+    if(choice==='place'){
+      const saved=await api('/api/config/doors/door/'+id);
+      await doorImportReview(menu,saved.entry,saved,'',false,id,placements.map(row=>row.menu));
+    }
+    return;
+  }
+
+  if(result.match){await doorImportReview(menu,result.match,result,result.detail);return;}
+  const candidates=result.recipes;
+  const selection=document.createElement('select');
+  selection.id='door-import-recipe';
+  selection.append(new Option('Select a catalog recipe',''));
+  candidates.forEach((recipe,index)=>selection.append(new Option(recipe.label,String(index))));
+  const notes=element('p','','field-help');
+  selection.onchange=()=>{
+    const chosen=selection.value===''?null:candidates[Number(selection.value)];
+    notes.textContent=chosen?chosen.entry.command+(chosen.notes?' · '+chosen.notes:''):'';
+    pick.controls[0].disabled=!chosen;
+  };
+  const actions=candidates.length?[['recipe','Use Catalog Recipe…'],['manual','Open Manual Setup'],['','Cancel']]:[['manual','Open Manual Setup'],['','Cancel']];
+  const fields=[element('p',result.detail)];
+  if(candidates.length)fields.push(doorFolderLabel('Version unverified',selection),selection,notes);
+  const pick=doorTask('No Exact Catalog Match',fields,actions,candidates.length?selection:null);
+  if(candidates.length)pick.controls[0].disabled=true;
+  const choice=await pick.result;
+  if(choice==='recipe'&&selection.value!==''){
+    const recipe=candidates[Number(selection.value)];
+    await doorImportReview(menu,recipe.entry,result,recipe.label+(recipe.notes?'\n'+recipe.notes:''),true);
+  }else if(choice==='manual')await doorImportReview(menu,result.manual,result,'');
+}
+
+async function doorImportReview(menu,entry,result,detail,unverified=false,savedDoor=0,excluded=[]) {
+  const destination=document.createElement('select');
+  destination.id='door-import-destination';
+  const menus=doorCatalogState.data.menus.filter(item=>!excluded.includes(item.id));
+  if(!menus.length)throw new Error('This Door is already listed on every menu.');
+  for(const item of menus)destination.append(new Option(item.name,String(item.id)));
+  if(menus.some(item=>item.id===menu))destination.value=String(menu);
+  const review=doorTask('Choose Where to Add the Door',[
+    element('p',entry.name),
+    doorFolderLabel('Destination menu',destination),destination,
+    element('p','The Door will go after the last entry on this menu.','field-help')
+  ],[['review','Review Door Settings'],['','Cancel']],destination);
+  if(await review.result!=='review')return;
+  const selected=Number(destination.value);
+  const data=await api('/api/config/doors/catalog?menu='+selected);
+  if(!doorCatalogRoute(route)||!authenticated)return;
+  if((data.entries.at(-1)?.number??0)>=99)throw new Error('This menu has no open number after its last entry. Choose another menu or renumber it first.');
+  if(savedDoor&&data.entries.some(row=>row.kind===0&&row.target===savedDoor))
+    throw new Error('This Door already appears on that menu.');
+  doorCatalogState.create={type:'dos',menu:selected,contextMenu:selected,trail:[],savedDoor,pending:null,
+    imported:true,unverified,recipeDetail:detail,title:entry.name};
+  renderDoorCatalogEditor(entry,'door',result.revision,result.operation);
+  setDirty(true);
+}
+
 async function doorCatalogReorder(row,direction){const data=await api('/api/config/doors/catalog?menu='+row.menu),entries=data.entries,index=entries.findIndex(e=>e.number===row.number&&e.kind===row.kind&&e.target===row.target),other=index+direction;if(index<0)throw new Error('This menu entry changed. Refresh and select it again.');if(other<0||other>=entries.length)return;const order=entries.map(e=>e.number);[order[index],order[other]]=[order[other],order[index]];renderDoorCatalogEditor({placement:row,previous_number:row.number,source_menu:0,create:false,move:false,order},'entry',data.revision,data.operation);setDirty(true);await saveBoard();}
 
 // Doors pilot: selected context is separate from the typed editor/write state.
@@ -225,6 +356,10 @@ function doorPilotControls(){
   $('door-check-result').hidden=!creating?.pending;
   $('door-check-result').disabled=busy||saving;
   if(editing){$('save-board').textContent=creating?'Save and add to '+doorMenuName(Number($('field-placement_menu')?.value??creating.menu)):'Save Changes';$('discard-board').textContent='Discard Changes';if(creating){board.activation=creating.savedDoor?'Door settings are saved. This editor finishes its menu placement.':'Save Door settings, then add it to the selected category. A saved Door is kept if placement needs correction.';$('discard-board').disabled=busy||saving||!!creating.pending;}}
+  if(creating?.imported&&creating.recipeDetail){
+    $('door-saved-review').textContent=(creating.unverified?'Version unverified — ':'')+creating.recipeDetail;
+    $('door-saved-review').hidden=false;
+  }
   $('save-state').textContent=board?.readback_failed?'Save result needs checking':dirty?'Unsaved changes':editing?board.activation||'':'Choose an item, then Edit or Add Door.';
 }
 function doorTreeKey(s){const trail=(s.trail||[]).map(p=>p.menu+':'+p.number).join('/');return s.kind==='category'?'category:'+(trail||s.menu+':'+s.number):s.kind==='entry'?'entry:'+(trail?trail+'/':'')+s.menu+':'+s.number:s.kind+':'+s.id;}
@@ -270,7 +405,11 @@ function doorRenderTree(){
   if(doorTree.unavailable){$('door-selected-kind').textContent='';$('door-selected-title').textContent='Selected item unavailable';$('door-selected-detail').textContent='This entry or its parent path changed. Select its current appearance in the tree before editing. No different item was selected automatically.';doorCatalogControls();doorPilotControls();return;}
   const action=(parent,label,fn)=>{const b=element('button',label);b.type='button';b.onclick=()=>doorCatalogTransition(fn).catch(e=>notice(e.message));parent.append(b);};
   action(actions,'Add Door',()=>doorAddOpen(menu));
-  if(['menu','category'].includes(s.kind))action(actions,'Edit Category',()=>renderDoorCatalogEditor(data.menus.find(m=>m.id===s.id),'menu'));
+  action(actions,'Import Door Settings…',()=>doorImportOpen(menu));
+  if(['menu','category'].includes(s.kind)){
+    action(actions,'Edit Category',()=>renderDoorCatalogEditor(data.menus.find(m=>m.id===s.id),'menu'));
+    action(actions,'Renumber This Menu',()=>doorRenumber(s.id));
+  }
   else if(door)action(actions,'Edit Door',()=>doorCatalogEdit(door.id));
   action(actions,'Add Category',()=>{renderDoorCatalogEditor({id:1000,name:'',access:{mode:0,level:10,sysop_only:false},execution:{mode:0,level:10,sysop_only:false}},'menu');setDirty(true);});
   action(more,'Add Unplaced / Event Door',()=>doorCatalogEdit(0));
@@ -302,7 +441,7 @@ function doorCreationFields(fields){
   for(const field of fields)if(field.key==='program_type')field.readonly=true;
   return [...(c.savedDoor?[]:fields),
     add('placement_menu','Add to category','select',c.menu,doorCatalogState.data.menus.map(m=>({value:m.id,label:m.name})),999),
-    add('placement_number','Caller menu number','number',c.number??(number<=99?number:'')),
+    ...(c.imported?[]:[add('placement_number','Caller menu number','number',c.number??(number<=99?number:''))]),
     add('placement_title','Name on this menu (blank uses Door name)','text',c.title||'',null,64),
     add('placement_description','Menu description (optional)','text',c.description||'',null,256)];
 }
@@ -316,7 +455,7 @@ function doorGroupFields(){
     }if(count)parent.append(section);
   };
   group('Door',['name','enabled']);group('Program or remote connection',['command','startup_directory']);
-  if(!doorCatalogState.create&&doorCatalogState.entry?.program_type===0)group('DOS caller connection',['program_type','io','drop_file','drop_location','doordrop_utf8']);
+  if((!doorCatalogState.create||doorCatalogState.create.imported)&&doorCatalogState.entry?.program_type===0)group('DOS caller connection',['program_type','io','drop_file','drop_location','doordrop_utf8']);
   group('Caller access',['access_mode','access_level','access_sysop_only','allow_multiple']);
   group('Menu placement',['placement_menu','placement_number','placement_title','placement_description']);
   if(remaining.size){const advanced=element('details','','door-advanced');advanced.append(element('summary','Advanced settings'));advanced.addEventListener('invalid',()=>{advanced.open=true;},true);group('Additional program, event and authentication settings',[...remaining],advanced);host.append(advanced);}
@@ -326,10 +465,15 @@ function doorCreateRememberPlacement(){if(!doorCatalogState.create)return;Object
 async function doorCreateSave(){
   const c=doorCatalogState.create;if(c.pending)throw new Error('Check the earlier save result before another save.');
   doorCreateRememberPlacement();let catalog=await api('/api/config/doors/catalog?menu='+c.menu);
+  if(c.imported){
+    if(c.savedDoor&&catalog.entries.some(row=>row.kind===0&&row.target===c.savedDoor))throw new Error('This Door already appears on that menu.');
+    c.number=(catalog.entries.at(-1)?.number??0)+1;
+    if(c.number>99)throw new Error('This menu has no open number after its last entry. Choose another menu or renumber it first.');
+  }
   if(!Number.isInteger(c.number)||c.number<1||c.number>99||!c.title||catalog.entries.some(e=>e.number===c.number))throw new Error('Choose an unused menu number from 1 to 99 and a menu title.');
   if(!await offlineAsk(c.savedDoor?'Finish Door Placement?':'Save and Add Door?',c.title+' → '+doorMenuName(c.menu),'Door settings and menu placement save separately. A saved Door is kept if placement needs correction. Program files are not changed.','Save and add'))return false;
   if(!c.savedDoor){
-    const request=doorCandidate();if(!request.entry.code)request.entry.code='NEW'+request.operation.slice(0,12).toUpperCase();
+    const request=doorCandidate();if(c.imported)request.action='import_door';if(!request.entry.code)request.entry.code='NEW'+request.operation.slice(0,12).toUpperCase();
     c.entry=structuredClone(request.entry);delete c.entry.password;delete c.entry.pepper;
     c.pending={kind:'door',request:structuredClone(request),secretChange:!!request.entry.password||!!request.entry.pepper};delete c.pending.request.entry.password;delete c.pending.request.entry.pepper;keepDraft();
     try{const result=await api('/api/config/doors/change',request);if(!result.ok||!Number.isInteger(result.door_id)||result.door_id<1)throw new Error('The Door save was not confirmed.');c.savedDoor=result.door_id;c.pending=null;}
@@ -338,6 +482,8 @@ async function doorCreateSave(){
   }
   try{
     catalog=await api('/api/config/doors/catalog?menu='+c.menu);
+    if(c.imported&&((catalog.entries.at(-1)?.number??0)+1!==c.number||catalog.entries.some(e=>e.kind===0&&e.target===c.savedDoor)))
+      throw Object.assign(new Error('Menu placement changed. Review the destination before saving again.'),{response:{unresolved:false}});
     if(catalog.entries.some(e=>e.number===c.number))throw Object.assign(new Error('That menu number is now used. Choose another number.'),{response:{unresolved:false}});
     const placement={menu:c.menu,number:c.number,kind:0,target:c.savedDoor,title:c.title,description:c.description};
     const request={revision:catalog.revision,operation:catalog.operation,action:'entry',entry:{placement,previous_number:0,source_menu:0,create:true,move:false,order:[]}};
@@ -859,7 +1005,7 @@ function restoreDraft(value){
 }
 function hasDraft(){return botgateHasDraft()||(ftnRoute(route)&&ftnPending())||dirty||qwkDirty||!!qwkPending||statisticsDirty||!!mainPending||Object.values(messageUtilities).some(item=>item.dirty||item.pending)||accountSecrets();}
 function notice(text){$('notice').textContent=text;}
-function lockWebAccess(){doorLeave=null;if($('door-leave-dialog').open)$('door-leave-dialog').close();if($('door-add-dialog').open)$('door-add-dialog').close();dwLock();dbulLock();setupClearSecrets();setupLoaded=false;soundClear();cpClearCallerViews();ftnClearPasswords();clearNodeTerminal();cpCloseView();cpSelection=null;doorClearSecrets();keepDraft();authenticated=false;$('workspace').hidden=true;$('locked').hidden=false;const lan=location.protocol==='https:';$('lan-login').hidden=!lan;$('local-launch-help').hidden=lan;$('lan-password').value='';$('connection').textContent='Not connected';}
+function lockWebAccess(){if($('door-task-dialog').open)$('door-task-dialog').close('');doorLeave=null;if($('door-leave-dialog').open)$('door-leave-dialog').close();if($('door-add-dialog').open)$('door-add-dialog').close();dwLock();dbulLock();setupClearSecrets();setupLoaded=false;soundClear();cpClearCallerViews();ftnClearPasswords();clearNodeTerminal();cpCloseView();cpSelection=null;doorClearSecrets();keepDraft();authenticated=false;$('workspace').hidden=true;$('locked').hidden=false;const lan=location.protocol==='https:';$('lan-login').hidden=!lan;$('local-launch-help').hidden=lan;$('lan-password').value='';$('connection').textContent='Not connected';}
 async function api(path,body){
   const options={credentials:'same-origin',headers:{}};
   if(body!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.headers['X-SFX-CSRF']=csrf;options.body=JSON.stringify(body);}

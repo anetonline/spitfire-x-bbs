@@ -21,7 +21,7 @@ import uuid
 
 LAYOUT_SCHEMA = 'linux-lowercase-v1'
 LAYOUT_MARKER = 'config/linux-layout.v1'
-STOCK_DISPLAY_CONFIGS = {'config/ansi-speed.ini', 'config/jxl.ini'}
+STOCK_DISPLAY_CONFIGS = {'config/ansi-speed.ini', 'config/jxl.ini', 'config/door-catalog.json'}
 LAYOUT_BYTES = b'SFX-LINUX-LAYOUT-1\nlinux-lowercase-v1\n'
 OWNED_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate', 'config', 'data',
                'files', 'ftn', 'logs', 'backup', 'work', 'node', 'management', 'games', 'service'}

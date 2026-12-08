@@ -173,6 +173,8 @@ constexpr StockDisplayConfig stock_display_configs[] = {
         "setup_ansi_speed_payload_hash_mismatch", "setup_ansi_speed_protection_failed"},
     {247, L"jxl.ini", sfx::stock_config::jxl_sha256,
         "setup_jxl_payload_hash_mismatch", "setup_jxl_protection_failed"},
+    {249, L"door-catalog.json", sfx::stock_config::door_catalog_sha256,
+        "setup_door_catalog_payload_hash_mismatch", "setup_door_catalog_protection_failed"},
 };
 
 void seed_missing_stock_display_configs(const Path& root, const std::wstring& owner) {

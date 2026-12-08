@@ -4,6 +4,7 @@ void refresh_door_configuration_page(State&);
 void show_door_bulletins(State&);
 void layout(State&,int,int);
 void door_fill_tree(State&);
+std::vector<app::DoorMenuEntry> door_tree_entries(const app::DoorCatalog&, app::DoorMenuId);
 void door_navigation_refresh(State&);
 void door_navigation_sync(State&);
 void activate_page(State&,int);
@@ -177,6 +178,7 @@ void door_show_view(State& s,DoorPage view){
         wchar_t cls[32]{};GetClassNameW(h,cls,32);if(_wcsicmp(cls,L"STATIC"))EnableWindow(h,!d.pending);
     }
     const auto context=door_menu_name(d,d.menu);
+    const bool renumbering=view==DoorPage::confirm&&d.confirmation&&d.confirmation->compact_numbers;
     std::wstring title=L"Main Doors";
     std::wstring help=L"Organize the Doors callers see when they press D on the Main Menu. Drag to reorder or right-click for more actions.";
     if(view==DoorPage::entries){title=context+L" - Doors";help=L"Select a category or Door on either side. The buttons below apply to the selected item.";}
@@ -186,12 +188,27 @@ void door_show_view(State& s,DoorPage view){
     }
     if(view==DoorPage::existing){title=L"Add Existing Door - "+context;help=L"Choose a Door by name. It keeps the same settings on every menu where you add it.";}
     if(view==DoorPage::destination){title=L"Show on Another Menu";help=L"Choose the destination by name. The Door or category keeps its shared settings.";}
+    if(view==DoorPage::destination&&d.import_destination){
+        title=d.import_draft?L"Import Door Settings":L"Show on Another Menu";
+        help=L"Choose the menu where this Door should appear. It will be placed after the current entries.";
+    }
+    if(d.import_summary)ShowWindow(d.import_summary,view==DoorPage::destination&&d.import_destination?SW_SHOW:SW_HIDE);
+    if(view==DoorPage::destination){
+        SendMessageW(d.destination_number,EM_SETREADONLY,d.import_destination,0);
+        for(const auto h:d.controls[static_cast<unsigned>(view)])if(GetDlgCtrlID(h)==IDC_DOOR_DESTINATION_USE)
+            SetWindowTextW(h,d.import_destination&&d.import_draft?L"Review Door Settings":L"Add to Selected Menu");
+    }
     if(view==DoorPage::definitions){title=L"All Configured Doors";help=L"Edit shared settings, make a separate copy, or delete an unused Door. Doors not on a menu are listed here too.";}
     if(view==DoorPage::category){title=d.category_new?L"Add Category":L"Edit Name / Security Levels";help=L"Edit the category's shared name, Access Requirements and Execution Requirements. Edit Menu Entry changes its number and displayed name on a menu.";}
     if(view==DoorPage::placement){title=L"Edit Menu Entry";help=L"Change the selected entry's number, displayed name or description on its parent menu. Its shared name and security levels stay the same.";}
     if(view==DoorPage::duplicate){title=d.duplicate_category?L"Duplicate Category":L"Duplicate Door";help=d.duplicate_category?L"Creates a separate category with the same entries. Its Doors and nested categories keep shared settings. The copy is not on a menu yet.":L"Creates a separate Door with copied settings and protected credentials. The copy starts disabled and is not on a menu.";}
     if(view==DoorPage::confirm){title=L"Confirm Removal";help=L"Review the item and what will be removed. Cancel keeps it unchanged.";}
+    if(renumbering){title=L"Renumber This Menu - "+door_menu_name(d,d.confirmation->entry.menu);help=L"Review the old and new caller numbers. Saving applies them together.";}
+    if(view==DoorPage::confirm){ShowWindow(d.confirm_text,renumbering?SW_HIDE:SW_SHOW);ShowWindow(d.renumber_rows,renumbering?SW_SHOW:SW_HIDE);}
+    if(view==DoorPage::import_recipes){title=L"Use Catalog Recipe";help=L"Version unverified. Choose the recipe that fits this copy of the game.";}
+    if(view==DoorPage::destination&&d.import_destination&&d.import_unverified)help=L"Version unverified. Choose the menu where this Door should appear.";
     if(d.editing()&&!d.edit_placement)help=L"Edit this Door's shared settings. Use Add Existing Door in a category to show it on a menu.";
+    if(d.editing()&&d.import_review&&d.import_unverified)help=L"Version unverified. Review the DOS Door settings before saving.";
     for(unsigned tab=0;tab<d.tab_controls.size();++tab)for(const auto h:d.tab_controls[tab])ShowWindow(h,d.editing()&&d.selected_tab==tab?SW_SHOW:SW_HIDE);
     for(const auto h:d.placement_controls)ShowWindow(h,d.editing()&&d.selected_tab==3&&d.edit_placement?SW_SHOW:SW_HIDE);
     for(const auto h:d.category_placement_controls)ShowWindow(h,view==DoorPage::category&&d.category_place_new?SW_SHOW:SW_HIDE);
@@ -238,10 +255,13 @@ bool door_apply_telnet_helper(State& s){
     door_set(d.command_line,sfx::config_ui::format_door_command(target));
     d.populating=previous;d.telnet_helper_dirty=false;return true;
 }
-void load_door_fields(State& s){
+void load_door_fields(State& s,const app::DoorDefinition* imported=nullptr){
     auto& d=s.doors;if(!d.catalog)return;d.populating=true;d.telnet_helper_dirty=false;
     app::DoorDefinition item;item.id=d.door;if(const auto* found=app::find_door(*d.catalog,d.door))item=*found;
+    else if(imported)item=*imported;
     else{item.enabled=true;item.security_level=10;item.execution.level=10;}
+    d.import_review=imported!=nullptr;
+    if(!d.import_review)d.import_unverified=false;
     d.new_door=app::find_door(*d.catalog,item.id)==nullptr;const auto& t=item.rlogin;
     door_set(d.name,item.name);door_set(d.code,app::effective_door_code(item));
     door_set(d.command_line,item.kind==app::DoorExecutionKind::telnet?sfx::config_ui::format_door_command(item.telnet):item.kind==app::DoorExecutionKind::rlogin?sfx::config_ui::format_door_command(t):item.program.command_line);door_check(d.enabled,item.enabled);door_set(d.host,t.host);door_set_number(d.port,t.port);
@@ -257,6 +277,7 @@ void load_door_fields(State& s){
     SendMessageW(d.security_mode,CB_SETCURSEL,static_cast<unsigned>(item.security_mode),0);door_set_number(d.level,item.security_level);door_check(d.sysop,item.sysop_only);
     SendMessageW(d.execution_mode,CB_SETCURSEL,static_cast<unsigned>(item.execution.mode),0);door_set_number(d.execution_level,item.execution.level);door_check(d.execution_sysop,item.execution.sysop_only);
     const auto* entry=d.place_new?nullptr:door_current_entry(d);
+    SendMessageW(d.entry_number,EM_SETREADONLY,d.import_review,0);
     door_set_number(d.entry_number,entry?entry->number:door_free_number(*d.catalog,d.menu));
     door_set(d.entry_title,entry?entry->title:item.name);door_set(d.entry_description,entry?entry->description:"");
     const auto uses=std::count_if(d.catalog->entries.begin(),d.catalog->entries.end(),[&](const auto& e){return e.kind==app::DoorEntryKind::door&&e.target==d.door;});
@@ -300,7 +321,8 @@ bool door_run_save(State& s){
         auto& c=d.save_steps[d.save_step];
         if(!d.pending){
             try{win32::WindowsSecureIdentifierGenerator generator;c.operation=generator.generate();}catch(...){return door_problem(s,nullptr,L"Cannot start the save. Your edits are kept; try Save Changes again.");}
-            if(c.action!=app::DoorConfigurationAction::remove_menu)c.expected_revision=d.catalog->revision;
+            if(c.action!=app::DoorConfigurationAction::remove_menu&&!c.compact_numbers)c.expected_revision=d.catalog->revision;
+            if(c.compact_numbers&&c.expected_revision!=d.catalog->revision)return door_problem(s,nullptr,L"Menu changed after the preview. Cancel and review it again.");
             if(!app::valid_door_change(c)||!app::changed_door_catalog(*d.catalog,c))return door_problem(s,nullptr,L"Cannot save these settings. Check the menu number and selected Door or category.");
             d.pending=c;
         }
@@ -337,7 +359,8 @@ bool door_run_save(State& s){
         if(c.action==app::DoorConfigurationAction::save_door){d.door=c.door.id;d.new_door=false;}
         if(c.action==app::DoorConfigurationAction::save_menu){d.category_id=c.menu.id;d.category_new=false;}
         if(c.action==app::DoorConfigurationAction::save_entry&&c.entry.menu==d.menu){d.entry=c.entry.number;
-            if(!c.order.empty()){auto numbers=c.order;std::sort(numbers.begin(),numbers.end());const auto at=std::find(c.order.begin(),c.order.end(),c.entry.number);if(at!=c.order.end())d.entry=numbers[static_cast<std::size_t>(at-c.order.begin())];}}
+            if(c.compact_numbers)d.entry=1;
+            else if(!c.order.empty()){auto numbers=c.order;std::sort(numbers.begin(),numbers.end());const auto at=std::find(c.order.begin(),c.order.end(),c.entry.number);if(at!=c.order.end())d.entry=numbers[static_cast<std::size_t>(at-c.order.begin())];}}
         if(c.action==app::DoorConfigurationAction::save_entry&&d.navigation_placement&&c.previous_number==d.navigation_placement->number&&c.entry.menu==d.navigation_placement->menu&&c.entry.kind==d.navigation_placement->kind&&c.entry.target==d.navigation_placement->target)d.navigation_placement=c.entry;
         if(c.action==app::DoorConfigurationAction::remove_entry&&d.navigation_placement&&c.entry.menu==d.navigation_placement->menu&&c.entry.number==d.navigation_placement->number&&c.entry.kind==app::DoorEntryKind::submenu&&c.entry.target==d.menu){d.menu=c.entry.menu;d.entry=0;d.navigation_placement.reset();}
         if(c.action==app::DoorConfigurationAction::remove_menu){d.menu=0;d.entry=0;d.navigation_placement.reset();d.return_view=DoorPage::categories;}
@@ -353,6 +376,7 @@ bool door_start_save(State& s,std::vector<app::DoorConfigurationChange> steps){
     try{win32::WindowsSecureIdentifierGenerator generator;
         for(auto& c:steps){c.operation=generator.generate();
             if(c.action==app::DoorConfigurationAction::remove_menu){if(c.expected_revision!=projected.revision)return door_problem(s,nullptr,L"Settings changed after the deletion warning. Cancel and review the category again; nothing was deleted.");}
+            else if(c.compact_numbers){if(c.expected_revision!=projected.revision)return door_problem(s,nullptr,L"Menu changed after the preview. Cancel and review it again.");}
             else c.expected_revision=projected.revision;
             const auto next=app::changed_door_catalog(projected,c);if(!next)return door_problem(s,nullptr,L"Cannot save: the number is in use, or this category would create a loop or too many nested menus.");projected=*next;}
     }catch(...){return door_problem(s,nullptr,L"Cannot start the save. Your edits are kept.");}
@@ -386,12 +410,42 @@ void door_load_category(State& s){
     SetWindowTextW(d.error,L"");d.populating=false;
 }
 void door_begin_destination(State& s,const app::DoorMenuEntry& source,DoorPage back){
-    auto& d=s.doors;d.destination_entry=source;d.back_view=back;d.return_view=back;d.populating=true;door_menu_choices(s,d.destination);door_set_number(d.destination_number,door_free_number(*d.catalog,0));d.populating=false;
+    auto& d=s.doors;d.import_destination=false;d.import_unverified=false;d.import_draft.reset();d.destination_entry=source;d.back_view=back;d.return_view=back;d.populating=true;door_menu_choices(s,d.destination);door_set_number(d.destination_number,door_free_number(*d.catalog,0));d.populating=false;
     SetWindowTextW(d.error,L"");door_show_view(s,DoorPage::destination);remember_page(s);SetFocus(d.destination);set_status(s,L"Choose a destination and an unused menu number. Nothing has been added yet.");
 }
+#include "door_import_page.inc"
 void door_confirm(State& s,app::DoorConfigurationChange change,DoorPage back,const std::wstring& description,const wchar_t* action){
     auto& d=s.doors;d.confirmation_steps.clear();d.deleting_door=false;d.confirmation=std::move(change);d.back_view=back;d.return_view=back;SetWindowTextW(d.confirm_text,description.c_str());SetWindowTextW(d.confirm_button,action);SetWindowTextW(d.error,L"");
-    door_show_view(s,DoorPage::confirm);remember_page(s);set_status(s,L"Nothing has been removed. Confirm the named action or choose Cancel.");SetFocus(d.confirm_cancel);
+    door_show_view(s,DoorPage::confirm);remember_page(s);set_status(s,d.confirmation->compact_numbers?L"Review the new numbers, then save or cancel.":L"Nothing has been removed. Confirm the named action or choose Cancel.");SetFocus(d.confirm_cancel);
+}
+void door_request_renumber(State& s){
+    auto& d=s.doors;
+    if(!d.catalog||d.pending||d.conflict||!resolve_dirty(s))return;
+    auto menu=d.menu;
+    if(d.view==DoorPage::categories){
+        const auto item=door_action_item(s);
+        if(!item||item->entry.kind!=app::DoorEntryKind::submenu)return;
+        menu=item->entry.target;
+    }
+    const auto rows=door_tree_entries(*d.catalog,menu);
+    if(rows.empty()){set_status(s,L"This menu has no entries.");return;}
+    const auto back=d.view;
+    app::DoorConfigurationChange change;
+    change.action=app::DoorConfigurationAction::save_entry;
+    change.expected_revision=d.catalog->revision;
+    change.entry=rows.front();
+    change.compact_numbers=true;
+    bool has_gap=false;
+    SendMessageW(d.renumber_rows,LB_RESETCONTENT,0,0);
+    for(std::size_t i=0;i<rows.size();++i){
+        const auto& row=rows[i];
+        change.order.push_back(row.number);
+        has_gap|=row.number!=i+1;
+        const auto line=std::to_wstring(row.number)+L"  ->  "+std::to_wstring(i+1)+L"     "+utf8_to_wide(row.title);
+        SendMessageW(d.renumber_rows,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(line.c_str()));
+    }
+    if(!has_gap){set_status(s,L"This menu is already numbered from 1 in caller order.");return;}
+    door_confirm(s,std::move(change),back,L"",L"Save Renumbering");
 }
 bool door_request_delete(State& s,app::DoorId id,DoorPage back){
     auto& d=s.doors;if(!d.catalog||!resolve_dirty(s))return false;
@@ -451,6 +505,27 @@ bool save_door_configuration_page(State& s){
     if(d.view==DoorPage::destination){
         const auto row=SendMessageW(d.destination,CB_GETCURSEL,0,0);
         if(row==CB_ERR)return door_problem(s,d.destination,L"Choose a destination menu.");
+        const auto menu=static_cast<app::DoorMenuId>(SendMessageW(d.destination,CB_GETITEMDATA,row,0));
+        if(d.import_destination){
+            const auto number=door_import_append_number(*d.catalog,menu);
+            if(!number)return door_problem(s,d.destination,L"There is no open number after the last entry. Choose another menu or reorder this one first.");
+            if(d.import_draft){
+                d.door=d.import_draft->id;d.menu=menu;d.entry=0;d.place_new=true;d.edit_placement=true;
+                load_door_fields(s,&*d.import_draft);
+                d.import_draft.reset();d.import_destination=false;
+                door_set_number(d.entry_number,number);SendMessageW(d.entry_number,EM_SETREADONLY,TRUE,0);
+                SetWindowTextW(d.detail,d.import_note.c_str());SetWindowTextW(d.error,L"");
+                door_show_view(s,DoorPage::settings);remember_page(s);SetFocus(d.name);
+                set_status(s,L"Review the Door settings and choose Save Changes when ready.");return true;
+            }
+            if(std::any_of(d.catalog->entries.begin(),d.catalog->entries.end(),[&](const auto& entry){
+                return entry.menu==menu&&entry.kind==app::DoorEntryKind::door&&entry.target==d.destination_entry.target;
+            }))return door_problem(s,d.destination,L"This Door already appears on that menu. Choose another menu.");
+            app::DoorConfigurationChange placement;placement.action=app::DoorConfigurationAction::save_entry;
+            placement.create_only=true;placement.entry=d.destination_entry;placement.entry.menu=menu;
+            placement.entry.number=static_cast<std::uint8_t>(number);
+            return door_start_save(s,{placement});
+        }
         app::DoorConfigurationChange c;c.action=app::DoorConfigurationAction::save_entry;c.create_only=true;c.entry=d.destination_entry;c.entry.menu=static_cast<app::DoorMenuId>(SendMessageW(d.destination,CB_GETITEMDATA,row,0));
         unsigned n{};if(!door_number(d.destination_number,n,99)||!n)return door_problem(s,d.destination_number,L"Menu number: enter a number from 1 to 99.");c.entry.number=static_cast<std::uint8_t>(n);return door_start_save(s,{c});
     }
@@ -465,6 +540,8 @@ bool save_door_configuration_page(State& s){
     item.code=app::effective_door_code(item);
     for(const auto& other:d.catalog->doors)if(other.id!=item.id&&app::effective_door_code(other)==item.code)return door_problem(s,d.code,L"That Door code is already in use. Choose a unique code.");
     item.program.startup_directory=door_text(d.startup);item.program.cleanup_command=door_text(d.cleanup);
+    if(d.import_review&&d.new_door&&door_already_configured(s,std::filesystem::u8path(item.program.startup_directory)))
+        return door_problem(s,d.startup,L"This game folder is already configured. Import it again to open its existing settings.");
     item.program.type=static_cast<app::DoorProgramType>(SendMessageW(d.program_type,CB_GETCURSEL,0,0));
     item.program.io=static_cast<app::DoorIo>(SendMessageW(d.io,CB_GETITEMDATA,SendMessageW(d.io,CB_GETCURSEL,0,0),0));
     item.program.command_shell=door_checked(d.shell);
@@ -508,6 +585,11 @@ bool save_door_configuration_page(State& s){
     }
     if(!app::valid_door_definition(item))return door_problem(s,d.command_line,L"Check the program, I/O and password settings. This combination cannot be saved.");
     if(!d.edit_placement)return door_start_save(s,{c});
+    if(d.import_review&&d.new_door){
+        const auto number=door_import_append_number(*d.catalog,d.menu);
+        if(!number)return door_problem(s,nullptr,L"No free number remains after the last Door on this menu.");
+        door_set_number(d.entry_number,number);
+    }
     app::DoorConfigurationChange placement;placement.action=app::DoorConfigurationAction::save_entry;placement.create_only=d.place_new;placement.entry.menu=d.menu;placement.entry.target=d.door;
     if(const auto* previous=app::find_door(*d.catalog,d.door))if(const auto* entry=door_current_entry(d))if(entry->title==previous->name&&door_text(d.entry_title)==entry->title)door_set(d.entry_title,item.name);
     if(d.place_new&&text(d.entry_title).empty())door_set(d.entry_title,item.name);
@@ -606,7 +688,25 @@ bool door_configuration_command(State& s,UINT id,UINT notification){
     if(id==IDC_DOOR_EDIT){if(d.view==DoorPage::definitions)return door_configuration_command(s,IDC_DOOR_ALL_LIST,LBN_DBLCLK);return door_configuration_command(s,IDC_DOOR_CATEGORY_EDIT,BN_CLICKED);}
     if(id==IDC_DOOR_ENTRIES&&notification==LBN_DBLCLK){door_open_selected(s);return true;}
     if(id==IDC_DOOR_SAVE||id==IDC_DOOR_PICK_USE||id==IDC_DOOR_DESTINATION_USE){save_door_configuration_page(s);return true;}
-    if(id==IDC_DOOR_BACK||id==IDC_DOOR_CANCEL){const auto old=d.view;const auto back=d.editing()||old==DoorPage::category||old==DoorPage::placement?d.return_view:old==DoorPage::entries||old==DoorPage::definitions?DoorPage::categories:old==DoorPage::destination||old==DoorPage::duplicate||old==DoorPage::confirm?d.back_view:DoorPage::entries;
+    if(id==IDC_DOOR_IMPORT){door_import_folder(s);return true;}
+    if(id==IDC_DOOR_RENUMBER){door_request_renumber(s);return true;}
+    if(d.view==DoorPage::import_recipes){
+        const auto* recipe=door_selected_recipe(d);
+        if(id==IDC_DOOR_RECIPE_LIST&&notification==LBN_SELCHANGE){
+            if(recipe){
+                const auto details=utf8_to_wide(recipe->settings.program.command_line)+L"\r\n"+utf8_to_wide(recipe->notes);
+                SetWindowTextW(d.recipe_detail,details.c_str());
+            }
+            return true;
+        }
+        if(id==IDC_DOOR_RECIPE_USE||(id==IDC_DOOR_RECIPE_LIST&&notification==LBN_DBLCLK)){
+            if(!recipe){SetFocus(d.recipe_list);return true;}
+            const auto note=L"Version unverified\r\n\r\n"+utf8_to_wide(recipe->label+"\r\n"+recipe->notes);
+            door_review_import(s,recipe->settings,note,true);
+            return true;
+        }
+    }
+    if(id==IDC_DOOR_BACK||id==IDC_DOOR_CANCEL){const auto old=d.view;const auto back=d.editing()||old==DoorPage::category||old==DoorPage::placement?d.return_view:old==DoorPage::entries||old==DoorPage::definitions?DoorPage::categories:old==DoorPage::destination||old==DoorPage::duplicate||old==DoorPage::confirm||old==DoorPage::import_recipes?d.back_view:DoorPage::entries;
         if(resolve_dirty(s)){d.open_created=false;d.conflict=false;d.confirmation.reset();d.confirmation_steps.clear();door_set(d.secret,"");door_set(d.pepper,"");SetWindowTextW(d.error,L"");door_fill_lists(s);door_show_view(s,back);remember_page(s);SetFocus(back==DoorPage::categories?d.categories:back==DoorPage::definitions?d.definitions:d.entries);set_status(s,L"Saved list shown. No changes were made by this navigation.");}return true;}
     if(id==IDC_DOOR_RELOAD){if(resolve_dirty(s)){door_show_view(s,DoorPage::categories);refresh_door_configuration_page(s);remember_page(s);}return true;}
     if(id==IDC_DOOR_NEW){
@@ -631,7 +731,7 @@ bool door_configuration_command(State& s,UINT id,UINT notification){
     if(id==IDC_DOOR_SHOW_ANOTHER){
         if(!d.catalog||!resolve_dirty(s))return true;const auto item=door_action_item(s);if(item&&item->entry.number)door_begin_destination(s,item->entry,d.view);return true;
     }
-    if(id==IDC_DOOR_DESTINATION&&notification==CBN_SELCHANGE){const auto row=SendMessageW(d.destination,CB_GETCURSEL,0,0);if(row!=CB_ERR)door_set_number(d.destination_number,door_free_number(*d.catalog,static_cast<app::DoorMenuId>(SendMessageW(d.destination,CB_GETITEMDATA,row,0))));return true;}
+    if(id==IDC_DOOR_DESTINATION&&notification==CBN_SELCHANGE){const auto row=SendMessageW(d.destination,CB_GETCURSEL,0,0);if(row!=CB_ERR){const auto menu=static_cast<app::DoorMenuId>(SendMessageW(d.destination,CB_GETITEMDATA,row,0));const auto number=d.import_destination?door_import_append_number(*d.catalog,menu):door_free_number(*d.catalog,menu);if(number)door_set_number(d.destination_number,number);else door_set(d.destination_number,"");}return true;}
     if(id==IDC_DOOR_CATEGORY_PARENT&&notification==CBN_SELCHANGE){if(const auto selected=door_selected(d.category_parent,true))door_set_number(d.category_number,door_free_number(*d.catalog,*selected));return true;}
     return true;
 }
@@ -671,7 +771,9 @@ void create_door_configuration_page(State& s){
     button(home,L"Edit Menu Entry",12,640,236,IDC_DOOR_PLACEMENT_EDIT);button(home,L"Show on Another Menu",266,640,240,IDC_DOOR_SHOW_ANOTHER);
     button(home,L"Remove from This Menu",12,684,236,IDC_DOOR_ENTRY_REMOVE);
     button(home,L"Door Bulletins",266,684,240,IDC_DOOR_BULLETINS);
-    label_d(home,L"Caller order is shown. Ctrl+C Copy, Ctrl+X Cut, Ctrl+V Paste, Insert Add. Right-click for item actions.",12,732,494,36);
+    button(home,L"Import Door Settings (Browse...)",12,728,236,IDC_DOOR_IMPORT);
+    button(home,L"Renumber This Menu",266,728,240,IDC_DOOR_RENUMBER);
+    label_d(home,L"Caller order is shown. Ctrl+C Copy, Ctrl+X Cut, Ctrl+V Paste, Insert Add. Right-click for item actions.",12,772,494,36);
     d.entries=list(rows,156,232,IDC_DOOR_ENTRIES);
     SetWindowSubclass(d.entries,door_surface_keys,87,reinterpret_cast<DWORD_PTR>(&s));
     d.action_detail[1]=label_d(rows,L"",12,396,494,36);
@@ -679,7 +781,9 @@ void create_door_configuration_page(State& s){
     button(rows,L"Add Door",12,488,150,IDC_DOOR_NEW);button(rows,L"Add Category",174,488,150,IDC_DOOR_MENU_NEW);button(rows,L"Add Existing Door",336,488,170,IDC_DOOR_ADD_EXISTING);
     button(rows,L"Back",12,532,150,IDC_DOOR_BACK);button(rows,L"Show on Another Menu",174,532,166,IDC_DOOR_SHOW_ANOTHER);button(rows,L"Delete Door",352,532,154,IDC_DOOR_DELETE_SELECTED);
     button(rows,L"Edit Menu Entry",12,576,236,IDC_DOOR_PLACEMENT_EDIT);button(rows,L"Remove from This Menu",266,576,240,IDC_DOOR_ENTRY_REMOVE);
-    label_d(rows,L"Numbers are the choices callers see. Existing numbers stay the same.",12,624,494);
+    button(rows,L"Import Door Settings (Browse...)",12,620,236,IDC_DOOR_IMPORT);
+    button(rows,L"Renumber This Menu",266,620,240,IDC_DOOR_RENUMBER);
+    label_d(rows,L"Numbers are the choices callers see. Existing numbers stay the same.",12,664,494);
     d.name=edit(basic,L"Door name",12,156,320,IDC_DOOR_NAME,64);
     d.code=edit(basic,L"Door code (unique)",344,156,162,IDC_DOOR_CODE,16);
     d.enabled=check(basic,L"Enabled - callers may use this Door",12,210,494,IDC_DOOR_ENABLED);
@@ -762,6 +866,7 @@ void create_door_configuration_page(State& s){
     button(pick,L"Add to This Menu",12,456,236,IDC_DOOR_PICK_USE);button(pick,L"Back to Door List",266,456,240,IDC_DOOR_CANCEL);
     d.destination=combo(dest,L"Destination menu",12,160,494,IDC_DOOR_DESTINATION,{});d.destination_number=edit(dest,L"Number on destination menu (1-99)",12,224,494,IDC_DOOR_COPY_NUMBER,2,true);
     button(dest,L"Add to Selected Menu",12,296,236,IDC_DOOR_DESTINATION_USE);button(dest,L"Back to Door List",266,296,240,IDC_DOOR_CANCEL);
+    d.import_summary=label_d(dest,L"",12,346,494,144);
     constexpr auto all=DoorPage::definitions,cat=DoorPage::category,place=DoorPage::placement,copy=DoorPage::duplicate,confirm=DoorPage::confirm;
     d.find=edit(all,L"Find a Door (Ctrl+F)",12,156,366,IDC_DOOR_FIND,64);d.find_clear=button(all,L"Clear",390,176,116,IDC_DOOR_FIND_CLEAR);
     d.definitions=list(all,220,232,IDC_DOOR_ALL_LIST);
@@ -783,6 +888,12 @@ void create_door_configuration_page(State& s){
     button(place,L"Save Changes",12,286,236,IDC_DOOR_SAVE);button(place,L"Back to Door List",266,286,240,IDC_DOOR_CANCEL);
     d.duplicate_name=edit(copy,L"Name for the copy",12,156,494,IDC_DOOR_DUP_NAME,64);
     button(copy,L"Create Copy",12,232,236,IDC_DOOR_SAVE);button(copy,L"Cancel",266,232,240,IDC_DOOR_CANCEL);
+    constexpr auto recipes=DoorPage::import_recipes;
+    d.recipe_list=list(recipes,156,138,IDC_DOOR_RECIPE_LIST);
+    d.recipe_detail=label_d(recipes,L"",12,306,494,110);
+    button(recipes,L"Use Selected Recipe",12,432,236,IDC_DOOR_RECIPE_USE);
+    button(recipes,L"Cancel",266,432,240,IDC_DOOR_CANCEL);
+    d.renumber_rows=list(confirm,156,154,IDC_DOOR_RENUMBER_ROWS);
     d.confirm_text=label_d(confirm,L"",12,156,494,150);d.confirm_button=button(confirm,L"Confirm Removal",12,326,236,IDC_DOOR_CONFIRM);d.confirm_cancel=button(confirm,L"Cancel",266,326,240,IDC_DOOR_CANCEL);
     door_show_view(s,home);
 }

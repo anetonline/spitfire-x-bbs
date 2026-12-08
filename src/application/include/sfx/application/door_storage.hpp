@@ -20,6 +20,7 @@ struct DoorConfigurationChange {
     // Explicit caller-number permutation, bounded to one destination menu.
     // Numbers are the pre-permutation identities, not automatically compacted.
     std::vector<std::uint8_t> order;
+    bool compact_numbers{}; // Keep caller order and number this menu from 1.
 };
 struct DoorChangeOutcome { std::int64_t revision{}; bool replayed{}; };
 struct DoorCallerMenu {

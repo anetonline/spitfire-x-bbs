@@ -1,0 +1,3230 @@
+{
+  "schema": 1,
+  "games": [
+    {
+      "name": "BigWins Lotto",
+      "executable": "BWLOTTO.EXE",
+      "versions": [
+        {
+          "md5": "d6953baa4e479076e40d768400ec10bd",
+          "version": "1.10"
+        }
+      ],
+      "command": "bwlotto bwlotto.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/bigwinslotto.ini"
+    },
+    {
+      "name": "Barren Realms Elite",
+      "executable": "BRE.EXE",
+      "versions": [
+        {
+          "md5": "127779656ab7564275c61bc3f3fad88b",
+          "version": "0.988"
+        },
+        {
+          "md5": "6811a9565d1be70b7a7683cd791b4563",
+          "version": "0.987"
+        },
+        {
+          "md5": "eb602a6238b686ed40ec8c6fc71b021a",
+          "version": "0.986"
+        },
+        {
+          "md5": "2d8dbb97bc9a42536782127e530848aa",
+          "version": "0.985"
+        },
+        {
+          "md5": "05273fda02fc52db2b2cc4cebd92e793",
+          "version": "0.984"
+        },
+        {
+          "md5": "6bdf120f19a41f48f2f0b532eda3ffaa",
+          "version": "0.983"
+        },
+        {
+          "md5": "eb4af37fde3c8cf6baceacbb06a7e2fc",
+          "version": "0.982"
+        },
+        {
+          "md5": "509bccf44ef158ea0c63b1e26e3ea3a9",
+          "version": "0.981"
+        },
+        {
+          "md5": "8fadf439619d0ce52fd44426a1cdc0ef",
+          "version": "0.980"
+        },
+        {
+          "md5": "660445e9c47eebcb98f5fdd6422cd3cd",
+          "version": "0.979"
+        },
+        {
+          "md5": "4b6c85c8d88eecc4069142477cf5b57a",
+          "version": "0.978"
+        },
+        {
+          "md5": "ba565786155d797b58b696f277f163b2",
+          "version": "0.977"
+        },
+        {
+          "md5": "45ea1e2b739c216d250bad77b0d01797",
+          "version": "0.976"
+        },
+        {
+          "md5": "e107667e1827c092a6bd0468f1134179",
+          "version": "0.975"
+        },
+        {
+          "md5": "58167e18933109a2043d309b9e6ed47a",
+          "version": "0.973"
+        },
+        {
+          "md5": "fb643b05fb10b955f414b53aff8bc4f6",
+          "version": "0.972"
+        },
+        {
+          "md5": "3f4ad076d8fbc7cc7b670b99adbbd636",
+          "version": "0.971"
+        },
+        {
+          "md5": "d867abd4f200bec4b8fdf66b3a143b5f",
+          "version": "0.970"
+        },
+        {
+          "md5": "d8b4a33af532a17f59b65a826a3e2e72",
+          "version": "0.964"
+        },
+        {
+          "md5": "cc3c935134a3bb27da156e96d8d5fb1c",
+          "version": "0.963"
+        },
+        {
+          "md5": "a7dd8aef3b7d813fb284ce72aeb96672",
+          "version": "0.962"
+        },
+        {
+          "md5": "4ac7ea354e51ff69c29848736e167afe",
+          "version": "0.961"
+        },
+        {
+          "md5": "9e1845ec08bb2d0f56cb46ffc8a1bacd",
+          "version": "0.960"
+        },
+        {
+          "md5": "4f3669cb3c378f47be3528ce6aed1d2d",
+          "version": "0.956"
+        },
+        {
+          "md5": "b8fa5fb3d6fd22fdecb647bf396db6a5",
+          "version": "0.953"
+        },
+        {
+          "md5": "f36d54acae29edc86d227e0450b4252f",
+          "version": "0.910"
+        },
+        {
+          "md5": "c8c810778f03306d978dbed45684f540",
+          "version": "0.904"
+        },
+        {
+          "md5": "7e556348d9ddcefdefaea6e58def25e3",
+          "version": "0.901"
+        },
+        {
+          "md5": "66e2b24623aac433a6a87fe9677e68a5",
+          "version": "0.875"
+        },
+        {
+          "md5": "7249263a11b956e269a3978f82df25e1",
+          "version": "0.872"
+        },
+        {
+          "md5": "e70c862cbcb8a984e2313c431e6a4028",
+          "version": "0.850"
+        },
+        {
+          "md5": "68fa2736115cca9e35d13306c1229d4f",
+          "version": "0.601"
+        }
+      ],
+      "command": "bre",
+      "cleanup": "del inuse.flg",
+      "io": 1,
+      "shell": true,
+      "drop_file": 9,
+      "drop_location": 1,
+      "multiple": false,
+      "notes": "Complete the game’s setup and node configuration before running it. You must create RESOURCE.DAT by running BRE's INSTALL.EXE before you can continue installation. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/bre.ini"
+    },
+    {
+      "name": "Black Jack",
+      "executable": "BLAKJACK.EXE",
+      "versions": [
+        {
+          "md5": "e8ee607a940c5f75d0fa4a235f6e3682",
+          "version": "3.31"
+        }
+      ],
+      "command": "blakjack node%#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-blackjack.ini"
+    },
+    {
+      "name": "Those Crazy Eights",
+      "executable": "CRAZY8.EXE",
+      "versions": [
+        {
+          "md5": "02f847daa71401b99b0d1e4019136b63",
+          "version": "1.21"
+        }
+      ],
+      "command": "crazy8.exe node%#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-crazy8.ini"
+    },
+    {
+      "name": "DoorMania",
+      "executable": "MANIA.EXE",
+      "versions": [
+        {
+          "md5": "0cf56c8b083436a2ddfc02991867be01",
+          "version": "4.05"
+        }
+      ],
+      "command": "mania node%#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-doormania.ini"
+    },
+    {
+      "name": "Fleet Hunter",
+      "executable": "FLEET.EXE",
+      "versions": [
+        {
+          "md5": "c28ec00fb4144a81e553d736de95a92e",
+          "version": "1.34"
+        }
+      ],
+      "command": "fleet.exe %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run MAKENODE.EXE or copy existing CARLTON.INF into gamedir. It should set FOSSIL and NODE DIR.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-fleethunter.ini"
+    },
+    {
+      "name": "Lite Car Challenge",
+      "executable": "LITECARS.EXE",
+      "versions": [
+        {
+          "md5": "62b40d35bb8ba1c4b24e032bc38c428f",
+          "version": "1.54"
+        }
+      ],
+      "command": "litecars.exe %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run MAKENODE.EXE or copy existing CARLTON.INF into gamedir. It should set FOSSIL and NODE DIR.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-litecar.ini"
+    },
+    {
+      "name": "Mille Borne",
+      "executable": "MB.EXE",
+      "versions": [
+        {
+          "md5": "94e41796c8e8c6892777f7ec13610896",
+          "version": "5.25"
+        }
+      ],
+      "command": "mb.exe %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run MAKENODE.EXE or copy existing CARLTON.INF into gamedir. It should set FOSSIL and NODE DIR.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-milleborne.ini"
+    },
+    {
+      "name": "Mine Zone",
+      "executable": "MINEZONE.EXE",
+      "versions": [
+        {
+          "md5": "0fcb20c294c42cf67db987379965bf0b",
+          "version": "3.35"
+        }
+      ],
+      "command": "minezone.exe %#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-minezone.ini"
+    },
+    {
+      "name": "NavGrid",
+      "executable": "NAVGRID.EXE",
+      "versions": [
+        {
+          "md5": "00d6a5b11db6054927875f644c1216fa",
+          "version": "3.41"
+        }
+      ],
+      "command": "navgrid.exe node%#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-navgrid.ini"
+    },
+    {
+      "name": "Plinko",
+      "executable": "PLINKO.EXE",
+      "versions": [
+        {
+          "md5": "0d9e6a93d84e26f14d00e163418fe3e5",
+          "version": "1.14"
+        }
+      ],
+      "command": "plinko.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-plinko.ini"
+    },
+    {
+      "name": "Rockin Success",
+      "executable": "ROCK.EXE",
+      "versions": [
+        {
+          "md5": "9122feca47de5bbd73be184d1f4bba0d",
+          "version": "6.03"
+        }
+      ],
+      "command": "rock.exe node%#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-rockin.ini"
+    },
+    {
+      "name": "Scavenger Hunt",
+      "executable": "SCAVHUNT.EXE",
+      "versions": [
+        {
+          "md5": "38c43fe275ef77243ba5ce0b74294373",
+          "version": "2.23"
+        }
+      ],
+      "command": "scavhunt.exe %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run MAKENODE.EXE or copy existing CARLTON.INF into gamedir. It should set FOSSIL and NODE DIR.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-scavenger.ini"
+    },
+    {
+      "name": "Urges",
+      "executable": "URGES.EXE",
+      "versions": [
+        {
+          "md5": "0298eedb36569918943af648f5f2ab48",
+          "version": "5.05"
+        }
+      ],
+      "command": "urges.exe %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run MAKENODE.EXE or copy existing CARLTON.INF into gamedir. It should set FOSSIL and NODE DIR.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-urges.ini"
+    },
+    {
+      "name": "Tournament Word Guess",
+      "executable": "GUESS.EXE",
+      "versions": [
+        {
+          "md5": "27347e47119a9a3f868c80730e89fc3a",
+          "version": "5.00"
+        }
+      ],
+      "command": "guess.exe node%#.cfg /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/carlton-wordguess.ini"
+    },
+    {
+      "name": "Adventure Door Game Toolkit",
+      "executable": "play.exe",
+      "versions": [
+        {
+          "md5": "da063296e594c614a35c946487efdc94",
+          "version": "1.03"
+        }
+      ],
+      "command": "play /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-adgt.ini"
+    },
+    {
+      "name": "Camptown Races",
+      "executable": "campt.exe",
+      "versions": [
+        {
+          "md5": "819894c1cfed5c347ecb0089569d99ed",
+          "version": "2.0"
+        }
+      ],
+      "command": "campt /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-camptown.ini"
+    },
+    {
+      "name": "Death by Trivia",
+      "executable": "dbt.exe",
+      "versions": [
+        {
+          "md5": "0d3cfaf621dab8f56709335bd3497b27",
+          "version": "1.00"
+        }
+      ],
+      "command": "dbt /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-deathbytrivia.ini"
+    },
+    {
+      "name": "Escape",
+      "executable": "escape.exe",
+      "versions": [
+        {
+          "md5": "76c8cd06f4c3229509ca6c894bf122fc",
+          "version": "1.00"
+        }
+      ],
+      "command": "escape /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-escape.ini"
+    },
+    {
+      "name": "Godfather of Crime",
+      "executable": "goc.exe",
+      "versions": [
+        {
+          "md5": "e646bbe3890bbb469c3c7eabad2f289e",
+          "version": "2.11"
+        },
+        {
+          "md5": "c77ce698bce2d4934fe36233160868ee",
+          "version": "1.00"
+        }
+      ],
+      "command": "goc /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. You must run the SETUP.EXE first. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-goc.ini"
+    },
+    {
+      "name": "Grunt Fest",
+      "executable": "gfest.exe",
+      "versions": [
+        {
+          "md5": "8da2c573d76460e4a4eb23b7c1614320",
+          "version": "1.23"
+        }
+      ],
+      "command": "gfest /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-gruntfest.ini"
+    },
+    {
+      "name": "Rise to Power",
+      "executable": "rtp.exe",
+      "versions": [
+        {
+          "md5": "3b8e9ac42b7af711fbebc8d1a9b29f72",
+          "version": "2.0"
+        },
+        {
+          "md5": "8a385913a39e499561a4d1eb8defbed3",
+          "version": "1.30"
+        }
+      ],
+      "command": "rtp /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. You must run the SETUP.EXE first. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-risepower.ini"
+    },
+    {
+      "name": "Ship of the Line",
+      "executable": "sotl.exe",
+      "versions": [
+        {
+          "md5": "cca391d37e4224e8433491c70ce8fd07",
+          "version": "1.13"
+        }
+      ],
+      "command": "sotl /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-shipline.ini"
+    },
+    {
+      "name": "Task Force Broadside",
+      "executable": "tfb.exe",
+      "versions": [
+        {
+          "md5": "32a5c301c765d16bb5b57bcf8f0051a9",
+          "version": "1.13"
+        }
+      ],
+      "command": "tfb /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-tfbroadside.ini"
+    },
+    {
+      "name": "War Freight",
+      "executable": "wfreight.exe",
+      "versions": [
+        {
+          "md5": "2e24a6d1d96829c9459f86d4d502156c",
+          "version": "1.13"
+        }
+      ],
+      "command": "wfreight /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dalton-warfreight.ini"
+    },
+    {
+      "name": "Future Runner",
+      "executable": "FUTURE.EXE",
+      "versions": [
+        {
+          "md5": "7a7055b7284a3acb99318559a62f8309",
+          "version": "3.71"
+        }
+      ],
+      "command": "future%#.bat",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run FUTURE /I to setup your node configurations. Enter \"BBSFiles.com\" for BBS name and \"FREE COPY\" for sysop name to use included key. Prepare the batch launcher named in Command Line.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/disoft-futurerunner.ini"
+    },
+    {
+      "name": "Island Empires",
+      "executable": "ISLAND.EXE",
+      "versions": [
+        {
+          "md5": "2f8e4ef3520d6a95edefd5639ea0378d",
+          "version": "2.23"
+        }
+      ],
+      "command": "island%#.bat",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run ISLAND /I to setup your node configurations. Enter \"BBSFiles.com\" for BBS name and \"FREE COPY\" for sysop name to use included key. Prepare the batch launcher named in Command Line.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/disoft-islandempires.ini"
+    },
+    {
+      "name": "Nuclear War",
+      "executable": "NUKE.EXE",
+      "versions": [
+        {
+          "md5": "e840fcde62682aaf30204fabb5624ab0",
+          "version": "8.11"
+        }
+      ],
+      "command": "nuke%#.bat",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run NUKE /I to setup your node configurations. Enter \"BBSFiles.com\" for BBS name and \"FREE COPY\" for sysop name to use included key. Prepare the batch launcher named in Command Line.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/disoft-nuclearwar.ini"
+    },
+    {
+      "name": "Rebel Kingdom",
+      "executable": "REBEL.EXE",
+      "versions": [
+        {
+          "md5": "20f955476a107f9369328ee76abd75db",
+          "version": "9.61"
+        }
+      ],
+      "command": "rebel%#.bat",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run REBEL /I to setup your node configurations. Enter \"BBSFiles.com\" for BBS name and \"FREE COPY\" for sysop name to use included key. Prepare the batch launcher named in Command Line.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/disoft-rebelkingdom.ini"
+    },
+    {
+      "name": "Word Mix",
+      "executable": "WORDMX.EXE",
+      "versions": [
+        {
+          "md5": "ce67308b3b44fe38e80ac6e367c8add3",
+          "version": "8.20"
+        }
+      ],
+      "command": "wordmx%#.bat",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Run WORDMX /I to setup your node configurations. Prepare the batch launcher named in Command Line.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/disoft-wordmix.ini"
+    },
+    {
+      "name": "DoorMUD: Land of the Forgotten",
+      "executable": "dmud.exe",
+      "versions": [
+        {
+          "md5": "77467f07370bb5adc37b971250e722ec",
+          "version": "0.99"
+        }
+      ],
+      "command": "dmud -n %# -d \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": false,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/doormud-dos.ini"
+    },
+    {
+      "name": "Dragon's Hoard",
+      "executable": "HOARD.EXE",
+      "versions": [
+        {
+          "md5": "22a55d97191a85f0ca741455f8dcc997",
+          "version": "2.0"
+        }
+      ],
+      "command": "hoard \"%D\\CHAIN.TXT\"",
+      "cleanup": "",
+      "io": 0,
+      "shell": false,
+      "drop_file": 2,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dragonshoard.ini"
+    },
+    {
+      "name": "Acey Deucy (DreamWare)",
+      "executable": "ACEY.EXE",
+      "versions": [
+        {
+          "md5": "f25aefe1644e0744a92f00c8e2ac8f95",
+          "version": "1.4"
+        },
+        {
+          "md5": "c34df5759633c2cb43e38da4b272cbc3",
+          "version": "1.4"
+        }
+      ],
+      "command": "acey.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-aceydeucy.ini"
+    },
+    {
+      "name": "BattleShip (DreamWare)",
+      "executable": "SHIP.EXE",
+      "versions": [
+        {
+          "md5": "83ada1b4d442b2c0097b2c75cf2f218e",
+          "version": "1.3"
+        },
+        {
+          "md5": "d76a1208ea31dd241f1b7641663919ce",
+          "version": "1.3"
+        }
+      ],
+      "command": "ship.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-battleship.ini"
+    },
+    {
+      "name": "BlackJack Dice (DreamWare)",
+      "executable": "BJDICE.EXE",
+      "versions": [
+        {
+          "md5": "163d8062cf83a90a577ef224bd7697eb",
+          "version": "1.1"
+        },
+        {
+          "md5": "f0338e3b24c3e6ce8d6386e84b299ac0",
+          "version": "1.1"
+        }
+      ],
+      "command": "bjdice.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-blackjackdice.ini"
+    },
+    {
+      "name": "BoxDice (DreamWare)",
+      "executable": "BOXDICE.EXE",
+      "versions": [
+        {
+          "md5": "0ccb061b495f26a2de82a90d65ad3212",
+          "version": "1.0"
+        },
+        {
+          "md5": "af94ab55ca64836dc77764fe41c142ed",
+          "version": "1.0"
+        }
+      ],
+      "command": "boxdice.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-boxdice.ini"
+    },
+    {
+      "name": "Card Sharks (DreamWare)",
+      "executable": "SHARKS.EXE",
+      "versions": [
+        {
+          "md5": "6076b2744476835f12644492031b70f8",
+          "version": "1.4"
+        },
+        {
+          "md5": "d05c13d989a082ffccbd17580857eb72",
+          "version": "1.4"
+        }
+      ],
+      "command": "sharks.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-cardsharks.ini"
+    },
+    {
+      "name": "Chomper",
+      "executable": "CHOMPER.EXE",
+      "versions": [
+        {
+          "md5": "79ba1a4685d625d5887b30dddbbf5edd",
+          "version": "1.0"
+        },
+        {
+          "md5": "d0ac4ddb14873dc3b5bcf90d6b497a4e",
+          "version": "1.0"
+        }
+      ],
+      "command": "chomper.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-chomper.ini"
+    },
+    {
+      "name": "DreamCRAPS",
+      "executable": "CRAPS.EXE",
+      "versions": [
+        {
+          "md5": "38ae857c50590b185ef8f99d86077fe6",
+          "version": "1.1"
+        },
+        {
+          "md5": "9efd093a7c66aa4085a6ec4e09d62231",
+          "version": "1.1"
+        }
+      ],
+      "command": "craps.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamcraps.ini"
+    },
+    {
+      "name": "DreamHANG",
+      "executable": "DRMHANG.EXE",
+      "versions": [
+        {
+          "md5": "054365b1477dd2f46a452353c6d813d9",
+          "version": "1.1"
+        },
+        {
+          "md5": "a81e81cf9a0839ab5253ea1e3a9aef64",
+          "version": "1.1"
+        }
+      ],
+      "command": "drmhang.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamhang.ini"
+    },
+    {
+      "name": "DreamMATCH",
+      "executable": "MATCH.EXE",
+      "versions": [
+        {
+          "md5": "506ae22f20e931063fc4087e63c08e31",
+          "version": "1.3"
+        },
+        {
+          "md5": "f6ad4d8c270636c9a441bb57336f893b",
+          "version": "1.3"
+        }
+      ],
+      "command": "match.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreammatch.ini"
+    },
+    {
+      "name": "DreamSHUFFLE",
+      "executable": "DRMSHUFF.EXE",
+      "versions": [
+        {
+          "md5": "c8ea3f95bbcbca7b9ba0a304c5448c6f",
+          "version": "1.0"
+        },
+        {
+          "md5": "430a5f80bff17952e81f81ac8b6e4e74",
+          "version": "1.0"
+        }
+      ],
+      "command": "drmshuff.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamshuffle.ini"
+    },
+    {
+      "name": "DreamSLOTS",
+      "executable": "DRMSLOTS.EXE",
+      "versions": [
+        {
+          "md5": "6d45a478104093729518eb53be922322",
+          "version": "1.5"
+        },
+        {
+          "md5": "eb7e754a66f2161e43236a59d0bee986",
+          "version": "1.5"
+        }
+      ],
+      "command": "drmslots.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamslots.ini"
+    },
+    {
+      "name": "DreamSTACK",
+      "executable": "STACK.EXE",
+      "versions": [
+        {
+          "md5": "7aca5f6abc87ddbc547345aac8fc2602",
+          "version": "1.1"
+        },
+        {
+          "md5": "48653cfd2c7727e12827327199ef7bae",
+          "version": "1.1"
+        }
+      ],
+      "command": "stack.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamstacks.ini"
+    },
+    {
+      "name": "DreamSTAKES",
+      "executable": "STAKES.EXE",
+      "versions": [
+        {
+          "md5": "cfe6c3bd2358533cef8d2b20b999f7b0",
+          "version": "1.12"
+        },
+        {
+          "md5": "e2789092de5408f8ceeb1a0e37705a80",
+          "version": "1.12"
+        }
+      ],
+      "command": "stakes.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamstakes.ini"
+    },
+    {
+      "name": "DreamTRACK",
+      "executable": "TRACK.EXE",
+      "versions": [
+        {
+          "md5": "fa66127d6a241e434128b41cf317f596",
+          "version": "1.0"
+        },
+        {
+          "md5": "f8f72ec86ae9fba4421caa271926797b",
+          "version": "1.0"
+        }
+      ],
+      "command": "track.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-dreamtrack.ini"
+    },
+    {
+      "name": "Jot (DreamWare)",
+      "executable": "JOT.EXE",
+      "versions": [
+        {
+          "md5": "f69399495ab03c385dc3b654a5b8b9c2",
+          "version": "1.0"
+        },
+        {
+          "md5": "e3ae689a8d51292e0b654cf7df6964a2",
+          "version": "1.0"
+        }
+      ],
+      "command": "jot.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-jot.ini"
+    },
+    {
+      "name": "Lights Out",
+      "executable": "LIGHTS.EXE",
+      "versions": [
+        {
+          "md5": "356b4c7924693c0236260042d819f00b",
+          "version": "1.0"
+        },
+        {
+          "md5": "c44aa5130ebde22340e97d9a2bcef81a",
+          "version": "1.0"
+        }
+      ],
+      "command": "lights.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-lightsout.ini"
+    },
+    {
+      "name": "Othello (DreamWare)",
+      "executable": "OTHELLO.EXE",
+      "versions": [
+        {
+          "md5": "f0a4c4e840d248c79c8993c0634f98b9",
+          "version": "1.1"
+        },
+        {
+          "md5": "0130c9ca85171ebaa32ef51899217b4b",
+          "version": "1.2"
+        },
+        {
+          "md5": "36a6bcbdd8a4c9f9ffc75f4765743a55",
+          "version": "1.2"
+        }
+      ],
+      "command": "othello.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-othello.ini"
+    },
+    {
+      "name": "Pot of Gold",
+      "executable": "POG.EXE",
+      "versions": [
+        {
+          "md5": "bffad481833ab286c1137ea9a05b9e22",
+          "version": "1.0"
+        },
+        {
+          "md5": "c9b731f83672f39e78a414a409046639",
+          "version": "1.0"
+        }
+      ],
+      "command": "pog.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-potofgold.ini"
+    },
+    {
+      "name": "PressIT! (DreamWare)",
+      "executable": "PRESSIT.EXE",
+      "versions": [
+        {
+          "md5": "be67f52ca8a0de0e094dd4935953c9ad",
+          "version": "1.1"
+        },
+        {
+          "md5": "9f4248318b1df1dd8c851211e97018dd",
+          "version": "1.1"
+        }
+      ],
+      "command": "pressit.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-pressit.ini"
+    },
+    {
+      "name": "Simon Sez (DreamWare)",
+      "executable": "SIMON.EXE",
+      "versions": [
+        {
+          "md5": "0be31e78b3ae254b3da92364a163b53d",
+          "version": "1.1"
+        },
+        {
+          "md5": "b83009655c83fc9b9a3f5c9759cd1929",
+          "version": "1.1"
+        }
+      ],
+      "command": "simon.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-simonsez.ini"
+    },
+    {
+      "name": "Target Dice (DreamWare)",
+      "executable": "TARGET.EXE",
+      "versions": [
+        {
+          "md5": "95c556bd41352404a8a4dbf2ee591fc4",
+          "version": "1.1"
+        },
+        {
+          "md5": "3d9188ac78438819e8e70d21f944b192",
+          "version": "1.1"
+        }
+      ],
+      "command": "target.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-targetdice.ini"
+    },
+    {
+      "name": "Yahtzee (DreamWare)",
+      "executable": "YAHTZEE.EXE",
+      "versions": [
+        {
+          "md5": "940323ff629bf8fef645086a192a3892",
+          "version": "1.0"
+        },
+        {
+          "md5": "e03b47f43d900b603810a6995196e9ef",
+          "version": "1.0"
+        }
+      ],
+      "command": "yahtzee.exe node%#.cfg",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/dreamware-yahtzee.ini"
+    },
+    {
+      "name": "Empire at War",
+      "executable": "EAW2GAME.EXE",
+      "versions": [
+        {
+          "md5": "3567ac96d83190830dc24cb65759444f",
+          "version": "2.53"
+        }
+      ],
+      "command": "eaw2game /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/exdx-empireatwar.ini"
+    },
+    {
+      "name": "Railroad Empires",
+      "executable": "RRX2GAME.EXE",
+      "versions": [
+        {
+          "md5": "88ef8746cfbb6e6f7de41fdd58437359",
+          "version": "2.18"
+        },
+        {
+          "md5": "88ef8746cfbb6e6f7de41fdd58437359",
+          "version": "2.03"
+        }
+      ],
+      "command": "rrx2game /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/exdx-railroadempires.ini"
+    },
+    {
+      "name": "Riverboat Blackjack",
+      "executable": "RBBJACK.EXE",
+      "versions": [
+        {
+          "md5": "862db62226299702005599c0c58e6b3e",
+          "version": "1.02"
+        }
+      ],
+      "command": "rbbjack /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/exdx-riverboatblackjack.ini"
+    },
+    {
+      "name": "Romans at War",
+      "executable": "RAW2GAME.EXE",
+      "versions": [
+        {
+          "md5": "d5d02b8211b7d6a30a387c41b1790352",
+          "version": "2.51"
+        }
+      ],
+      "command": "raw2game /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/exdx-romansatwar.ini"
+    },
+    {
+      "name": "Starforce Commander",
+      "executable": "SFC.EXE",
+      "versions": [
+        {
+          "md5": "e099c8045462082358f318d2dfa5e3ef",
+          "version": "1.11"
+        }
+      ],
+      "command": "sfc /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/exdx-spaceforcecommander.ini"
+    },
+    {
+      "name": "Exitilus",
+      "executable": "EXITILUS.EXE",
+      "versions": [
+        {
+          "md5": "5c8efef0badeeb892f501c09b7356f95",
+          "version": "3.20"
+        },
+        {
+          "md5": "42ca4136942667eaba789fafbf9874e4",
+          "version": "3.17"
+        },
+        {
+          "md5": "d34e367ed483e5fc4753830127e780fb",
+          "version": "3.15"
+        },
+        {
+          "md5": "10e5b07f035bf2dac9a1356cee290c33",
+          "version": "2.05"
+        }
+      ],
+      "command": "exitilus %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/exitilus.ini"
+    },
+    {
+      "name": "Food Fight!",
+      "executable": "FOODFITE.COM",
+      "versions": [
+        {
+          "md5": "029b0a8be6ad74c7a2bbec03807b9e30",
+          "version": "2.00c"
+        }
+      ],
+      "command": "foodfite \"%D\\CHAIN.TXT\"",
+      "cleanup": "",
+      "io": 0,
+      "shell": false,
+      "drop_file": 2,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/foodfite-rigormortis.ini"
+    },
+    {
+      "name": "Food Fight",
+      "executable": "FOODFITE.EXE",
+      "versions": [
+        {
+          "md5": "591c73daff36feb8ba36ebb8b322307e",
+          "version": "4.61"
+        },
+        {
+          "md5": "591c73daff36feb8ba36ebb8b322307e",
+          "version": "4.6"
+        },
+        {
+          "md5": "b42ed4a7d5cb0689d835def10a86b67b",
+          "version": "4.5"
+        },
+        {
+          "md5": "bde3e380329a902c5fcf1391ec06f440",
+          "version": "4.4"
+        },
+        {
+          "md5": "b8a9e177e208df0b496cad7f7c77aec2",
+          "version": "4.0"
+        },
+        {
+          "md5": "939bb5189d4535f6388e6c35b96cc45f",
+          "version": "3.3"
+        },
+        {
+          "md5": "33cd35708a5cf17ce2415636f715f196",
+          "version": "3.2"
+        },
+        {
+          "md5": "36be50db6c3ef653ff1024bdd4e8f0dc",
+          "version": "3.0"
+        },
+        {
+          "md5": "fe15a026d4fd10db3f67997c2ac146d2",
+          "version": "2.5"
+        },
+        {
+          "md5": "94ba5e82ab234124ddad72eaa7dc4658",
+          "version": "2.0"
+        }
+      ],
+      "command": "foodfite FOODFITE.CFG \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": false,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/foodfite-wilson.ini"
+    },
+    {
+      "name": "Iron War",
+      "executable": "IW.EXE",
+      "versions": [
+        {
+          "md5": "f26d2d332ddeb6791a71ef0984313ad0",
+          "version": "1.07"
+        }
+      ],
+      "command": "iw.exe /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/ironwar.ini"
+    },
+    {
+      "name": "Boxcars",
+      "executable": "BOXCARS.EXE",
+      "versions": [
+        {
+          "md5": "da57581a1cca804881d3b0d2a7c01de6",
+          "version": "1.01"
+        }
+      ],
+      "command": "boxcars %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jibben-boxcars.ini"
+    },
+    {
+      "name": "Galactic Overlord",
+      "executable": "GO.EXE",
+      "versions": [
+        {
+          "md5": "3b6e4c118b08f7604701fa713c839396",
+          "version": "1.36"
+        },
+        {
+          "md5": "2c55001ab710901db3fff4f4ca799c2e",
+          "version": "1.37b"
+        },
+        {
+          "md5": "40741e0be3911a7aa75849cc3a0e0bbd",
+          "version": "1.35"
+        }
+      ],
+      "command": "go %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jibben-galacticoverlord.ini"
+    },
+    {
+      "name": "Mines of Gorr",
+      "executable": "GORR.EXE",
+      "versions": [
+        {
+          "md5": "a4875312b7372e43bea86d4234257179",
+          "version": "1.00"
+        },
+        {
+          "md5": "7ed23d2bdae4942f8bdbad030cbca066",
+          "version": ".30"
+        }
+      ],
+      "command": "gorr %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jibben-minesofgorr.ini"
+    },
+    {
+      "name": "Roll the Bones",
+      "executable": "RTB.EXE",
+      "versions": [
+        {
+          "md5": "ffc4b66aad960f271048834b757b70fb",
+          "version": "1.02"
+        }
+      ],
+      "command": "rtb %#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jibben-rollthebones.ini"
+    },
+    {
+      "name": "Amazing Memory",
+      "executable": "AMAZING.EXE",
+      "versions": [
+        {
+          "md5": "80939a979b6ce816f8178a011775a695",
+          "version": "4.25"
+        }
+      ],
+      "command": "amazing.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-amazingmemory.ini"
+    },
+    {
+      "name": "Bomb Squad",
+      "executable": "BOMBSQAD.EXE",
+      "versions": [
+        {
+          "md5": "53b97215ab0218a744f54dae8d46f968",
+          "version": "1.0"
+        }
+      ],
+      "command": "bombsqad.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-bombsquad.ini"
+    },
+    {
+      "name": "Boxed Poker",
+      "executable": "BOXPOKER.EXE",
+      "versions": [
+        {
+          "md5": "94ffec12a9142c904b77855482015f76",
+          "version": "4.15"
+        }
+      ],
+      "command": "boxpoker.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-boxedpoker.ini"
+    },
+    {
+      "name": "Double Solitree",
+      "executable": "DOUBLEST.EXE",
+      "versions": [
+        {
+          "md5": "4ec138e079a2d9579be43623905955bb",
+          "version": "2.2"
+        }
+      ],
+      "command": "doublest.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-doublesolitree.ini"
+    },
+    {
+      "name": "Five Card Draw Poker",
+      "executable": "DRAWPOKE.EXE",
+      "versions": [
+        {
+          "md5": "3afb3a9e4cfc78b59e65658edce5a06d",
+          "version": "2.15"
+        }
+      ],
+      "command": "drawpoke.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-fivecarddrawpoker.js.ini"
+    },
+    {
+      "name": "Forty Thieves Solitaire",
+      "executable": "FTHIEVES.EXE",
+      "versions": [
+        {
+          "md5": "e8d44a1b003a7f1720bfcda5e76b4259",
+          "version": "1.2"
+        }
+      ],
+      "command": "fthieves.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-fortythievessolitaire.ini"
+    },
+    {
+      "name": "Free Cell Solitree",
+      "executable": "FREECELL.EXE",
+      "versions": [
+        {
+          "md5": "c5d98d5b76cb53f415a626c4c8a2443a",
+          "version": "1.0"
+        }
+      ],
+      "command": "freecell.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-freecellsolitaire.ini"
+    },
+    {
+      "name": "Golf Solitaire",
+      "executable": "GOLF-ST.EXE",
+      "versions": [
+        {
+          "md5": "7f6ee77b01d518064315beefd78e677b",
+          "version": "4.5"
+        }
+      ],
+      "command": "golf-st /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-golfsolitaire.ini"
+    },
+    {
+      "name": "Great White Card",
+      "executable": "GREATWHT.EXE",
+      "versions": [
+        {
+          "md5": "4c82404c52b53e5fd674c07b5ace83a6",
+          "version": "4.15"
+        }
+      ],
+      "command": "greatwht.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-greatwhitecard.ini"
+    },
+    {
+      "name": "Idiot's Delight",
+      "executable": "IDELIGHT.EXE",
+      "versions": [
+        {
+          "md5": "102b33f0e238d2ecd7a212dc4b7e07f2",
+          "version": "1.5"
+        }
+      ],
+      "command": "idelight /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-idiotsdelight.ini"
+    },
+    {
+      "name": "In Between",
+      "executable": "NBETWEEN.EXE",
+      "versions": [
+        {
+          "md5": "1109bcd4ff4f7da651e5bbca4e6c1d25",
+          "version": "5.0"
+        }
+      ],
+      "command": "nbetween /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-inbetween.ini"
+    },
+    {
+      "name": "Kings Last",
+      "executable": "KINGLAST.EXE",
+      "versions": [
+        {
+          "md5": "0ef36c63f3076125b16e245a710e53e8",
+          "version": "2.15"
+        }
+      ],
+      "command": "kinglast.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-kingslast.ini"
+    },
+    {
+      "name": "Match Two",
+      "executable": "MATCHTWO.EXE",
+      "versions": [
+        {
+          "md5": "7e85ffd3376ebdd80de861c2ff796b04",
+          "version": "1.25"
+        }
+      ],
+      "command": "matchtwo.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-matchtwo.ini"
+    },
+    {
+      "name": "Montana Solitaire",
+      "executable": "MONTANA.EXE",
+      "versions": [
+        {
+          "md5": "ca3c73b21830e1f05d5e190ef84c641f",
+          "version": "1.5"
+        }
+      ],
+      "command": "montana /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-montanasolitaire.ini"
+    },
+    {
+      "name": "On the Edge",
+      "executable": "ONTHEDGE.EXE",
+      "versions": [
+        {
+          "md5": "9d0b37bd668af8e3650176c9deb14736",
+          "version": "1.45"
+        }
+      ],
+      "command": "onthedge.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-ontheedge.ini"
+    },
+    {
+      "name": "Press Your Luck",
+      "executable": "PRESLUCK.EXE",
+      "versions": [
+        {
+          "md5": "ac2470712f7cfc1772106c3860c11b1b",
+          "version": "1.45"
+        }
+      ],
+      "command": "presluck.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-pressyourluck.ini"
+    },
+    {
+      "name": "Quote Fall",
+      "executable": "QUOTFALL.EXE",
+      "versions": [
+        {
+          "md5": "bc6241d62303583491b42ad3a0787b18",
+          "version": "4.25"
+        }
+      ],
+      "command": "quotfall.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-quotefall.ini"
+    },
+    {
+      "name": "Slider Solitaire",
+      "executable": "SLIDER.EXE",
+      "versions": [
+        {
+          "md5": "773de76ddfe29950a15d774d9c47eea0",
+          "version": "1.0"
+        }
+      ],
+      "command": "slider.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-slidersolitaire.ini"
+    },
+    {
+      "name": "Solitree",
+      "executable": "SOLITREE.EXE",
+      "versions": [
+        {
+          "md5": "1793f3abc4a4171330bab03c4d77e662",
+          "version": "5.4"
+        }
+      ],
+      "command": "solitree.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-solitree.ini"
+    },
+    {
+      "name": "Strikes and Spares",
+      "executable": "STRIKES.EXE",
+      "versions": [
+        {
+          "md5": "d8ad6bec65a08c1fdae0e7fde9649050",
+          "version": "1.0"
+        }
+      ],
+      "command": "strikes.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-strikesandspares.ini"
+    },
+    {
+      "name": "The Eliminator",
+      "executable": "THELIMIN.EXE",
+      "versions": [
+        {
+          "md5": "f8736aad971cf425ad9be1ce1db38f62",
+          "version": "1.0"
+        }
+      ],
+      "command": "thelimin.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-theelminator.ini"
+    },
+    {
+      "name": "The Puzzle Machine",
+      "executable": "PUZZLE.EXE",
+      "versions": [
+        {
+          "md5": "968b125e14b79d690be51fd698c9100d",
+          "version": "4.25"
+        }
+      ],
+      "command": "puzzle.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-thepuzzlemachine.ini"
+    },
+    {
+      "name": "Three Shuffles and a Draw",
+      "executable": "THREE.EXE",
+      "versions": [
+        {
+          "md5": "9c11696a2d2d029782d9ed72ee7d3f51",
+          "version": "1.2"
+        }
+      ],
+      "command": "three.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-threeshuffles.ini"
+    },
+    {
+      "name": "Trapper",
+      "executable": "TRAPPER.EXE",
+      "versions": [
+        {
+          "md5": "093af2b439676b306f94bd22d84bdae7",
+          "version": "2.15"
+        }
+      ],
+      "command": "trapper.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-trapper.ini"
+    },
+    {
+      "name": "Treasure Trove",
+      "executable": "TREASURE.EXE",
+      "versions": [
+        {
+          "md5": "7c5be2ef0e88516aa1254b58d49dcc1a",
+          "version": "1.45"
+        }
+      ],
+      "command": "treasure.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-treasuretrove.ini"
+    },
+    {
+      "name": "Tri Peaks Solitaire",
+      "executable": "TRIPEAKS.EXE",
+      "versions": [
+        {
+          "md5": "da06474583b983faeebdcd57113eaa90",
+          "version": "1.1"
+        }
+      ],
+      "command": "tripeaks /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-tripeakssolitaire.ini"
+    },
+    {
+      "name": "Two Card Poker",
+      "executable": "TWO-CARD.EXE",
+      "versions": [
+        {
+          "md5": "e864ed3ccb71bd730deb5ed37d0dec95",
+          "version": "5.0"
+        }
+      ],
+      "command": "two-card.exe /fossil",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-twocardpoker.ini"
+    },
+    {
+      "name": "Yacht (JNS)",
+      "executable": "YACHT.EXE",
+      "versions": [
+        {
+          "md5": "62b55e386a16f214735d7606f405abe2",
+          "version": "1.15"
+        }
+      ],
+      "command": "yacht.exe FOSSIL ALIAS",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/jns-yacht.ini"
+    },
+    {
+      "name": "Civil War",
+      "executable": "CIVILWAR.EXE",
+      "versions": [],
+      "command": "civilwar.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. Identify this version manually. Its catalog checksum is missing.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/latenight-civilwar.ini"
+    },
+    {
+      "name": "Civil War",
+      "executable": "CIVILWAR.EXE",
+      "versions": [
+        {
+          "md5": "3b6f286960e98e99a6098abd0604a0ad",
+          "version": "4.8"
+        }
+      ],
+      "command": "civilwar.exe /GAP /NODE%#",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/latenight-civilwar48.ini"
+    },
+    {
+      "name": "Dark Castle",
+      "executable": "DCASTLE.EXE",
+      "versions": [
+        {
+          "md5": "ecc8c652cce434d474c61a7d63c3ac16",
+          "version": "8.5"
+        },
+        {
+          "md5": "eeadc8a93e71e5b9152b9a90b760c765",
+          "version": "7.7"
+        }
+      ],
+      "command": "dcastle.exe \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/latenight-darkcastle.ini"
+    },
+    {
+      "name": "Super Rig",
+      "executable": "SUPERIG.EXE",
+      "versions": [
+        {
+          "md5": "d2cdbdb0349e99f985360a02677b8736",
+          "version": "6.3"
+        }
+      ],
+      "command": "superig.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/latenight-superrig.ini"
+    },
+    {
+      "name": "Trivia Master",
+      "executable": "TRIVIA.EXE",
+      "versions": [
+        {
+          "md5": "a6c7ac71c739e4c5e1a049143c7b595f",
+          "version": "5.2"
+        }
+      ],
+      "command": "trivia.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/latenight-triviamaster.ini"
+    },
+    {
+      "name": "Lore",
+      "executable": "lore.exe",
+      "versions": [
+        {
+          "md5": "069fdf637260a21d648ac795bfe7af71",
+          "version": "2.50"
+        }
+      ],
+      "command": "lore /N%# /P\"%N\\.\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. You must run the Lore install and config program first. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/lore.ini"
+    },
+    {
+      "name": "NetRunner",
+      "executable": "NETRUN.EXE",
+      "versions": [
+        {
+          "md5": "4611b4b43ef8a7ebb46fa8933be29573",
+          "version": "1.02"
+        }
+      ],
+      "command": "netrun \"%D\\DOOR.SYS\" PORT:F:1",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/netrunner.ini"
+    },
+    {
+      "name": "Operation: Overkill",
+      "executable": "ooii.exe",
+      "versions": [
+        {
+          "md5": "8ab178e9ef668d0d8fe2efc125d98a32",
+          "version": "1.20"
+        },
+        {
+          "md5": "fb448a43d3da4e14bc61606320d33fd1",
+          "version": "1.11"
+        },
+        {
+          "md5": "26a91c349e08a4052129ee90b527309d",
+          "version": "1.10"
+        },
+        {
+          "md5": "75917bcbda6a7aa478e0968830219626",
+          "version": "1.00"
+        }
+      ],
+      "command": "ooiidoor.bat",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 1,
+      "multiple": false,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the batch launcher named in Command Line.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/overkill.ini"
+    },
+    {
+      "name": "3-Pair Poker",
+      "executable": "PAIR3.EXE",
+      "versions": [
+        {
+          "md5": "478681f792bcaa39a4d059447b252910",
+          "version": "4.8"
+        }
+      ],
+      "command": "pair3.exe PAIR3.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-3pairpok.ini"
+    },
+    {
+      "name": "4-Corners Checkers",
+      "executable": "4CORN.EXE",
+      "versions": [
+        {
+          "md5": "c5fb431bfa95532cf1b59f44b4bb9019",
+          "version": "2.1"
+        }
+      ],
+      "command": "4corn.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-4corners.ini"
+    },
+    {
+      "name": "AceyDeucey (Sunrise)",
+      "executable": "ACEY.EXE",
+      "versions": [
+        {
+          "md5": "ca9f2f1efe19acded4f8a282e1d21d27",
+          "version": "2.4"
+        }
+      ],
+      "command": "acey.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-aceydeucey.ini"
+    },
+    {
+      "name": "Atlantis",
+      "executable": "ATLANTIS.EXE",
+      "versions": [
+        {
+          "md5": "dca8ae7382a2e6d62ff0023c58c2e61a",
+          "version": "2.1"
+        }
+      ],
+      "command": "atlantis.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-atlantis.ini"
+    },
+    {
+      "name": "Baseball Dice",
+      "executable": "BBDICE.EXE",
+      "versions": [
+        {
+          "md5": "29db4d1e1188478dd9e1dd55c633edd8",
+          "version": "3.1"
+        }
+      ],
+      "command": "bbdice.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-baseballdice.ini"
+    },
+    {
+      "name": "Betsy Ross",
+      "executable": "BETSY.EXE",
+      "versions": [
+        {
+          "md5": "b8f6e80884ef7263602c2e86a6b345de",
+          "version": "4.5"
+        }
+      ],
+      "command": "betsy.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-betsyross.ini"
+    },
+    {
+      "name": "Blackjack (Sunrise)",
+      "executable": "BJACK.EXE",
+      "versions": [
+        {
+          "md5": "9763f2824abf034a56045d6f03c4dcd2",
+          "version": "2.5"
+        }
+      ],
+      "command": "bjack.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-blackjack.ini"
+    },
+    {
+      "name": "Box Dice (Sunrise)",
+      "executable": "BOXDICE.EXE",
+      "versions": [
+        {
+          "md5": "d2430cd5b967264c69c2c1ea4038001a",
+          "version": "4.4"
+        }
+      ],
+      "command": "boxdice.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-boxdice.ini"
+    },
+    {
+      "name": "Box Poker (Sunrise)",
+      "executable": "BOXPOKER.EXE",
+      "versions": [
+        {
+          "md5": "67fa7113296da611bfef7f45599cc3b9",
+          "version": "6.0"
+        }
+      ],
+      "command": "boxpoker.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-boxpoker.ini"
+    },
+    {
+      "name": "Chain Reaction",
+      "executable": "CHREACT.EXE",
+      "versions": [
+        {
+          "md5": "6f9cb4200fd460a3790a3c3fd96335dd",
+          "version": "3.1"
+        }
+      ],
+      "command": "chreact.exe \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-chainreaction.ini"
+    },
+    {
+      "name": "Colonies",
+      "executable": "COLCFG.EXE",
+      "versions": [
+        {
+          "md5": "4cde33f5c11e83442e021394aca9cbd3",
+          "version": "3.5"
+        }
+      ],
+      "command": "colonies.exe NODE%#.CFG",
+      "cleanup": "del inuse.flg",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "Complete the game’s setup and node configuration before running it. Run COLONY35.EXE -d to install first Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-colonies.ini"
+    },
+    {
+      "name": "Concentration (Sunrise)",
+      "executable": "CONCENT.EXE",
+      "versions": [
+        {
+          "md5": "2065b75c5b4c4282b060b3a526c095df",
+          "version": "2.5"
+        }
+      ],
+      "command": "concent.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-concentration.ini"
+    },
+    {
+      "name": "Cribbage Squares",
+      "executable": "CRIBSQ.EXE",
+      "versions": [
+        {
+          "md5": "505a1c98e3f548944f8255ab4538b66d",
+          "version": "1.4"
+        }
+      ],
+      "command": "cribsq.exe CRIBSQ.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-cribbage.ini"
+    },
+    {
+      "name": "Cryptograms",
+      "executable": "CRYPTO.EXE",
+      "versions": [
+        {
+          "md5": "4733e09265727afc6a343d5f33e77bdb",
+          "version": "2.8"
+        }
+      ],
+      "command": "crypto.exe CRYPTO.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-crypto.ini"
+    },
+    {
+      "name": "Dominoes (Sunrise)",
+      "executable": "DOMINOES.EXE",
+      "versions": [
+        {
+          "md5": "c09582175e23b361fc0d0417bc3aa1ac",
+          "version": "3.9"
+        }
+      ],
+      "command": "dominoes.exe DOMINOES.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-dominoes.ini"
+    },
+    {
+      "name": "Gangland Wars",
+      "executable": "GANGLAND.EXE",
+      "versions": [
+        {
+          "md5": "9ceb950786cce8512597f35e95c69c5d",
+          "version": "3.7"
+        }
+      ],
+      "command": "gangland.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-ganglandwars.ini"
+    },
+    {
+      "name": "Groan Dice",
+      "executable": "GROAN.EXE",
+      "versions": [
+        {
+          "md5": "48ad0d25578c8488e7e41e2d60cbbc20",
+          "version": "3.1"
+        }
+      ],
+      "command": "groan.exe GROAN.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-groandice.ini"
+    },
+    {
+      "name": "Hackarama",
+      "executable": "HACKCFG.EXE",
+      "versions": [
+        {
+          "md5": "675e8ef8a76f601a458528fb0d8af339",
+          "version": "4.5"
+        }
+      ],
+      "command": "hackram.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-hackarama.ini"
+    },
+    {
+      "name": "Hexx Wars",
+      "executable": "HEXXWARS.EXE",
+      "versions": [
+        {
+          "md5": "cd322bdb91eafb12b4c767ba0eb549d0",
+          "version": "2.0"
+        }
+      ],
+      "command": "hexxwars.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-hexxwars.ini"
+    },
+    {
+      "name": "Hi-Lo (Sunrise)",
+      "executable": "HILO.EXE",
+      "versions": [
+        {
+          "md5": "0e948794c4151a6f6b49dab0c674b62c",
+          "version": "2.3"
+        }
+      ],
+      "command": "hilo.exe HILO.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-hilo.ini"
+    },
+    {
+      "name": "Hiroll Dice",
+      "executable": "HIROLL.EXE",
+      "versions": [
+        {
+          "md5": "9705ecc6d1bed2094e7e50f652db2b5d",
+          "version": "6.6"
+        }
+      ],
+      "command": "hiroll.exe HIROLL.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-hiroll.ini"
+    },
+    {
+      "name": "Keno (Sunrise)",
+      "executable": "KENO.EXE",
+      "versions": [
+        {
+          "md5": "b1005c2c87287640b9f1beea754820f9",
+          "version": "3.0"
+        }
+      ],
+      "command": "keno.exe KENO.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-keno.ini"
+    },
+    {
+      "name": "Ladders Dice",
+      "executable": "LADDERS.EXE",
+      "versions": [
+        {
+          "md5": "b68f1fdd4e3d6aa96165bea0d6c5b0e2",
+          "version": "5.2"
+        }
+      ],
+      "command": "ladders.exe LADDERS.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-laddersdice.ini"
+    },
+    {
+      "name": "Legends of Ole",
+      "executable": "LOO.EXE",
+      "versions": [
+        {
+          "md5": "964f7eff43e67f611ecf6eaae1b1cb8f",
+          "version": "2.1"
+        }
+      ],
+      "command": "loo.exe NODE%#.CFG",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-legendsofole.ini"
+    },
+    {
+      "name": "Letter Match",
+      "executable": "LMATCH.EXE",
+      "versions": [
+        {
+          "md5": "443bb7878f540e9e98a9ba3dd0eece8b",
+          "version": "2.5"
+        }
+      ],
+      "command": "lmatch.exe LMATCH.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-lettermatch.ini"
+    },
+    {
+      "name": "Lost in Space",
+      "executable": "LIS.EXE",
+      "versions": [
+        {
+          "md5": "bcd630c7b8075968f15eb946be06d9da",
+          "version": "2.6"
+        }
+      ],
+      "command": "lis.exe LIS%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-lostinspace.ini"
+    },
+    {
+      "name": "LOTTO Mania!",
+      "executable": "LOTTO.EXE",
+      "versions": [
+        {
+          "md5": "1493fee536bb804a5e18ea9297c9d701",
+          "version": "3.5"
+        }
+      ],
+      "command": "lotto.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-lottomania.ini"
+    },
+    {
+      "name": "Monte Carlo Solitaire",
+      "executable": "MONTE.EXE",
+      "versions": [
+        {
+          "md5": "3875c4c3d31b778de5aaafd118ee09ef",
+          "version": "5.4"
+        }
+      ],
+      "command": "monte.exe MONTE.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-montecarlo.ini"
+    },
+    {
+      "name": "Over Under Solitaire",
+      "executable": "OVERUNDR.EXE",
+      "versions": [
+        {
+          "md5": "ac3d0b388970840e0b8cd8f9e319358b",
+          "version": "5.3"
+        }
+      ],
+      "command": "overundr.exe OVERUNDR.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-overunder.ini"
+    },
+    {
+      "name": "Pentasim",
+      "executable": "PENTASIM.EXE",
+      "versions": [
+        {
+          "md5": "9457d3caab6b395a49b02b5b814ee82a",
+          "version": "2.5"
+        }
+      ],
+      "command": "pentasim.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-pentasim.ini"
+    },
+    {
+      "name": "Quest for Nora",
+      "executable": "QFN.EXE",
+      "versions": [
+        {
+          "md5": "fee2a85b233aa96c3aced895f7f47bdc",
+          "version": "7.5"
+        }
+      ],
+      "command": "qfn.exe QUEST%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-questfornora.ini"
+    },
+    {
+      "name": "Hotel Rescue",
+      "executable": "RESCUE.EXE",
+      "versions": [
+        {
+          "md5": "86ac3246bf1917e8a23abea26424b528",
+          "version": "3.6"
+        }
+      ],
+      "command": "rescue.exe RESCUE.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-rescue.ini"
+    },
+    {
+      "name": "Rockin Radio",
+      "executable": "RRADIO.EXE",
+      "versions": [
+        {
+          "md5": "d000aa8e4a4bd76e489d511b47f9edcc",
+          "version": "2.5"
+        }
+      ],
+      "command": "rradio.exe NODE%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-rockinradio.ini"
+    },
+    {
+      "name": "Rockland Trivia",
+      "executable": "ROCKCFG.EXE",
+      "versions": [
+        {
+          "md5": "542316eec8cbfc2e2f2c82e1e03784ae",
+          "version": "2.5"
+        }
+      ],
+      "command": "rockland.exe ROCKLAN%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-rocklandtrivia.ini"
+    },
+    {
+      "name": "Sky Cop",
+      "executable": "SKYCOP.EXE",
+      "versions": [
+        {
+          "md5": "f7aa9863e150e4905d9df25551b421c3",
+          "version": "2.2"
+        }
+      ],
+      "command": "skycop.exe \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-skycop.ini"
+    },
+    {
+      "name": "Word Stairway",
+      "executable": "STAIRWAY.EXE",
+      "versions": [
+        {
+          "md5": "c7d51e71efac53932861af42e1c9e956",
+          "version": "2.1"
+        }
+      ],
+      "command": "stairway.exe STAIRWAY.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-stairway.ini"
+    },
+    {
+      "name": "States",
+      "executable": "STATES.EXE",
+      "versions": [
+        {
+          "md5": "08c2bfe17ed72d99fceefa6f6e96882c",
+          "version": "3.1"
+        }
+      ],
+      "command": "states.exe STATES.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-states.ini"
+    },
+    {
+      "name": "Sweepstakes Dice",
+      "executable": "SWEEPS.EXE",
+      "versions": [
+        {
+          "md5": "aac2ac382b7c6217b3af101a1ccca290",
+          "version": "2.6"
+        }
+      ],
+      "command": "sweeps.exe SWEEPS.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-sweepstakes.ini"
+    },
+    {
+      "name": "Time Travel",
+      "executable": "TIME23.EXE",
+      "versions": [
+        {
+          "md5": "2be2cf6d16e1bb59fe1162b746abe705",
+          "version": "2.3"
+        }
+      ],
+      "command": "ttravel.exe TTRAVEL%#.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-timetravel.ini"
+    },
+    {
+      "name": "Triangle Solitaire",
+      "executable": "TRIANGLE.EXE",
+      "versions": [
+        {
+          "md5": "c1ae6aa49cb8e05376ef909372f00503",
+          "version": "4.5"
+        }
+      ],
+      "command": "triangle.exe TRIANGLE.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-triangle.ini"
+    },
+    {
+      "name": "Triple Yahtzee",
+      "executable": "YAHTZEE.EXE",
+      "versions": [
+        {
+          "md5": "97dd32427e8990b1177ece8ca40e4557",
+          "version": "1.7"
+        }
+      ],
+      "command": "yahtzee.exe YAHTZEE.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-tripleyahtzee.ini"
+    },
+    {
+      "name": "Trivia",
+      "executable": "TRIVIA.EXE",
+      "versions": [
+        {
+          "md5": "e0f934fe9317117abbe69eb4bb5ee2a2",
+          "version": "2.7"
+        }
+      ],
+      "command": "trivia.exe TRIVIA.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-trivia.ini"
+    },
+    {
+      "name": "Virtual Escape",
+      "executable": "VIRTUAL.EXE",
+      "versions": [
+        {
+          "md5": "6b8b2c62be730796c7c7cefe9975bcbc",
+          "version": "2.3"
+        }
+      ],
+      "command": "virtual.exe VIRTUAL.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-virtualescape.ini"
+    },
+    {
+      "name": "Wheel of Fortune (Sunrise)",
+      "executable": "WHEEL.EXE",
+      "versions": [
+        {
+          "md5": "a8a6067598c78336cc80e8d73b22d2e2",
+          "version": "6.7"
+        }
+      ],
+      "command": "wheel.exe WHEEL.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-wheeloffortune.ini"
+    },
+    {
+      "name": "Word Search (Sunrise)",
+      "executable": "SEARCH.EXE",
+      "versions": [
+        {
+          "md5": "0d1446d314e14944c72919cd4706f8ae",
+          "version": "4.4"
+        }
+      ],
+      "command": "search.exe SEARCH.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-wordsearch.ini"
+    },
+    {
+      "name": "Word Shuffle (Sunrise)",
+      "executable": "SHUFFLE.EXE",
+      "versions": [
+        {
+          "md5": "c8cce70d1c431c60140968e42b03404f",
+          "version": "3.4"
+        }
+      ],
+      "command": "shuffle.exe SHUFFLE.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-wordshuffle.ini"
+    },
+    {
+      "name": "Word War",
+      "executable": "WORDWAR.EXE",
+      "versions": [
+        {
+          "md5": "5b2fd6e609fc15a71d0d52d4aae8f585",
+          "version": "2.3"
+        }
+      ],
+      "command": "wordwar.exe WORDWAR.CFG /FD",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it. Prepare the game configuration file named in Command Line for each node.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-wordwar.ini"
+    },
+    {
+      "name": "Word Warp",
+      "executable": "WARPIBBS.EXE",
+      "versions": [
+        {
+          "md5": "65ab7f5dea1efe4d31e2b6d30dc7c36b",
+          "version": "3.1"
+        }
+      ],
+      "command": "wwarp.exe \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "Complete the game’s setup and node configuration before running it.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/sunrise-wordwarp.ini"
+    },
+    {
+      "name": "The Pit",
+      "executable": "pit.exe",
+      "versions": [
+        {
+          "md5": "42bae5f01ee9f0d23d541f1c95ca2ab5",
+          "version": "3.6"
+        }
+      ],
+      "command": "pit /NODE%#",
+      "cleanup": "",
+      "io": 3,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": true,
+      "notes": "",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/thepit.ini"
+    },
+    {
+      "name": "Warlords of the Balance",
+      "executable": "INSTALL.EXE",
+      "versions": [
+        {
+          "md5": "bbc09f57ee623d0ffe94b7c3bea189f0",
+          "version": "0.97e"
+        }
+      ],
+      "command": "warlord.bat \"%D\\DOOR.SYS\"",
+      "cleanup": "",
+      "io": 1,
+      "shell": true,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "Complete the game’s setup and node configuration before running it. Extract the zip files (*.PI~) Run wargen.exe Prepare the batch launcher named in Command Line. See the game’s instructions for scheduled maintenance.",
+      "source": "https://github.com/SynchronetBBS/sbbs/blob/987f0eacee31bfbcacac6b34035a9d890deb1fa2/xtrn/3rdp-install/warlordsofthebalance.ini"
+    },
+    {
+      "name": "The PIT 4.18",
+      "executable": "PIT.EXE",
+      "versions": [
+        {
+          "md5": "e3fae33054532c53aa2bf61d4440abab",
+          "version": "4.18"
+        }
+      ],
+      "command": "PIT.EXE /NODE=%# /PATH=\"%D\\.\"",
+      "cleanup": "",
+      "io": 3,
+      "shell": false,
+      "drop_file": 3,
+      "drop_location": 0,
+      "multiple": false,
+      "notes": "Use CONTROL.EXE to set up the game for FOSSIL and DOOR.SYS. Add each node you intend to use. Keep DOS4GW.EXE in the game folder.",
+      "source": "https://github.com/RealDeuce/ThePIT/releases/tag/v4.18"
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 #include "linux_web_doors.hpp"
 #include "../config_ui/door_command_line.hpp"
+#include "../config_ui/door_import.hpp"
 #include "sfx/application/rlogin.hpp"
+#include "sfx/platform/linux/private_files.hpp"
 #include <algorithm>
 #include <charconv>
 #include <climits>
@@ -35,19 +37,85 @@ Json door_catalog_page(const app::DoorCatalog& c,unsigned menu,std::string_view 
     std::sort(entries.begin(),entries.end(),[](const auto& a,const auto& b){return a.at("number")<b.at("number");});
     return {{"revision",std::to_string(c.revision)},{"operation",op},{"menu",menu},{"menus",menus},{"doors",doors},{"entries",entries}};
 }
-Json door_editor_page(const app::DoorCatalog& c,unsigned id,std::string_view op){
-    app::DoorDefinition d;if(id){const auto* saved=app::find_door(c,static_cast<app::DoorId>(id));require(saved&&id<=999);d=*saved;}else{d.kind=app::DoorExecutionKind::local;d.enabled=true;d.security_level=10;d.execution.level=10;}
+static Json door_editor_fields(const app::DoorDefinition& d, unsigned id) {
     const auto& p=d.program;const auto& r=d.rlogin;
     const auto command=d.kind==app::DoorExecutionKind::local?p.command_line:d.kind==app::DoorExecutionKind::telnet?sfx::config_ui::format_door_command(d.telnet):sfx::config_ui::format_door_command(r);
     Json entry={{"id",id},{"name",d.name},{"code",d.code},{"enabled",d.enabled},{"access",requirements(app::DoorRequirements{d.security_mode,d.security_level,d.sysop_only})},{"execution",requirements(d.execution)},
         {"command",command},{"startup_directory",p.startup_directory},{"cleanup_command",p.cleanup_command},{"program_type",static_cast<unsigned>(p.type)},{"io",static_cast<unsigned>(p.io)},{"command_shell",p.command_shell},{"binary_io",p.binary_io},{"drop_file",static_cast<unsigned>(p.drop_file)},{"drop_location",static_cast<unsigned>(p.drop_location)},{"doordrop_utf8",p.doordrop_utf8},
         {"allow_multiple",d.allow_multiple},{"automatic_event",static_cast<unsigned>(d.automatic_event)},{"event_only",d.event_only},{"authentication",static_cast<unsigned>(r.authentication)},{"caller_password",r.prompt_credential},{"salt",r.salt},{"banner",r.banner},{"password",""},{"pepper",""},{"clear_password",false},{"clear_pepper",false}};
-    return {{"revision",std::to_string(c.revision)},{"operation",op},{"entry",entry},{"saved_password",!r.protected_credential.empty()},{"saved_pepper",!r.protected_pepper.empty()}};
+    return entry;
 }
+
+static app::DoorDefinition new_door_draft() {
+    app::DoorDefinition draft;
+    draft.kind=app::DoorExecutionKind::local;
+    draft.enabled=true;
+    draft.security_level=10;
+    draft.execution.level=10;
+    return draft;
+}
+
+Json door_editor_page(const app::DoorCatalog& c,unsigned id,std::string_view op){
+    auto d=new_door_draft();
+    if(id){const auto* saved=app::find_door(c,static_cast<app::DoorId>(id));require(saved&&id<=999);d=*saved;}
+    return {{"revision",std::to_string(c.revision)},{"operation",op},{"entry",door_editor_fields(d,id)},
+        {"saved_password",!d.rlogin.protected_credential.empty()},{"saved_pepper",!d.rlogin.protected_pepper.empty()}};
+}
+
+std::filesystem::path door_import_directory(const std::filesystem::path& root,const std::filesystem::path& requested) {
+    require(!requested.empty());
+    auto path=(requested.is_absolute()?requested:root/requested).lexically_normal();
+    if (!path.has_filename() && path.has_relative_path()) path=path.parent_path();
+    const auto pinned=sfx::platform::linux_host::open_owned_directory(path,false);
+    return path;
+}
+
+const app::DoorDefinition* door_import_existing(const app::DoorCatalog& catalog,
+    const std::filesystem::path& root,const std::filesystem::path& directory) {
+    for (const auto& door:catalog.doors) {
+        if(door.kind!=app::DoorExecutionKind::local||door.program.startup_directory.empty())continue;
+        const auto path=std::filesystem::u8path(door.program.startup_directory);
+        std::error_code error;
+        if(std::filesystem::equivalent(directory,path.is_absolute()?path:root/path,error))return &door;
+    }
+    return nullptr;
+}
+
+Json door_import_page(const app::DoorCatalog& catalog,const std::filesystem::path& root,
+                      const Json& request,std::string_view op) {
+    keys(request,{"directory"});
+    const auto folder=door_import_directory(root,std::filesystem::u8path(text(request.at("directory"),4096)));
+    if(const auto* existing=door_import_existing(catalog,root,folder)){
+        auto placements=Json::array();
+        for(const auto& e:catalog.entries)
+            if(e.kind==app::DoorEntryKind::door&&e.target==existing->id)placements.push_back(placement(e));
+        return {{"existing",{{"id",existing->id},{"name",existing->name},{"placements",std::move(placements)}}}};
+    }
+
+    auto manual=new_door_draft();
+    manual.program.startup_directory=folder.u8string();
+    manual.name=folder.filename().u8string();
+    if(!app::valid_door_text(manual.name,64))manual.name="DOS Door";
+
+    const auto draft=[&](app::DoorDefinition settings){
+        settings.security_level=settings.execution.level=10;
+        settings.code=app::suggest_door_code(catalog,settings.name,app::next_unused_door_id(catalog).value_or(0));
+        return door_editor_fields(settings,0);
+    };
+    const auto match=sfx::config_ui::match_dos_door(root/"config"/"door-catalog.json",folder);
+    auto recipes=Json::array();
+    for(const auto& record:match.recipes)
+        recipes.push_back({{"label",record.label},{"notes",record.notes},{"entry",draft(record.settings)}});
+    Json result={{"revision",std::to_string(catalog.revision)},{"operation",op},{"detail",match.message},
+                 {"manual",draft(manual)},{"recipes",std::move(recipes)}};
+    if(match.settings)result["match"]=draft(*match.settings);
+    return result;
+}
+
 app::DoorConfigurationChange door_catalog_update(Json& value,const app::DoorCatalog& catalog,const DoorSecretProtector& protect){
     struct Wipe{Json& v;~Wipe(){wipe_secrets(v);}}wipe{value};
     keys(value,{"revision","operation","action","entry"});app::DoorConfigurationChange change;change.expected_revision=revision(value.at("revision"));require(change.expected_revision==catalog.revision);change.operation=operation(value.at("operation"));const auto action=text(value.at("action"),32);const auto& e=value.at("entry");
-    if(action=="door"){
+    if(action=="door"||action=="import_door"){
         keys(e,{"id","name","code","enabled","access","execution","command","startup_directory","cleanup_command","program_type","io","command_shell","drop_file","drop_location","doordrop_utf8","allow_multiple","automatic_event","event_only","authentication","caller_password","salt","banner","password","pepper","clear_password","clear_pepper"},"binary_io");
         const auto id=number(e.at("id"),0,999);change.action=app::DoorConfigurationAction::save_door;change.create_only=id==0;auto& d=change.door;
         if(id){const auto* saved=app::find_door(catalog,static_cast<app::DoorId>(id));require(saved!=nullptr);d=*saved;}else{const auto next=app::next_unused_door_id(catalog);require(next.has_value());d.id=*next;}
@@ -76,6 +144,18 @@ app::DoorConfigurationChange door_catalog_update(Json& value,const app::DoorCata
     }else if(action=="entry"){
         keys(e,{"placement","previous_number","source_menu","create","move","order"});change.action=app::DoorConfigurationAction::save_entry;change.entry=placement(e.at("placement"));change.previous_number=static_cast<std::uint8_t>(number(e.at("previous_number"),0,99));change.source_menu=static_cast<app::DoorMenuId>(number(e.at("source_menu"),0,999));change.create_only=flag(e.at("create"));change.move_entry=flag(e.at("move"));require(e.at("order").is_array()&&e.at("order").size()<=99);for(const auto& n:e.at("order"))change.order.push_back(static_cast<std::uint8_t>(number(n,1,99)));
         if(!change.create_only){const auto& prior=existing_entry(catalog,change.entry.menu,change.previous_number?change.previous_number:change.entry.number);require(prior.kind==change.entry.kind&&prior.target==change.entry.target);}
+    }else if(action=="renumber"){
+        keys(e,{"menu"});
+        const auto menu=number(e.at("menu"),0,999);
+        require(app::find_door_menu(catalog,static_cast<app::DoorMenuId>(menu))!=nullptr);
+        std::vector<const app::DoorMenuEntry*> entries;
+        for(const auto& entry:catalog.entries)if(entry.menu==menu)entries.push_back(&entry);
+        require(!entries.empty());
+        std::sort(entries.begin(),entries.end(),[](const auto* a,const auto* b){return a->number<b->number;});
+        change.action=app::DoorConfigurationAction::save_entry;
+        change.entry=*entries.front();
+        change.compact_numbers=true;
+        for(const auto* entry:entries)change.order.push_back(entry->number);
     }else if(action=="duplicate_door"||action=="duplicate_menu"){
         keys(e,{"id","name"});const auto id=number(e.at("id"),action=="duplicate_door"?1U:0U,999);const auto name=text(e.at("name"),64);
         if(action=="duplicate_door"){const auto* saved=app::find_door(catalog,static_cast<app::DoorId>(id));const auto next=app::next_unused_door_id(catalog);require(saved&&next);change.action=app::DoorConfigurationAction::save_door;change.create_only=true;change.door=*saved;change.door.id=*next;change.door.name=name;change.door.code=app::suggest_door_code(catalog,name,*next);change.door.enabled=false;}

@@ -21,6 +21,11 @@ file(SIZE "${SFX_STOCK_JXL_FILE}" SFX_STOCK_JXL_SIZE)
 file(SHA256 "${SFX_STOCK_JXL_FILE}" SFX_STOCK_JXL_HASH_LOWERCASE)
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," SFX_STOCK_JXL_BYTES "${SFX_STOCK_JXL_HEX}")
 string(TOUPPER "${SFX_STOCK_JXL_HASH_LOWERCASE}" SFX_STOCK_JXL_HASH)
+set(SFX_STOCK_DOOR_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Config/door-catalog.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SFX_STOCK_DOOR_CATALOG}")
+file(SIZE "${SFX_STOCK_DOOR_CATALOG}" SFX_STOCK_DOOR_CATALOG_SIZE)
+file(SHA256 "${SFX_STOCK_DOOR_CATALOG}" SFX_STOCK_DOOR_CATALOG_HASH)
+string(TOUPPER "${SFX_STOCK_DOOR_CATALOG_HASH}" SFX_STOCK_DOOR_CATALOG_HASH)
 configure_file(cmake/StockAnsiSpeed.hpp.in "${SFX_STOCK_CONFIG_INCLUDE}/sfx_stock_ansi_speed.hpp" @ONLY)
 
 set(CMAKE_C_STANDARD 99)
@@ -761,8 +766,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
     string(SHA256 SFX_DOS_SETUP_IDENTITY "${SFX_DOS_SETUP_HELPER_SHA256}:${SFX_DOS_SETUP_PROFILE_SHA256}")
     configure_file(cmake/LinuxDosSetupResources.hpp.in generated/linux/LinuxDosSetupResources.hpp @ONLY)
     target_include_directories(sfx_linux_web_forms PRIVATE "${CMAKE_BINARY_DIR}/generated/linux")
-    target_sources(sfx_linux_web_forms PRIVATE src/apps/runtime/linux_web_dos_setup.cpp)
-    target_link_libraries(sfx_linux_web_forms PRIVATE sfx_local_door_linux)
+    target_sources(sfx_linux_web_forms PRIVATE src/apps/runtime/linux_web_dos_setup.cpp src/apps/config_ui/door_import.cpp)
+    target_link_libraries(sfx_linux_web_forms PRIVATE sfx_local_door_linux OpenSSL::Crypto)
     sfx_configure_portable_target(sfx_linux_web_forms)
     if(BUILD_TESTING)
         add_executable(sfx_linux_web_forms_tests test/platform/linux_web_forms_tests.cpp)
@@ -1211,6 +1216,11 @@ if(WIN32)
     set_target_properties(SFXControlPanel PROPERTIES OUTPUT_NAME "SFXControlPanel")
     sfx_configure_win32_product(SFXControlPanel)
 
+    add_library(sfx_door_import_win32 STATIC src/apps/config_ui/door_import.cpp)
+    target_include_directories(sfx_door_import_win32 PRIVATE third_party/nlohmann-json/3.12.0/include)
+    target_link_libraries(sfx_door_import_win32 PRIVATE sfx_application bcrypt)
+    sfx_configure_win32_product(sfx_door_import_win32)
+
     add_executable(SFXConfig WIN32
         src/apps/config_ui/main.cpp
         src/apps/config_ui/door_bulletin_window.cpp
@@ -1220,7 +1230,7 @@ if(WIN32)
     target_include_directories(SFXConfig PRIVATE src/apps/config_ui)
     target_link_libraries(SFXConfig PRIVATE
         sfx_alpha_win32 sfx_desktop_theme_win32 sfx_platform_win32_phase3a sfx_platform_win32_display sfx::archive sfx_account_administration_win32
-        sfx_clamav_component_win32 comctl32 comdlg32 shell32 advapi32 ole32 uuid)
+        sfx_clamav_component_win32 sfx_door_import_win32 comctl32 comdlg32 shell32 advapi32 ole32 uuid)
     if(SFX_ALPHA_TEST_AUTOMATION)
         target_compile_definitions(SFXConfig PRIVATE SFX_ALPHA_TEST_AUTOMATION=1)
     endif()
@@ -1352,7 +1362,7 @@ if(WIN32)
             "-DOUTPUT_DIRECTORY=${SFX_SETUP_PAYLOAD}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateSetupPayload.cmake"
         DEPENDS SFXControlPanel SFXRuntime SFXZip SFXUnzip SFXConfig SFXFileManager SFXMaintenance SFXDOSHost "${SFX_DOS_LAUNCHER}" "${SFX_DOS_DRIVER}" distribution/sfxexec.ini SFXMessageHelper SFXPacketHelper SFXFileHelper cmake/GenerateSetupPayload.cmake distribution/Display/bg-prelog.ans
-            distribution/Config/ansi-speed.ini distribution/Config/jxl.ini distribution/stock-menu-manifest.json ${SFX_STOCK_MENU_ASSETS}
+            distribution/Config/ansi-speed.ini distribution/Config/jxl.ini distribution/Config/door-catalog.json distribution/stock-menu-manifest.json ${SFX_STOCK_MENU_ASSETS}
             cmake/GenerateStarterDoors.cmake cmake/GenerateSysopDocs.cmake ${SFX_SYSOP_DOCS}
             distribution/ThirdParty/manifest.json distribution/windows/THIRD_PARTY.txt ${SFX_CORE_NOTICE_INPUTS}
             distribution/windows/sysop-docs-manifest.json
@@ -2912,7 +2922,7 @@ if(BUILD_TESTING)
         add_executable(sfx_ftn_ui_tests test/platform/ftn_ui_tests.cpp
             src/apps/config_ui/config_ui.rc src/apps/config_ui/config_ui.manifest)
         target_include_directories(sfx_ftn_ui_tests PRIVATE src/apps/config_ui)
-        target_link_libraries(sfx_ftn_ui_tests PRIVATE sfx_ftn_download_win32 sfx_clamav_component_win32 sfx_alpha_win32 sfx_desktop_theme_win32 sfx_account_administration_win32
+        target_link_libraries(sfx_ftn_ui_tests PRIVATE sfx_ftn_download_win32 sfx_clamav_component_win32 sfx_door_import_win32 sfx_alpha_win32 sfx_desktop_theme_win32 sfx_account_administration_win32
             sfx_platform_win32_phase3a sfx_platform_win32_display sfx::archive comctl32 comdlg32 shell32 advapi32 ole32 uuid)
         sfx_configure_test_executable(sfx_ftn_ui_tests)
         add_executable(sfx_owner_ftn_save_tests test/platform/owner_ftn_save_tests.cpp
@@ -3452,10 +3462,10 @@ if(BUILD_TESTING)
         target_link_libraries(sfx_ftn_fileman_tests PRIVATE sfx_file_manager_widgets_win32 sfx_platform_win32_phase3a bcrypt)
         sfx_configure_test_executable(sfx_ftn_fileman_tests)
         add_executable(sfx_door_config_tests test/platform/door_config_tests.cpp
-            src/apps/config_ui/config_ui.rc src/apps/config_ui/config_ui.manifest)
+            src/apps/config_ui/door_bulletin_window.cpp src/apps/config_ui/config_ui.rc src/apps/config_ui/config_ui.manifest)
         target_include_directories(sfx_door_config_tests PRIVATE src/apps/config_ui)
         target_link_libraries(sfx_door_config_tests PRIVATE sfx_alpha_win32 sfx_desktop_theme_win32 sfx_account_administration_win32
-            sfx_platform_win32_phase3a sfx_platform_win32_display sfx::archive comctl32 comdlg32 shell32 advapi32 ole32 uuid)
+            sfx_platform_win32_phase3a sfx_platform_win32_display sfx_file_manager_widgets_win32 sfx::archive comctl32 comdlg32 shell32 advapi32 ole32 uuid)
         sfx_configure_test_executable(sfx_door_config_tests)
         add_executable(sfx_owner_scroll_tests test/platform/config_scroll_owner.cpp
             src/apps/config_ui/config_ui.rc src/apps/config_ui/config_ui.manifest)
@@ -3613,9 +3623,9 @@ if(WIN32)
             sfx_clamav_https(${_sfx_setup_target})
         endif()
     endforeach()
-    foreach(_sfx_config_review sfx_config_theme_review sfx_section9_config_model_tests sfx_door_config_tests sfx_section8c_config_review sfx_chat_ui_tests sfx_clamav_noav_config_tests sfx_door_round2_tests sfx_door_round3_tests sfx_door_actions_tests sfx_owner_scroll_tests)
+    foreach(_sfx_config_review sfx_config_theme_review sfx_section9_config_model_tests sfx_door_config_tests sfx_section8c_config_review sfx_chat_ui_tests sfx_clamav_noav_config_tests sfx_door_round2_tests sfx_door_round3_tests sfx_door_actions_tests sfx_owner_scroll_tests sfx_beta12_config_async_tests sfx_rc8_config_tests)
         if(TARGET ${_sfx_config_review})
-            target_link_libraries(${_sfx_config_review} PRIVATE sfx_clamav_component_win32 sfx_ftn_download_win32)
+            target_link_libraries(${_sfx_config_review} PRIVATE sfx_clamav_component_win32 sfx_ftn_download_win32 sfx_door_import_win32)
         endif()
     endforeach()
 endif()

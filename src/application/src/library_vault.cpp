@@ -328,13 +328,26 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                     const FileNavigation navigation{current!=entries.begin() && !(current-1)->directory,
                                                     current+1!=entries.end()};
                     std::optional<ViewExit> result;
+                    const auto companion_name = [&](const char* suffix) {
+                        auto preferred = current->name;
+                        preferred.replace_extension(suffix);
+                        const auto stem = current->name.stem();
+                        const auto match = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
+                            return !entry.directory && entry.name.stem() == stem && extension(entry.name) == suffix;
+                        });
+                        if (match == entries.end()) return preferred;
+                        const auto exact = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
+                            return !entry.directory && entry.name == preferred;
+                        });
+                        return exact == entries.end() ? match->name : preferred;
+                    };
                     if(ports.vault_igs && (ext==".ans" || ext==".ig")) {
-                        auto companion=current->name;companion.replace_extension(".ig");
+                        const auto companion=ext==".ig"?current->name:companion_name(".ig");
                         if(const auto igs=dir->read(companion,32768))result=view_igs(screen,companion.u8string(),*igs,navigation);
                     }
                     if(!result) {
                         auto fallback=*current;
-                        if(ext==".ig" && screen.ansi)fallback.name.replace_extension(".ans");
+                        if(ext==".ig" && screen.ansi)fallback.name=companion_name(".ans");
                         auto bytes=dir->read(fallback.name,limit);
                         if(!bytes && ext==".ig") {fallback=*current;bytes=std::string{};}
                         if(!bytes) {notice="File unavailable.";break;}

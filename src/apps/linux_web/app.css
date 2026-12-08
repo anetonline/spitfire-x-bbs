@@ -52,6 +52,9 @@ nav .help-menu button,nav .help-menu a{background:#292929;border:1px solid #666;
 nav .help-menu[open] button,nav .help-menu[open] a{position:absolute;z-index:5;left:0;min-width:235px}
 nav .help-menu[open] a{top:96px}
 @media(max-width:760px){#panel .panel-grid{grid-template-columns:1fr}nav{flex-wrap:wrap;height:auto}#panel .node{grid-template-columns:auto minmax(0,1fr) auto}}
+.door-renumber-preview{max-height:min(45vh,22rem);overflow:auto;padding-left:24px}
+.door-renumber-preview li{padding:3px 0}
+#door-task-dialog select{width:100%}
 .door-bulletins-dialog{color:inherit;background:#202020;border:1px solid #777;border-radius:6px;width:min(1100px,94vw);max-width:min(1100px,94vw);max-height:92vh;overflow:auto;padding:20px}
 .door-bulletins-dialog::backdrop{background:#000a}
 .door-bulletins-dialog h2{flex:1;margin:0}

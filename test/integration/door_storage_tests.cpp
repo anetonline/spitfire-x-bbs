@@ -109,6 +109,38 @@ int main(int argc,char** argv){try{
     prepare();change.door=*app::find_door(*c.value,900);change.door.rlogin.host="completed.example.invalid";
     check(db.change_door_configuration(owner,change).succeeded(),"configure the same saved slot later");
     c=db.door_configuration(owner);check(app::door_accessible(*app::find_door(*c.value,900),{999,999}),"completed slot becomes eligible without changing identity or placement");
+    const auto original = *db.door_configuration(owner).value;
+    std::vector<app::DoorMenuEntry> root_rows;
+    for (const auto& entry : original.entries)
+        if (entry.menu == 0) root_rows.push_back(entry);
+    check(root_rows.size() > 1 && root_rows.back().number == 97, "gapped menu fixture ready");
+    prepare();
+    change.action = app::DoorConfigurationAction::save_entry;
+    change.entry = root_rows.front();
+    change.compact_numbers = true;
+    for (const auto& e : root_rows) change.order.push_back(e.number);
+    const auto compact_wire = app::encode_door_configuration_change(change);
+    const auto compact = app::decode_door_configuration_change(compact_wire);
+    check(compact && compact->compact_numbers && compact->order == change.order, "renumber IPC roundtrip");
+    const auto saved = db.change_door_configuration(owner, *compact);
+    check(saved && saved.value && saved.value->revision == original.revision + 1, "whole menu saved in a single revision");
+    const auto after = *db.door_configuration(owner).value;
+    std::size_t at = 0;
+    for (const auto& entry : after.entries) {
+        if (entry.menu != 0) continue;
+        const auto& old = root_rows.at(at++);
+        check(entry.number == at && entry.kind == old.kind && entry.target == old.target &&
+              entry.title == old.title && entry.description == old.description, "renumber retains saved entry data");
+    }
+    check(at == root_rows.size(), "all entries committed");
+    const auto replayed = db.change_door_configuration(owner, *compact);
+    check(replayed && replayed.value->replayed && replayed.value->revision == after.revision,
+          "renumber can replay the exact receipt without a new revision");
+    auto stale = *compact;
+    stale.operation = id(operation++);
+    check(!db.change_door_configuration(owner, stale) &&
+          app::encode_door_catalog(*db.door_configuration(owner).value) == app::encode_door_catalog(after),
+          "stale renumber does not change any caller numbers");
     const auto before=app::encode_door_catalog(*db.door_configuration(owner).value);check(db.shutdown().succeeded()&&db.start().succeeded(),"normal restart keeps accepted Sysop Door configuration");
     check(app::encode_door_catalog(*db.door_configuration(owner).value)==before,"every catalog/protected field byte survives upgrade reentry");check(db.shutdown().succeeded(),"normal final shutdown");
     check(scalar(file,"SELECT count(*) FROM pragma_foreign_key_check")==0,"final FK check clean");std::cout<<"PASS "<<checks<<" Door SQLite/IPC checks\n";return 0;
