@@ -73,6 +73,7 @@
 #include "sfx/platform/win32/storage_dacl_policy.hpp"
 #include "alpha_trusted_displays.hpp"
 #include "igs_runtime.hpp"
+#include <variant>
 
 #include <windows.h>
 
@@ -1175,9 +1176,9 @@ public:
             (void)ending.present_display({"caller.sfasleep",&program,{false,24}});
         }
 
-        struct IgsDisplay {
+        struct SessionArtwork {
             std::string name;
-            IgsArtwork artwork;
+            std::variant<IgsArtwork,BigArtwork> artwork;
             std::optional<std::int64_t> modified;
         };
 
@@ -1185,43 +1186,60 @@ public:
             return owner.database_path.parent_path().parent_path()/"Display";
         }
 
-        std::optional<IgsDisplay> read_igs(application::ITrustedDisplayAssetReader& reader,std::string filename) {
+        std::optional<SessionArtwork> read_artwork(application::ITrustedDisplayAssetReader& reader,std::string filename) {
             using namespace application;
-            const auto file=reader.read_asset(filename,32768);
+            const bool big=igs_stream->big_preferred();
+            if(big)filename.replace(filename.size()-3,3,".BIG");
+            const auto file=reader.read_asset(filename,big?big_artwork_limit:32768);
             const auto warn=[&](std::string reason) {
-                owner.journal->problem(AttentionKind::igs_artwork_invalid,filename,std::move(reason),
+                owner.journal->problem(big?AttentionKind::big_artwork_invalid:AttentionKind::igs_artwork_invalid,
+                    filename,std::move(reason),
                     static_cast<std::uint64_t>(file.modified_utc_100ns.value_or(0)));
             };
             if (file.code==TrustedDisplayAssetReadCode::invalid)warn("unreadable_or_oversized_asset");
             if (file.code!=TrustedDisplayAssetReadCode::available)return {};
-            auto art=igs_visual_commands(file.bytes);
-            if (!art){warn("invalid_or_out_of_bounds_igs_commands");return {};}
-            return IgsDisplay{std::move(filename),std::move(*art),file.modified_utc_100ns};
+            if(big) {
+                if(auto art=big_visual_commands(file.bytes))
+                    return SessionArtwork{std::move(filename),std::move(*art),file.modified_utc_100ns};
+            } else {
+                if(auto art=igs_visual_commands(file.bytes))
+                    return SessionArtwork{std::move(filename),std::move(*art),file.modified_utc_100ns};
+            }
+            warn(big?"invalid_or_out_of_bounds_big_commands":"invalid_or_out_of_bounds_igs_commands");
+            return {};
         }
 
-        std::optional<IgsDisplay> select_igs(application::ITrustedDisplayAssetReader& reader,
+        std::optional<SessionArtwork> select_igs(application::ITrustedDisplayAssetReader& reader,
             const application::TrustedDisplaySelectionRequest& selection) {
             using namespace application;
-            if (!igs_stream || !igs_stream->preferred())return {};
+            if (!igs_stream || !igs_stream->artwork_preferred())return {};
             const auto names=trusted_igs_display_names(selection);
             if (names.generic.empty())return {};
             if(!names.exact.empty()) {
-                if(auto exact=read_igs(reader,names.exact))return exact;
+                if(auto exact=read_artwork(reader,names.exact))return exact;
                 TrustedDisplaySelector selector(reader);
                 const auto existing=selector.select(selection);
                 if(existing.available() && existing.program->exact_security_match)return {};
             }
-            return read_igs(reader,names.generic);
+            return read_artwork(reader,names.generic);
+        }
+
+        std::optional<bool> show_artwork(const SessionArtwork& selected,
+            const std::vector<std::string>& footer,std::optional<unsigned> igs_effect={}) {
+            if(const auto* big=std::get_if<BigArtwork>(&selected.artwork))
+                return igs_stream->screen(*big,footer,selected.name);
+            return igs_stream->screen(std::get<IgsArtwork>(selected.artwork),footer,selected.name,igs_effect);
         }
 
         std::optional<bool> show_igs(const application::TrustedDisplaySelectionRequest& selection,
             const std::vector<std::string>& footer) {
             using namespace application;
-            if (!igs_stream || !igs_stream->preferred() || selection.graphics!=GraphicsMode::ansi)return {};
+            if (!igs_stream || !igs_stream->artwork_preferred() || selection.graphics!=GraphicsMode::ansi)return {};
             const auto reader=open_native_display_reader(igs_display_root());
             if(!reader)return {};
             const auto selected=select_igs(*reader,selection);
             if(!selected)return {};
+            if(std::holds_alternative<BigArtwork>(selected->artwork))return show_artwork(*selected,footer);
             const auto cue=reader->read_asset(selected->name.substr(0,selected->name.size()-3)+".SND",64);
             std::optional<unsigned> effect;
             if (cue.code==TrustedDisplayAssetReadCode::available) {
@@ -1229,7 +1247,7 @@ public:
                 if(end!=cue.bytes.npos)effect=igs_number(std::string_view(cue.bytes).substr(0,end+1));
                 if(effect && *effect>19)effect.reset();
             }
-            return igs_stream->screen(selected->artwork,footer,selected->name,effect);
+            return show_artwork(*selected,footer,effect);
         }
 
         std::optional<bool> present_igs_page(const application::TrustedDisplaySelectionRequest& selection,
@@ -1243,7 +1261,7 @@ public:
         std::optional<bool> show_igs_menu(const application::TrustedDisplaySelectionRequest& selection,
             const std::vector<application::MenuTextRow>& rows) {
             using namespace application;
-            if (!igs_stream || !igs_stream->preferred() || selection.graphics!=GraphicsMode::ansi)return {};
+            if (!igs_stream || !igs_stream->artwork_preferred() || selection.graphics!=GraphicsMode::ansi)return {};
             std::vector<std::string> footer;
             for (const auto& row:rows) {
                 if (row.role==MenuTextRole::heading || row.role==MenuTextRole::command || row.text.empty())continue;
@@ -1575,12 +1593,12 @@ public:
             };
             ports.write=[&](std::string_view bytes) {return refresh() && write_all(stream,bytes);};
             ports.show_igs_menu=[&](const auto& request,const auto& rows)->std::optional<bool>{
-                if (!igs_stream || !igs_stream->preferred())return {};
+                if (!igs_stream || !igs_stream->artwork_preferred())return {};
                 if(!refresh())return false;
                 return show_igs_menu(request,rows);
             };
             ports.inspect_igs=[&](const auto& request)->std::optional<IgsDisplayInfo>{
-                if(!igs_stream || !igs_stream->preferred() || request.graphics!=GraphicsMode::ansi)return {};
+                if(!igs_stream || !igs_stream->artwork_preferred() || request.graphics!=GraphicsMode::ansi)return {};
                 const auto reader=open_native_display_reader(igs_display_root());
                 if(reader)if(const auto art=select_igs(*reader,request))return IgsDisplayInfo{art->modified};
                 return {};
@@ -1603,6 +1621,16 @@ public:
                 const auto art=igs_visual_commands(bytes);
                 if(!art)return {};
                 return igs_stream->screen(*art,{std::string(footer)},file,{});
+            };
+            ports.vault_big=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+                if(!igs_stream || !igs_stream->big_preferred() || !refresh())return {};
+                const auto art=big_visual_commands(bytes);
+                if(!art) {
+                    owner.journal->problem(AttentionKind::big_artwork_invalid,std::string(file),
+                        "invalid_or_out_of_bounds_big_commands");
+                    return {};
+                }
+                return igs_stream->screen(*art,{std::string(footer)},file,true);
             };
             ports.login_thoughts_file=[&]() -> std::string {
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
@@ -1630,7 +1658,7 @@ public:
                 if(!afk_music())return std::optional<MenuInput>{};
                 MenuDelimiterStream menu_stream(stream,terminal,decoder);
                 const auto echo_input=[&](std::string_view echo) {
-                    if(!igs_stream || !igs_stream->active())return write_all(menu_stream,echo);
+                    if(!igs_stream || !igs_stream->artwork_active())return write_all(menu_stream,echo);
                     if (const auto end=echo.find_first_of("\r\n");end!=echo.npos)echo=echo.substr(0,end);
                     return igs_stream->echo(echo);
                 };
@@ -1667,16 +1695,17 @@ public:
                 if(action>=MenuAction::message_change && action<=MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
                 if(action>=MenuAction::qwk_download && action<=MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
                 if(action==MenuAction::graphics) {
-                    const auto selected=igs_stream->preferred()?"IGS":
+                    const auto selected=igs_stream->big_preferred()?"BIG":igs_stream->preferred()?"IGS":
                         ready->graphics==GraphicsMode::ascii?"ASCII":"ANSI";
                     const auto choice=terminal.read_key({"menu.graphics",
                         "\r\nSelected for this call: "+std::string(selected)+
-                        "\r\n[A] ANSI  [B] ASCII  [C] IGS  [Q] Back\r\nGraphics: ",
-                        {'A','a','B','b','C','c','Q','q'},'Q'});
+                        "\r\n[A] ANSI  [B] ASCII  [C] IGS  [D] BIG  [Q] Back\r\nGraphics: ",
+                        {'A','a','B','b','C','c','D','d','Q','q'},'Q'});
                     if(!choice.has_key())return std::nullopt;
                     const auto key=*choice.key;
                     if (key=='Q' || key=='q')return std::string{};
                     igs_stream->choose(key=='C' || key=='c');
+                    if(key=='D' || key=='d')igs_stream->choose_big();
                     ready->graphics=key=='B' || key=='b'?GraphicsMode::ascii:GraphicsMode::ansi;
                     return std::string{};
                 }
@@ -1857,7 +1886,8 @@ public:
                 if (ssh) static_cast<AlphaSshStream&>(stream).enable_menu_polling();
                 else static_cast<AlphaTelnetStream&>(stream).enable_menu_polling();
                 igs_stream=std::make_unique<IgsRuntimeStream>(stream);
-                alpha_displays.preferred_igs=[&]{return igs_stream->preferred();};
+                alpha_displays.preferred_igs=[&]{return igs_stream->artwork_preferred();};
+                alpha_displays.preferred_page_budget=[&]{return igs_stream->big_preferred()?big_welcome_budget:32768U;};
                 alpha_displays.show_igs_page=[&](const auto& request,bool acknowledge) {
                     return show_igs(request,acknowledge?std::vector<std::string>{"Press <ENTER> to continue."}:
                         std::vector<std::string>{});
@@ -1896,6 +1926,7 @@ public:
                 terminal_options.caller_text_color=&caller_text_color;
                 terminal_options.effective_style=&login_text_style;
                 terminal_options.igs_choice=[&](bool requested){igs_stream->choose(requested);};
+                terminal_options.big_choice=[&]{igs_stream->choose_big();};
                 {
                     std::lock_guard<std::mutex> lock(owner.state_mutex);
                     terminal_options.text_color=owner.configuration.menus.text_color;

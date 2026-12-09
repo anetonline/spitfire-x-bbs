@@ -291,7 +291,7 @@ bool valid_igs_display_name(const std::string_view filename) noexcept {
     if (dot==filename.npos || dot>12)return false;
     const auto base=filename.substr(0,dot);
     const auto extension=filename.substr(dot);
-    return (extension==".IG" || extension==".SND") && all_basename_characters(base) &&
+    return (extension==".IG" || extension==".SND" || extension==".BIG") && all_basename_characters(base) &&
         std::none_of(kReservedDeviceBasenames.begin(),kReservedDeviceBasenames.end(),
             [base](std::string_view reserved){return ascii_case_equal(base,reserved);});
 }

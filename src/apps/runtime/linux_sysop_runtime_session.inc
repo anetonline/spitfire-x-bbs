@@ -33,7 +33,7 @@ const auto sysop_menu=[&]() -> std::optional<std::string> {
     };
     sp.igs_artwork=[&](bool hotkeys)->std::optional<bool>{
         if(!authorized())return false;
-        if(!igs.stream().preferred())return {};
+        if(!igs.stream().artwork_preferred())return {};
         const auto snapshot=ports.snapshot();if(!snapshot)return false;
         TrustedDisplaySelectionRequest request;request.identity=TrustedDisplayIdentity::menu_sysop;request.graphics=ready.graphics;request.authenticated_security_level=snapshot->access.security_level;request.context=snapshot->context;
         if(!hotkeys)return igs.present_igs_page(request,terminal,true);

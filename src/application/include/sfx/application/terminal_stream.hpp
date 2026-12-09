@@ -51,6 +51,7 @@ struct StreamCallerTerminalOptions {
     // notice. It grants no identity or ANSI capability before the choice.
     TerminalTextStyle* effective_style{nullptr};
     std::function<void(bool)> igs_choice{};
+    std::function<void()> big_choice{};
 };
 
 bool valid_interactive_stream_read_result(
@@ -119,6 +120,8 @@ public:
     bool supports_jxl() override;
     bool offers_igs_choice() const noexcept override { return static_cast<bool>(options_.igs_choice); }
     void choose_igs(bool selected) override { if (options_.igs_choice) options_.igs_choice(selected); }
+    bool offers_big_choice() const noexcept override { return static_cast<bool>(options_.big_choice); }
+    void choose_big() override { if (options_.big_choice) options_.big_choice(); }
     InteractiveStreamReadResult take_buffered_input(std::size_t maximum);
 
 private:

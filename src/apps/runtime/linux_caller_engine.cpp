@@ -363,8 +363,8 @@ public:
             core::Session session("linux-"+std::to_string(assignment->identity().generation),*core::NodeNumber::create(assignment->identity().node),
                 {ssh?core::TransportKind::ssh:core::TransportKind::telnet,source,{},""});
             AlphaTrustedDisplays displays(root);
-            UnixIgsDisplays igs(root/"display",[&](const auto& file,std::string reason,std::uint64_t revision){
-                journal->problem(app::AttentionKind::igs_artwork_invalid,file,std::move(reason),revision);
+            UnixIgsDisplays igs(root/"display",[&](app::AttentionKind kind,const auto& file,std::string reason,std::uint64_t revision){
+                journal->problem(kind,file,std::move(reason),revision);
             });
             app::Phase3aPrivateCompositionDependencies dependencies{database(),*credentials,database(),database(),database(),database(),admission,database(),
                 displays,*rates,*local,statistics,*local,clock,store.identifiers(),caller.get(),assignment->cleanup_health,&durable->new_names(),
@@ -561,7 +561,11 @@ public:
         };
         ports.vault_igs=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
             if(!caller.tick())return false;
-            return igs.vault(file,bytes,footer);
+            return igs.vault_igs(file,bytes,footer);
+        };
+        ports.vault_big=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+            if(!caller.tick())return false;
+            return igs.vault_big(file,bytes,footer);
         };
         ports.jxl_cache_directory=root/"work";
         ports.jxl_configuration=root/"config"/"jxl.ini";
@@ -625,7 +629,7 @@ public:
                     const auto decoded=decoder.feed(byte,igs.stream().active());
                     const auto after=std::string(decoder.pending_text());
                     auto echo=app::menu_input_echo(byte,before,decoded,after);
-                    if(igs.stream().active()){
+                    if(igs.stream().artwork_active()){
                         if(const auto end=echo.find_first_of("\r\n");end!=echo.npos)echo.resize(end);
                         if(!echo.empty()&&!igs.stream().echo(echo))return std::nullopt;
                     }else if(!echo.empty()&&!write_all(guarded,echo))return std::nullopt;
@@ -649,15 +653,16 @@ public:
             if(action>=app::MenuAction::qwk_download&&action<=app::MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
             if(action>=app::MenuAction::message_change&&action<=app::MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
             if(action==app::MenuAction::graphics){
-                const auto selected=igs.stream().preferred()?"IGS":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
+                const auto selected=igs.stream().big_preferred()?"BIG":igs.stream().preferred()?"IGS":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
                 const auto choice=terminal.read_key({"menu.graphics",
                     "\r\nSelected for this call: "+std::string(selected)+
-                    "\r\n[A] ANSI  [B] ASCII  [C] IGS  [Q] Back\r\nGraphics: ",
-                    {'A','a','B','b','C','c','Q','q'},'Q'});
+                    "\r\n[A] ANSI  [B] ASCII  [C] IGS  [D] BIG  [Q] Back\r\nGraphics: ",
+                    {'A','a','B','b','C','c','D','d','Q','q'},'Q'});
                 if(!choice.has_key())return {};
                 const auto key=*choice.key;
                 if(key=='Q'||key=='q')return std::string{};
                 igs.stream().choose(key=='C'||key=='c');
+                if(key=='D'||key=='d')igs.stream().choose_big();
                 ready.graphics=key=='B'||key=='b'?app::GraphicsMode::ascii:app::GraphicsMode::ansi;
                 return std::string{};
             }

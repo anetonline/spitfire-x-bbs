@@ -1367,7 +1367,7 @@ if(WIN32)
             distribution/ThirdParty/manifest.json distribution/windows/THIRD_PARTY.txt ${SFX_CORE_NOTICE_INPUTS}
             distribution/windows/sysop-docs-manifest.json
             distribution/windows/README.txt src/apps/product_version.h
-            doors/door-workshop/outputs/SFXGuess-a-Number-1.0.1-Win32-Win7-test-r1.zip
+            doors/door-workshop/outputs/SFXGuess-a-Number-BIG-b22-Windows-x86.zip
             doors/door-workshop/outputs/newswire-x-rss/0.1.0-rc1/NewsWire-X-RSS-0.1.0-rc1-Win32-install-ca20261105-r1.zip
         VERBATIM)
     add_executable(SFXSetup WIN32

@@ -6,7 +6,7 @@
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "9C30462EB638144D2CE65D1185346B69C13F9C7028C9A0CA1489D759EBF51049"
+      "sha256": "3C6F50FD7EBF0C279BBCEEED44E61AF377E121033B64B2A4D33BC3C389B36BD1"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -26,7 +26,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "A9908B236A9382F48494A3838390A88222738DA2E5B49B3DD6CBBFCBDA3F821A"
+      "sha256": "40AED27C833A2CD06FDBE2D0CB134A952E5E2A78FDBD36AFE926873D2FE1E145"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -34,7 +34,7 @@
     },
     {
       "path": "docs/sysop/doors.html",
-      "sha256": "34C5891111749C0B162DE31E68CA3BC0EE2CC12D16978C33A4750E83C5D8F514"
+      "sha256": "D3403E93E49788DB3490238BCFF889DCB0C1A40767C9334A13A5AAA50E6DECF7"
     },
     {
       "path": "docs/sysop/external-binkd-profile.html",

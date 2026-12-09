@@ -82,10 +82,10 @@ chat_ports.accepted_key=[&](bool cr){terminal.finish_editor_key(cr);};
 chat_ports.emotes=[&]{const auto text=chat_asset("chat-emote.txt");return text?parse_chat_emotes(*text):std::vector<ChatEmote>{};};
 chat_ports.private_art=[&](bool ansi){return chat_asset(ansi?"pchat.ans":"pchat.asc");};
 chat_ports.private_igs=[&]()->std::optional<bool>{
-    if(!igs_stream || !igs_stream->preferred() || ready->graphics!=GraphicsMode::ansi)return {};
+    if(!igs_stream || !igs_stream->artwork_preferred() || ready->graphics!=GraphicsMode::ansi)return {};
     if(!chat_refresh())return false;
-    if(const auto reader=open_native_display_reader(igs_display_root()))if(const auto art=read_igs(*reader,"PCHAT.IG")) {
-        const auto shown=igs_stream->screen(art->artwork,{"Press <ENTER> to continue."},art->name,{});
+    if(const auto reader=open_native_display_reader(igs_display_root()))if(const auto art=read_artwork(*reader,"PCHAT.IG")) {
+        const auto shown=show_artwork(*art,{"Press <ENTER> to continue."});
         if(shown && *shown)return terminal.pause({"chat.igs.continue"})==TerminalOutcome::completed;
         return shown;
     }
