@@ -200,8 +200,14 @@ std::optional<std::string> render_attention_journal(const AttentionRecord& recor
         if (record.identity!=AttentionIdentity::none || record.resource.empty() || !printable(record.resource,160)) return {};
         kind="EXTERNAL_EVENT"; explanation="Review the event in Events or Live Logs."; break;
     case AttentionKind::igs_artwork_invalid:
+    case AttentionKind::big_artwork_invalid:
         if(record.identity!=AttentionIdentity::none||record.resource.empty()||!printable(record.resource,160))return {};
-        kind="IGS_ARTWORK_INVALID";explanation="IGS artwork skipped; check the display file.";break;
+        if(record.kind==AttentionKind::big_artwork_invalid) {
+            kind="BIG_ARTWORK_INVALID";explanation="BIG artwork skipped; check the display file.";
+        } else {
+            kind="IGS_ARTWORK_INVALID";explanation="IGS artwork skipped; check the display file.";
+        }
+        break;
     default: return {}; // Reserved producers require their own reviewed contracts.
     }
     std::ostringstream out;
@@ -218,7 +224,7 @@ std::optional<std::string> render_attention_journal(const AttentionRecord& recor
     if (record.identity != AttentionIdentity::none) out << (record.identity == AttentionIdentity::verified ?
         " | Verified caller: " : " | Claimed account (unverified): ") << field(record.account_name);
     if(record.kind==AttentionKind::clamav_finding){out<<" | File "<<field(record.filename)<<" | Signature "<<field(record.signatures.front());if(record.signatures.size()>1)out<<" | Additional signatures "<<record.signatures.size()-1;}
-    if(record.kind==AttentionKind::saved_connection_unavailable||record.kind==AttentionKind::work_preserved||record.kind==AttentionKind::door_bulletin_unavailable||record.kind==AttentionKind::configured_event||record.kind==AttentionKind::igs_artwork_invalid)out<<" | Resource "<<field(record.resource);
+    if(record.kind==AttentionKind::saved_connection_unavailable||record.kind==AttentionKind::work_preserved||record.kind==AttentionKind::door_bulletin_unavailable||record.kind==AttentionKind::configured_event||record.kind==AttentionKind::igs_artwork_invalid||record.kind==AttentionKind::big_artwork_invalid)out<<" | Resource "<<field(record.resource);
     out << " | " << explanation << "\r\n";
     auto result = out.str();
     return result.size() <= kAttentionJournalRecordBytes ? std::optional<std::string>(std::move(result)) : std::nullopt;

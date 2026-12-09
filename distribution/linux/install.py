@@ -544,6 +544,12 @@ def rollback(root, stage):
     flush_folder(root)
 
 
+B21_STOCK_GUESS = {
+    "linux-amd64": "587a201293285a4c9c2bc70ac841cd3371768ffb8f26e8a7efbb751849edceef",
+    "freebsd-amd64": "427c728c2887c3bfa54f6b5ad4f0f2a7f27bebcb4e5721e52e98676499a80f26",
+}
+
+
 def build_plan(package, root, manifest, manifest_file, upgrade):
     """Decide every file change. Reads the board; changes nothing."""
     plan = []
@@ -553,9 +559,20 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
     for row in manifest['files']:
         rel = relative(row['path'])
         source = package / 'payload' / rel
+        if upgrade and row['path'] == 'doors/sfxguess32/sfxguess32':
+            target = root / rel
+            if target.is_symlink() or not target.is_file():
+                continue
+            checked_target(root, rel)
+            old_hash = digest(target)
+            if old_hash == B21_STOCK_GUESS[manifest['platform']] and old_hash != row['sha256']:
+                plan.append(dict(path=row['path'], source=source, old=old_hash,
+                                 new=row['sha256'], mode=0o700))
+                print('Updating the stock b21 SFX Guess executable. Scores and settings are preserved.')
+            continue
         seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS or row['path'] == 'display/thoughts.zip'
         if manifest['platform'] == 'freebsd-amd64' and row['path'] in (
-                'doors/sfxguess32/sfxguess32', 'doors/newswire-x-rss/newswire-x-rss',
+                'doors/newswire-x-rss/newswire-x-rss',
                 'doors/newswire-x-rss/config/newsfeeds.json', 'doors/newswire-x-rss/config/cacert.pem'):
             seed_when_missing = True
         if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not seed_when_missing:

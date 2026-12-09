@@ -34,6 +34,7 @@ public:
     bool ansi_selected() const noexcept { return ansi_selected_; }
     std::function<bool()> preferred_igs;
     std::function<std::optional<bool>(const application::TrustedDisplaySelectionRequest&,bool)> show_igs_page;
+    std::function<std::size_t()> preferred_page_budget;
     std::optional<application::TerminalOutcome> present_preferred_graphics(
         const application::TrustedDisplaySelectionRequest& request, application::ICallerTerminal& terminal) override {
         using namespace application;
@@ -50,15 +51,15 @@ public:
             return present(request,acknowledge);
         }
         std::size_t bytes=0, sources=0, includes=0;
-        constexpr std::size_t maximum_igs_page_bytes=32768U;
+        const auto artwork_page_bytes=preferred_page_budget?preferred_page_budget():32768U;
         for (unsigned number=1; number<=99; ++number) {
             auto part=request; part.welcome_number=static_cast<std::uint8_t>(number);
-            const auto shown=sources<=kMaximumTrustedDisplayAggregateSourceBytes-maximum_igs_page_bytes &&
-                bytes<=kTerminalMaximumDisplayOutputBytes-maximum_igs_page_bytes ?
+            const auto shown=sources<=kMaximumTrustedDisplayAggregateSourceBytes-artwork_page_bytes &&
+                bytes<=kTerminalMaximumDisplayOutputBytes-artwork_page_bytes ?
                 present(part,true):std::optional<TerminalOutcome>{};
             if (shown) {
                 if (*shown!=TerminalOutcome::completed)return shown;
-                sources+=maximum_igs_page_bytes;bytes+=maximum_igs_page_bytes;
+                sources+=artwork_page_bytes;bytes+=artwork_page_bytes;
                 continue;
             }
             auto selected=select_impl(part,&terminal,true);

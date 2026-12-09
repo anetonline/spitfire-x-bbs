@@ -1266,6 +1266,12 @@ void install_programs(const Plan& plan, const std::wstring& owner, Channel& chan
         seed_door_ini(plan.root,owner);
         if(!component_location.image.empty()){channel.send("DOS-COMPONENT");component=DoorComponentChange::prepare(component_location,current,resource(240),door_component_policy(),component_sd.get());current.door_component=component->identity();}
         if(platform::win32::windows7_no_av())retirement=platform::win32::ClamAvRetirement::prepare(plan.root,owner,previous.id);
+        for(const auto& asset:starter_door_assets) {
+            if(std::wstring_view(asset.filename)==L"Doors/SFXGuess32/SFXGuess32.exe") {
+                refresh_stock_guess(plan.root,owner,{asset.filename,resource(asset.resource_id),asset.sha256});
+                break;
+            }
+        }
     } catch (...) {
         try{channel.send("ROLLBACK-PROGRAMS");}catch(...){} // reporting cannot block rollback
         if(component){component->rollback();component.reset();}

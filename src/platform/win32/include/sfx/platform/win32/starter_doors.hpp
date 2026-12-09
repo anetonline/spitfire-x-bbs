@@ -15,5 +15,6 @@ void resume_owned_starter_doors(const Path& root,const Path& retained_source,
     const std::wstring& owner,const std::string& id,const std::vector<StarterDoorFile>&);
 void commit_starter_door_copy(const Path&,const std::wstring& owner);
 // Missing means ineligible. An invalid present component refuses completion.
+void refresh_stock_guess(const Path&, const std::wstring& owner, const StarterDoorFile&);
 bool verified_fresh_starter_doors(const Path&, const std::wstring& owner);
 }

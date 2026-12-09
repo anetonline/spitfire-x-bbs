@@ -100,6 +100,8 @@
 <tr><td>DOORDROP.INI text encoding</td><td>CP437 or UTF-8. Applies only to DOORDROP.INI; choose UTF-8 only when the Door supports it.</td><td>CP437; Linux's UTF-8 checkbox is Off.</td></tr>
 </tbody></table></div>
 <p>Turn on <strong>Binary I/O</strong> for a Native Door using Socket I/O that needs an exact byte stream, such as The PIT in PTERM mode. Telnet callers need a client that accepts BINARY in both directions. Callers use the Door’s own quit command while Binary I/O is on. The setting is off by default.</p>
+<p>SFX restores ANSI before starting a Door from a BIG or IGS display. A Door can then ask the caller to select its own graphics mode. The bundled SFX Guess a Number asks whether to use BIG. Answer <strong>Y</strong> in a compatible terminal, or press Enter for ANSI. When the game returns control, SFX uses the caller's Graphics setting to draw the Door Menu.</p>
+<p>A b21 upgrade replaces the stock SFX Guess executable when its checksum matches the shipped copy. The installer preserves scores in <code>SFXGUESS.TOP</code>, Door settings, and custom executables.</p>
 <p>Available drop files are None, XTRN.DAT, CHAIN.TXT, DOOR.SYS (52 lines), DORINFO#.DEF, SFDOORS.DAT, DOOR.SYS (31 lines), DOORFILE.SR, DORINFO1.DEF, DOOR32.SYS, BBSDEV.DRP and DOORDROP.INI. Existing legacy choices can be retained; they are not offered as new choices. Choose the exact variant the Door expects.</p>
 <p>DOORDROP.INI cannot use the shared Start-up Directory while <strong>Allow multiple callers</strong> is On. Choose Node or Temporary Directory, or turn off multiple callers. This prevents callers from sharing one drop file.</p>
 <h3>Command path codes</h3>

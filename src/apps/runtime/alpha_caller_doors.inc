@@ -21,6 +21,8 @@ DoorSessionPorts doors{owner.storage,ports,message_actor,{}};
                     auto reservation=owner.door_reservations.acquire(launch.door.id,launch.door.allow_multiple);if(!reservation)return DoorEnd::busy;
                     bool release_door_reservation=true;
                     struct ReservationRestore {DoorReservations::Lease& lease;bool& clean;~ReservationRestore(){if(clean)lease.release_after_cleanup();}} reservation_restore{*reservation,release_door_reservation};
+                    // A door owns the raw transport and negotiates its own graphics mode.
+                    if(igs_stream && !igs_stream->restore())return {};
 #include "alpha_caller_local_door.inc"
                     RloginSecret credential,pepper;
                     if(!telgate&&target.prompt_credential){

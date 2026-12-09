@@ -189,6 +189,8 @@ public:
     virtual bool supports_jxl() { return false; }
     virtual bool offers_igs_choice() const noexcept { return false; }
     virtual void choose_igs(bool) {}
+    virtual bool offers_big_choice() const noexcept { return false; }
+    virtual void choose_big() {}
 
     virtual TerminalInputResult read_visible(const TerminalInputRequest& request) = 0;
     virtual TerminalInputResult read_secret(const TerminalInputRequest& request) = 0;

@@ -600,7 +600,10 @@ private:
             return stop;
         }
         const bool offer_igs = dependencies_.terminal.offers_igs_choice();
-        const TerminalKeyRequest request = offer_igs ? TerminalKeyRequest{"prelogin.graphics",
+        const bool offer_big = dependencies_.terminal.offers_big_choice();
+        const TerminalKeyRequest request = offer_big ? TerminalKeyRequest{"prelogin.graphics",
+            "Do you want [1] ANSI, [2] ASCII, [3] BIG Graphics?\n\nYour choice [1/2/3] (Enter = ANSI) > ",
+            {'1','2','3'},'1'} : offer_igs ? TerminalKeyRequest{"prelogin.graphics",
             "Do you want [A] ANSI, [B] ASCII or [C] IGS Graphics?\n\nYour choice [A/B/C] (Enter = ANSI) > ",
             {'A','a','B','b','C','c','Y','y','N','n'},'A'} : TerminalKeyRequest{"prelogin.graphics",
             "Do you want ANSI COLOR GRAPHICS? [Y/n] ",
@@ -608,9 +611,11 @@ private:
         const TerminalKeyResult graphics = dependencies_.terminal.read_key(request);
         if (!valid_terminal_key_result(request, graphics) || !graphics.has_key())
             return code_for_terminal(graphics.outcome);
-        dependencies_.terminal.choose_igs(*graphics.key == 'C' || *graphics.key == 'c');
-        graphics_ = (*graphics.key == 'N' || *graphics.key == 'n' || *graphics.key == 'B' || *graphics.key == 'b')
-            ? GraphicsMode::ascii : GraphicsMode::ansi;
+        const char key = *graphics.key;
+        dependencies_.terminal.choose_igs(!offer_big && offer_igs && (key == 'C' || key == 'c'));
+        if (offer_big && key == '3') dependencies_.terminal.choose_big();
+        const bool ascii = offer_big ? key == '2' : key == 'N' || key == 'n' || key == 'B' || key == 'b';
+        graphics_ = ascii ? GraphicsMode::ascii : GraphicsMode::ansi;
         const auto styled = dependencies_.terminal.set_text_style(graphics_ == GraphicsMode::ansi
             ? TerminalTextStyle::ogsf_ansi : TerminalTextStyle::plain);
         if (styled != TerminalOutcome::completed) return code_for_terminal(styled);

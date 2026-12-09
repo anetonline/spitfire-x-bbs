@@ -6,11 +6,22 @@ Original standalone/source packages keep their own filename spelling.
 Their qualification records retain their original scope.
 
                                SFXGUESS32
-                                 Version 1
-                       Portable Linux x86_64 Test
+                       BIG Graphics - Spitfire-X b22
+                     Linux x86-64 and FreeBSD amd64
 
                          In memory of Mike Woltz
 
+
+BIG GRAPHICS
+------------
+
+Answer Y at the game's graphics prompt to use BIG in a compatible terminal.
+Enter selects ANSI. Unsupported terminals use ANSI. The countdown arrow
+turns orange at 10 seconds and red at 5. N opens the Top Ten after a round.
+Press Enter after the scores appear to return to the BBS.
+
+A b21 upgrade replaces the exact stock Guess executable and preserves
+SFXGUESS.TOP, Door settings, and custom executables.
 
 INTRODUCTION
 ------------
@@ -20,8 +31,7 @@ SFGuess for Buffalo Creek Software. The original was included with
 Spitfire in 1994 as a demonstration game to help new Sysops install
 their first door.
 
-This Linux test package contains a native 64-bit x86_64 executable
-named sfxguess32. Use this lowercase filename in Linux commands.
+The bundled native executable is named sfxguess32 on Linux and FreeBSD.
 
 
 INSTALL AND TRY IT LOCALLY

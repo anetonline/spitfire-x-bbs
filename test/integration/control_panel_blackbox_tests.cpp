@@ -170,13 +170,13 @@ int wmain(int argc, wchar_t** argv) {
             "the Control Panel-owned Runtime process owns the real TCP listener");
 
         const auto question = receive_until(caller,
-            "Your choice [A/B/C] (Enter = ANSI) > ");
+            "Your choice [1/2/3] (Enter = ANSI) > ");
         require(question.find("Your Sysop is Test Sysop - You are on Node #1\r\n") != std::string::npos &&
                 question.find("SPITFIRE-X Bulletin Board System - Version 0.0.1 Alpha\r\n") != std::string::npos &&
-                question.find("Copyright (C) 2026 Spitfire-X BBS Project\r\n\r\nDo you want [A] ANSI, [B] ASCII or [C] IGS Graphics?\r\n\r\nYour choice [A/B/C] (Enter = ANSI) > ") !=
+                question.find("Copyright (C) 2026 Spitfire-X BBS Project\r\n\r\nDo you want [1] ANSI, [2] ASCII, [3] BIG Graphics?\r\n\r\nYour choice [1/2/3] (Enter = ANSI) > ") !=
                     std::string::npos && question.find('\x1b') == std::string::npos,
             "Control Panel-to-Runtime chain preserves owner-accepted F01 plain identity before graphics with one blank row");
-        send_text(caller, "B\r");
+        send_text(caller, "2\r");
         const auto banner = receive_until(caller, "Enter your first name: ");
         require(banner.find("Your Sysop") == std::string::npos && banner.find('\x1b') == std::string::npos,
             "ASCII selection continues to name entry without repeated identity or ANSI styling");

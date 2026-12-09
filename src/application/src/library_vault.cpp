@@ -32,7 +32,8 @@ void prefer_jpeg_originals(std::vector<Entry>& entries) {
 
 bool eligible(const fs::path& name) {
     const auto ext = extension(name);
-    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".ig" || ext == ".jxl" || jpeg_extension(ext);
+    return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".ig" ||
+        ext == ".big" || ext == ".jxl" || jpeg_extension(ext);
 }
 } // namespace
 
@@ -174,14 +175,16 @@ ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::st
     }
 }
 
-std::optional<ViewExit> view_igs(Screen& screen,std::string_view file,std::string_view bytes,FileNavigation navigation) {
-    if(!screen.ansi || !screen.p.vault_igs)return {};
-    const auto footer=navigation.footer(39);
-    const auto shown=screen.p.vault_igs(file,bytes,footer);
+std::optional<ViewExit> view_graphics(Screen& screen,std::string_view file,std::string_view bytes,
+        FileNavigation navigation,bool big) {
+    const auto& show=big?screen.p.vault_big:screen.p.vault_igs;
+    if(!screen.ansi || !show)return {};
+    const auto footer=navigation.footer(big?79:39);
+    const auto shown=show(file,bytes,footer);
     if(!shown)return {};
     if(!*shown)return ViewExit::disconnected;
     auto decoder=MenuInputDecoder::for_activation_keys('B','Q');
-    const auto redraw=[&]{return screen.p.vault_igs(file,bytes,footer).value_or(false);};
+    const auto redraw=[&]{return show(file,bytes,footer).value_or(false);};
     for(;;) {
         const auto key=screen.p.read(decoder,redraw);
         if(!key)return ViewExit::disconnected;
@@ -192,6 +195,7 @@ std::optional<ViewExit> view_igs(Screen& screen,std::string_view file,std::strin
 ViewExit view(Screen& s,const Entry& entry,std::string bytes,FileNavigation navigation) {
     const auto ext=extension(entry.name);
     if(ext==".ig")return view_art(s,nullptr,"IGS artwork is unavailable on this connection.",navigation);
+    if(ext==".big")return view_art(s,nullptr,"BIG artwork is unavailable on this connection.",navigation);
     if (ext == ".jxl" || jpeg_extension(ext)) {
         if (ext == ".jxl" && !valid_jxl_display(bytes))
             return view_art(s,nullptr,"This JPEG XL file could not be displayed.",navigation);
@@ -256,8 +260,10 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
     for(;;){
         auto dir = ports.open_vault_directory ? ports.open_vault_directory(route) : nullptr;
         auto entries = dir ? dir->list() : std::vector<Entry>{};
-        if(!ports.vault_igs)entries.erase(std::remove_if(entries.begin(),entries.end(),[](const auto& entry){
-            return !entry.directory && extension(entry.name)==".ig";
+        if(!ports.vault_igs || !ports.vault_big)entries.erase(std::remove_if(entries.begin(),entries.end(),[&](const auto& entry){
+            if(entry.directory)return false;
+            const auto ext=extension(entry.name);
+            return (ext==".ig" && !ports.vault_igs) || (ext==".big" && !ports.vault_big);
         }),entries.end());
         prefer_jpeg_originals(entries);
         std::sort(entries.begin(),entries.end(),[](const Entry& a,const Entry& b){
@@ -341,15 +347,20 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                         });
                         return exact == entries.end() ? match->name : preferred;
                     };
-                    if(ports.vault_igs && (ext==".ans" || ext==".ig")) {
-                        const auto companion=ext==".ig"?current->name:companion_name(".ig");
-                        if(const auto igs=dir->read(companion,32768))result=view_igs(screen,companion.u8string(),*igs,navigation);
-                    }
+                    const auto try_graphics=[&](const char* suffix,bool big,std::size_t artwork_limit) {
+                        if(result || (ext!=".ans" && ext!=suffix))return;
+                        const auto companion=ext==suffix?current->name:companion_name(suffix);
+                        if(const auto bytes=dir->read(companion,artwork_limit))
+                            result=view_graphics(screen,companion.u8string(),*bytes,navigation,big);
+                    };
+                    if(ports.vault_big)try_graphics(".big",true,65536);
+                    if(ports.vault_igs)try_graphics(".ig",false,32768);
                     if(!result) {
+                        const bool graphic=ext==".ig" || ext==".big";
                         auto fallback=*current;
-                        if(ext==".ig" && screen.ansi)fallback.name=companion_name(".ans");
+                        if(graphic && screen.ansi)fallback.name=companion_name(".ans");
                         auto bytes=dir->read(fallback.name,limit);
-                        if(!bytes && ext==".ig") {fallback=*current;bytes=std::string{};}
+                        if(!bytes && graphic) {fallback=*current;bytes=std::string{};}
                         if(!bytes) {notice="File unavailable.";break;}
                         result=view(screen,fallback,std::move(*bytes),navigation);
                     }

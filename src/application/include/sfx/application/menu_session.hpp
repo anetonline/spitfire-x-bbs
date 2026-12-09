@@ -97,6 +97,7 @@ struct MenuSessionPorts {
     std::function<bool()> vault_supports_jxl;
     std::function<TerminalOutcome(const TerminalDisplayPresentationRequest&)> vault_display;
     std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_igs;
+    std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_big;
 };
 // True only for a caller-requested normal Goodbye. Null/failure/cancellation
 // exits false and leaves the caller session's established lifetime owner intact.

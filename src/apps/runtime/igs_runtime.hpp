@@ -1,5 +1,6 @@
 #pragma once
 
+#include "big_artwork.hpp"
 #include "sfx/application/display.hpp"
 #include "sfx/application/terminal_stream.hpp"
 
@@ -100,20 +101,32 @@ inline std::optional<IgsArtwork> igs_visual_commands(std::string_view art) {
 }
 
 class IgsRuntimeStream final : public application::IInteractiveSessionByteStream {
+    enum class ScreenChange { none, igs, big };
     using Outcome=application::InteractiveStreamOutcome;
     using Read=application::InteractiveStreamReadResult;
     using Write=application::InteractiveStreamWriteResult;
 public:
     explicit IgsRuntimeStream(IInteractiveSessionByteStream& wire):wire_(wire) {}
-    void choose(bool value) noexcept {requested_=value; rejected_=false; refused_320_=refused_640_=false;}
+    void choose(bool value) noexcept {
+        requested_=value;big_requested_=false;rejected_=false;
+        refused_320_=refused_640_=false;
+    }
+    void choose_big() noexcept {
+        choose(false);
+        big_requested_=true;
+        big_refused_.fill(false);
+    }
     bool preferred() const noexcept {return requested_ && !rejected_;}
+    bool big_preferred() const noexcept {return big_requested_ && !rejected_;}
+    bool artwork_preferred() const noexcept {return preferred() || big_preferred();}
     bool active() const noexcept {return active_;}
+    bool artwork_active() const noexcept {return active_ || big_enabled_;}
     Outcome poll_output() override {return wire_.poll_output();}
     Read read_some(std::size_t n) override {return filtered(n,[&]{return wire_.read_some(n);});}
     Read read_ready(std::size_t n) override {return filtered(n,[&]{return wire_.read_ready(n);});}
     Read read_escape_tail(std::size_t n) override {return filtered(n,[&]{return wire_.read_escape_tail(n);});}
     Write write_some(std::string_view bytes) override {
-        if (active_ && bytes=="\a")return {Outcome::completed,bytes.size()};
+        if (artwork_active() && bytes=="\a")return {Outcome::completed,bytes.size()};
         if (!restore())return {Outcome::failed,0};
         return wire_.write_some(bytes);
     }
@@ -138,7 +151,7 @@ public:
             lines.emplace_back(remaining);
             if(lines.size()>4)return {};
         }
-        if (active_ && active_width_!=art.width && !restore())return false;
+        if ((big_enabled_ || (active_ && active_width_!=art.width)) && !restore())return false;
         if (!active_ && !enter(art.width,refused))return restore()?std::nullopt:std::optional{false};
         const bool new_art=shown_art_!=art.commands || shown_name_!=filename;
         std::string out;
@@ -166,15 +179,52 @@ public:
         return true;
     }
 
+    std::optional<bool> screen(const BigArtwork& art,const std::vector<std::string>& footer,
+        std::string_view filename,bool allow_sound=false) {
+        if(!big_preferred() || big_refused_[art.mode_index] || footer.size()>big_footer_rows)return {};
+        if((active_ || (big_enabled_ && big_mode_!=art.mode_index)) && !restore())return false;
+        if(!big_enabled_ && !enter_big(art.mode_index))return restore()?std::nullopt:std::optional{false};
+
+        const bool new_art=shown_art_!=art.commands || shown_name_!=filename;
+        std::string out;
+        if(new_art) {
+            // BIG's full reset selects its default 640x350 raster.
+            out="\x1b[?25lI#g 0:I#s 0:I#M 1:I#A 1:I#C 0,15:I#C 2,15:";
+            out.append(art.commands);
+        }
+        const auto footer_top=art.mode().usable_rows()-big_footer_rows+1;
+        const auto first_line=art.mode().usable_rows()+1-static_cast<unsigned>(footer.size());
+        for(auto row=footer_top;row<=art.mode().usable_rows();++row) {
+            out+="\x1b["+std::to_string(row)+";1H\x1b[0;37;40m\x1b[2K";
+            if(row<first_line)continue;
+            for(const unsigned char c:std::string_view(footer[row-first_line]).substr(0,79))
+                out+=c>=32 && c!=127?static_cast<char>(c):'?';
+        }
+        if(!footer.empty())out+="\x1b[?25h";
+        if(allow_sound && !art.sound.empty() && played_.size()<256 && played_.emplace(filename).second)
+            out+=art.sound;
+        if(!send(out))return false;
+        shown_name_=filename;shown_art_=art.commands;
+        return true;
+    }
+
     bool restore() {
-        if (!switched_)return true;
+        if (screen_change_==ScreenChange::none)return true;
+        if(big_enabled_) {
+            if(!send("\x1b[?25h") || !apc('_',"SyncTERM:G;6;0"))return false;
+            const auto reply=receive("SyncTERM:Graphics;Result;");
+            if(!reply || *reply!="0;1")return false;
+            big_enabled_=false;
+        }
         if(active_ && !send("G#b 21:"))return false;
         active_=false;
         shown_name_.clear();shown_art_.clear();
         for (const char framing:{';','_'}) {
+            // BIG keeps ANSI emulation even while its graphics engine is enabled.
+            if(framing==';' && screen_change_==ScreenChange::big)continue;
             if (!apc(framing,restore_command_))break;
             if (const auto reply=receive("SyncTERM:ScreenMode;Result;"); reply && *reply=="0;1") {
-                switched_=false;return true;
+                screen_change_=ScreenChange::none;return true;
             }
         }
         return false;
@@ -253,11 +303,13 @@ private:
         } while(std::chrono::steady_clock::now()<limit);
         return {};
     }
-    bool enter(unsigned art_width,bool& refused) {
-        rejected_=true;replies_.clear();
-        if (!apc('_',"SyncTERM:Q;Graphics"))return false;
-        const auto available=receive("SyncTERM:Graphics;");
-        if (!available || (*available!="0" && available->compare(0,2,"0;")!=0))return false;
+    std::optional<std::string> available_graphics() {
+        if(!apc('_',"SyncTERM:Q;Graphics"))return {};
+        auto available=receive("SyncTERM:Graphics;");
+        if(!available || (*available!="0" && available->compare(0,2,"0;")!=0))return {};
+        return available;
+    }
+    bool remember_ansi_layout() {
         if (!send("\x1b[14t\x1b[16t"))return false;
         const auto plane=receive("4;"),cell=receive("6;");
         if (!plane || !cell)return false;
@@ -273,16 +325,47 @@ private:
             (*cell_width!=8 && *cell_width!=9))return false;
         restore_command_="SyncTERM:ScreenMode;"+std::to_string(*cell_width==9?1:0)+";"+
             std::to_string(*width)+";"+std::to_string(*height)+";"+std::to_string(*cell_height);
-        switched_=true;
+        return true;
+    }
+    bool enter(unsigned art_width,bool& refused) {
+        rejected_=true;replies_.clear();
+        if(!available_graphics() || !remember_ansi_layout())return false;
+        screen_change_=ScreenChange::igs;
         if (!apc('_',art_width==320?"SyncTERM:ScreenMode;20":"SyncTERM:ScreenMode;21"))return false;
         const auto mode=receive("SyncTERM:ScreenMode;Result;");
         if (mode && *mode=="0;0"){
-            switched_=false;refused=true;rejected_=false;return false;
+            screen_change_=ScreenChange::none;refused=true;rejected_=false;return false;
         }
         if (!mode || *mode!="0;1" || !apc(';',"SyncTERM:G;5;1"))return false;
         const auto graphics=receive("SyncTERM:Graphics;Result;");
         if (!graphics || *graphics!="5;1")return false;
         active_=true;active_width_=art_width;rejected_=false;return true;
+    }
+    bool enter_big(unsigned index) {
+        rejected_=true;replies_.clear();
+        if(!available_graphics() || !remember_ansi_layout())return false;
+        const auto& mode=big_modes[index];
+        screen_change_=ScreenChange::big;
+        const auto target="SyncTERM:ScreenMode;0;640;"+std::to_string(mode.height)+";"+
+            std::to_string(mode.cell_height);
+        if(!apc('_',target))return false;
+        const auto switched=receive("SyncTERM:ScreenMode;Result;");
+        if(switched && *switched=="0;0")screen_change_=ScreenChange::none;
+        if(!switched || *switched!="0;1") {
+            big_refused_[index]=true;rejected_=false;return false;
+        }
+        const auto graphics=available_graphics();
+        if(!graphics || (*graphics+";").find(";6;")==std::string::npos) {
+            big_refused_[index]=true;rejected_=false;return false;
+        }
+        big_enabled_=true;
+        if(!apc('_',"SyncTERM:G;6;1"))return false;
+        const auto enabled=receive("SyncTERM:Graphics;Result;");
+        if(!enabled || *enabled!="6;1") {
+            if(enabled && *enabled=="0;0")big_enabled_=false;
+            big_refused_[index]=true;rejected_=false;return false;
+        }
+        big_mode_=index;rejected_=false;return true;
     }
     IInteractiveSessionByteStream& wire_;
     std::deque<std::uint8_t> keys_;
@@ -290,6 +373,10 @@ private:
     std::string frame_, restore_command_, shown_name_, shown_art_;
     std::set<std::string,std::less<>> played_;
     unsigned active_width_{};
-    bool requested_{}, rejected_{}, active_{}, switched_{}, refused_320_{}, refused_640_{};
+    unsigned big_mode_{};
+    std::array<bool,3> big_refused_{};
+    ScreenChange screen_change_{ScreenChange::none};
+    bool big_requested_{}, big_enabled_{};
+    bool requested_{}, rejected_{}, active_{}, refused_320_{}, refused_640_{};
 };
 } // namespace sfx::apps::runtime

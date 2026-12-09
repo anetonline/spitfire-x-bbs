@@ -71,6 +71,7 @@ LinuxCallerSessionResult run_linux_caller_session(int socket, bool ssh,
     if (ports.bind_igs) {
         ports.bind_igs(igs);
         ports.terminal_options.igs_choice=[&](bool requested){igs.choose(requested);};
+        ports.terminal_options.big_choice=[&]{igs.choose_big();};
     }
     auto& presentation=ports.bind_igs?static_cast<IInteractiveSessionByteStream&>(igs):stream;
     LoginInactivityStream login_stream(presentation,ports.login_idle_seconds,

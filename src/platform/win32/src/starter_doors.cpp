@@ -7,6 +7,9 @@ namespace sfx::platform::win32::installation {
 namespace {
 constexpr auto marker=L"starter-doors.manifest";
 constexpr auto pending=L"starter-install.pending";
+constexpr auto guess_program=L"Doors/SFXGuess32/SFXGuess32.exe";
+constexpr auto b21_guess_sha="95CBF3532BB6F28F6C7E350A22FDA9F9B501D000026460CBD847643510825953";
+constexpr auto big_guess_sha="4F43EFB5B483FACEB6B7610EAB3A791FEB71089449BF002474F4FF0D6CF4C8A0";
 bool missing(const Path& path) {
     const auto value=GetFileAttributesW(path.c_str());
     if(value!=INVALID_FILE_ATTRIBUTES) return false;
@@ -103,6 +106,51 @@ void resume_owned_starter_doors(const Path& root,const Path& source,const std::w
         identity==std::to_string(file_id(original.get())),"starter_recovery_source_identity_changed");
     copy_starters(root,owner,id,files,true);
 }
+void refresh_stock_guess(const Path& root,const std::wstring& owner,
+    const StarterDoorFile& replacement) {
+    require(replacement.relative_path==guess_program&&replacement.sha256==big_guess_sha&&
+        sha256(replacement.bytes)==big_guess_sha,"starter_guess_payload_mismatch");
+    const auto doors=root/L"Doors";
+    const auto directory=doors/L"SFXGuess32";
+    const auto program=directory/L"SFXGuess32.exe";
+    for(const auto& path:{doors,directory,program}) {
+        if(missing(path))return;
+        if(GetFileAttributesW(path.c_str())&FILE_ATTRIBUTE_REPARSE_POINT)return;
+    }
+    auto doors_pin=open_object(doors,true);
+    auto directory_pin=open_object(directory,true);
+    auto installed=open_object(program,false,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE);
+    if(file_sha256(program)!=b21_guess_sha)return;
+
+    auto descriptor=structural_descriptor(owner);
+    const auto token=unique_id();
+    const auto staged=directory/(L".sfx-guess-"+token+L".tmp");
+    const auto original=directory/(L".sfx-guess-"+token+L".backup");
+    create_file(staged,replacement.bytes,descriptor.get());
+    try {
+        require(file_sha256(staged)==big_guess_sha,"starter_guess_stage_unverified");
+        auto current=open_object(program,false,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE);
+        const bool matches=file_id(current.get())==file_id(installed.get())&&
+            file_sha256(program)==b21_guess_sha;
+        current.reset();installed.reset();
+        if(matches) {
+            require(ReplaceFileW(program.c_str(),staged.c_str(),original.c_str(),0,nullptr,nullptr)!=FALSE,
+                "starter_guess_replace_failed_recovery_preserved");
+            if(file_sha256(original)!=b21_guess_sha) {
+                // Restore a copy that changed after the final check.
+                require(ReplaceFileW(program.c_str(),original.c_str(),nullptr,0,nullptr,nullptr)!=FALSE,
+                    "starter_guess_restore_failed_recovery_preserved");
+                return;
+            }
+            require(file_sha256(program)==big_guess_sha,"starter_guess_replacement_unverified");
+            require(DeleteFileW(original.c_str())!=FALSE,"starter_guess_backup_cleanup_failed");
+        }
+    } catch (...) {
+        if(!missing(staged))DeleteFileW(staged.c_str());
+        throw;
+    }
+    if(!missing(staged))require(DeleteFileW(staged.c_str())!=FALSE,"starter_guess_stage_cleanup_failed");
+}
 void commit_starter_door_copy(const Path& root,const std::wstring& owner) {
     const auto journal=root/L"Bin"/pending;if(missing(journal))return;
     require(verified_fresh_starter_doors(root,owner),"starter_copy_commit_unverified");
@@ -128,8 +176,15 @@ bool verified_fresh_starter_doors(const Path& root,const std::wstring& owner) {
         Path at=root;for(const auto& part:member.parent_path()){at/=part;safe_directory(at);}
         // Feed settings and documentation can be deliberately customized before
         // first run. Only the two actual programs bind launch eligibility.
-        if(member.extension()==L".exe")
-            require(file_sha256(root/member)==line.substr(split+1),"starter_component_changed");
+        if(member.extension()==L".exe") {
+            const auto installed=file_sha256(root/member);
+            const auto factory=line.substr(split+1);
+            // The protected receipt retains its original factory hash when b22
+            // replaces the exact stock b21 Guess executable.
+            require(installed==factory ||
+                (relative==guess_program&&factory==b21_guess_sha&&installed==big_guess_sha),
+                "starter_component_changed");
+        }
     }
     require(names.size()==23&&names.count("Doors/SFXGuess32/SFXGuess32.exe")&&
         names.count("Doors/NewsWire-X-RSS/NewsWire-X-RSS.exe"),"starter_receipt_incomplete");
