@@ -315,7 +315,13 @@ std::string operational_message(const OperationalEvent& e) {
         case OperationalKind::statistics_unavailable: line += "Runtime statistics unavailable"; break;
         case OperationalKind::session_failed: line += "caller session failed"; break;
         case OperationalKind::runtime_failed: line += "Runtime prerequisites unavailable"; break;
-        case OperationalKind::listener_failed: line += "caller listener failed to start"; break;
+        case OperationalKind::listener_failed:
+            if (c.diagnostic_code.rfind("finger_", 0) == 0) {
+                line += "Finger listener failed on TCP port " + std::to_string(c.local_port) + " (" + c.diagnostic_code + ")";
+            } else {
+                line += "caller listener failed to start";
+            }
+            break;
         case OperationalKind::session_persisted: line += "session recorded; login not yet completed"; break;
         case OperationalKind::hostname_exhausted: line += kHostnameExhaustedWarning; break;
         case OperationalKind::durable_journal_degraded: line += operational_log_health_text(operational_durable_journal_failed); break;

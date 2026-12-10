@@ -2,10 +2,11 @@ Build the FreeBSD package
 =========================
 
 Build on FreeBSD 15.1 amd64 with the base Clang and OpenSSL, CMake, Ninja,
-and Python 3. Use an independent build directory. The companion source
-package includes the tested FreeBSD sources for SFX Guess and NewsWire-X.
-Use their supplied CMake projects and collect the two native programs in
-a starter directory under the names sfxguess32 and newswire-x-rss.
+and Python 3. Use an independent build directory. The b23 source package includes SFXGuessR2Source and FreeBSDStarterSources.
+Copy the exact Guess binary at StarterRuntime/freebsd/sfxguess32 and the
+FreeBSD NewsWire-X build into the starter directory under the names
+sfxguess32 and newswire-x-rss. The source package also provides the
+CMake projects for rebuilding the two Doors.
 
 Configure and build the SFX runtime, Control Panel, and transfer helpers.
 
@@ -24,8 +25,8 @@ stager with --dos-dir. The release source TAR includes the matching libDOSBox so
 
 Stage into an existing output parent. The stager checks replacement
 binary format, helper hashes, and each reused runtime asset against the
-pinned input list. The b16 build uses the published b14 Linux TAR
-with SHA-256 eb4ebd7e95f4f24179d3805b1bafca09c023042fa9863a7ad9f8fed1e187efe1
+pinned input list. The b23 build uses the published b22 Linux TAR
+with SHA-256 3aa7965e74d4215411b38407084b799fd4003e4068e7fec4039c76a1b2ec0b4a
 for those stock assets. The Sysop Wiki and configuration inputs come
 from the source checkout.
 

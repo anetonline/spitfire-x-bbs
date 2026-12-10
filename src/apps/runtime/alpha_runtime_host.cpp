@@ -1620,10 +1620,14 @@ application::AlphaConfigurationUpdateResult AlphaRuntimeHost::update_configurati
         candidate.ssh.enabled != configuration_->ssh.enabled ||
         candidate.ssh.bind_address != configuration_->ssh.bind_address ||
         candidate.ssh.port != configuration_->ssh.port;
+    const bool finger_endpoint_changed = !(candidate.finger == configuration_->finger) ||
+        ((candidate.finger.enabled || configuration_->finger.enabled) &&
+         candidate.telnet.bind_address != configuration_->telnet.bind_address);
     if (candidate.password_mode == application::PasswordMode::strong && !password_blocklist_.ready())
         return reject(LocalControlResponseCode::configuration_failure,
             "strong_password_blocklist_unavailable", "Refused - packaged Strong-password data is unavailable");
-    if (candidate.logical_nodes != configuration_->logical_nodes || candidate.password_mode != configuration_->password_mode ||
+    if (finger_endpoint_changed ||
+        candidate.logical_nodes != configuration_->logical_nodes || candidate.password_mode != configuration_->password_mode ||
         candidate.maximum_connections_per_source != configuration_->maximum_connections_per_source ||
         candidate.maximum_sessions_per_account != configuration_->maximum_sessions_per_account ||
         candidate.source_connection_exceptions != configuration_->source_connection_exceptions) {
@@ -1640,7 +1644,8 @@ application::AlphaConfigurationUpdateResult AlphaRuntimeHost::update_configurati
         result.activation = application::AlphaConfigurationActivation::restart_required;
         result.active_revision = configuration_->configuration_revision;
         result.diagnostic_code = "configuration_saved_restart_required";
-        result.detail = "Restart required - node count, password or connection policy changed";
+        result.detail = finger_endpoint_changed ? "Restart required - Finger settings changed" :
+            "Restart required - node count, password or connection policy changed";
         if (journal_) journal_->emit({application::OperationalKind::configuration_saved,{}, {}});
         if (telnet_listener_)
             telnet_listener_->record_operational_log(

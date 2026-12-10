@@ -58,7 +58,9 @@ Json fields(std::string_view route,app::OperationalConfiguration& config,const J
         bool strong=config.password_mode==app::PasswordMode::strong;f.boolean("strong_passwords","Require strong caller passwords",strong,"Changing this choice requires a BBS restart.");if(input)config.password_mode=strong?app::PasswordMode::strong:app::PasswordMode::standard;
     }else if(route=="connections.telnet_ssh"){
         f.boolean("telnet_enabled","Enable Telnet",config.telnet.enabled);f.text("telnet_address","Telnet listen address",config.telnet.bind_address,15,"0.0.0.0 listens on this computer's IPv4 addresses.");f.integer("telnet_port","Telnet port",config.telnet.port,1,65535);
-        f.boolean("ssh_enabled","Enable SSH",config.ssh.enabled);f.text("ssh_address","SSH listen address",config.ssh.bind_address,15);f.integer("ssh_port","SSH port",config.ssh.port,1,65535);f.boolean("hostname_lookup","Look up caller hostnames",config.hostname_lookup,"Hostnames are display hints. Numeric addresses remain authoritative for access rules.");
+        f.boolean("ssh_enabled","Enable SSH",config.ssh.enabled);f.text("ssh_address","SSH listen address",config.ssh.bind_address,15);f.integer("ssh_port","SSH port",config.ssh.port,1,65535);f.boolean("finger_enabled","Enable Finger",config.finger.enabled,"Uses the Telnet IPv4 bind address. Restart the BBS after a change.");
+        f.integer("finger_port","Finger port",config.finger.port,1,65535);
+        f.boolean("hostname_lookup","Look up caller hostnames",config.hostname_lookup,"Hostnames are display hints. Numeric addresses remain authoritative for access rules.");
     }else if(route=="connections.caller_idle_limits"){
         f.integer("caller_minutes","Caller idle limit (minutes)",config.caller_afk_minutes,2,1440);f.integer("login_seconds","Login idle limit (seconds)",config.login_afk_seconds,30,600);
     }else if(route=="security.botgate"){

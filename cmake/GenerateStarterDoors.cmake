@@ -1,7 +1,7 @@
 # Pinned standalone runtime inputs. Never build either standalone door here.
-set(STARTER_GAME "${STARTER_DOOR_ROOT}/SFXGuess-a-Number-BIG-b22-Windows-x86.zip")
+set(STARTER_GAME "${STARTER_DOOR_ROOT}/SFXGuess-a-Number-DDO-r2-Windows-x86-starter.zip")
 set(STARTER_NEWS "${STARTER_DOOR_ROOT}/newswire-x-rss/0.1.0-rc1/NewsWire-X-RSS-0.1.0-rc1-Win32-install-ca20261105-r1.zip")
-set(STARTER_GAME_HASH "95ba12688d915525866fd0afac7218472553eff7340628c25fdf27ed71a852e8")
+set(STARTER_GAME_HASH "11f5925b80cd31f92d143fd1d66b80179f8c0668f1775e538cedded7b5ea9b7c")
 set(STARTER_NEWS_HASH "2929fa9b10c82d469a6fb1a9dbcbf367fa8e770050496b661d3d7ff4cf61ddf4")
 set(STARTER_GAME_FILES file_id.diz LICENSE SFXGuess32.exe sysop.txt THIRD_PARTY.txt WIN7_TEST.txt)
 set(STARTER_NEWS_FILES NewsWire-X-RSS.exe sysop.txt file_id.diz LICENSE QUALIFICATION.txt

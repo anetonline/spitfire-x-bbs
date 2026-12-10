@@ -82,6 +82,39 @@ public:
             local=std::make_unique<app::BbsLocalTimeAdapters>(zone->configuration(),*zone,clock);
         }
     };
+    std::string finger_reply(std::string_view query,std::uint64_t began) {
+        if(query=="?ver")return SFX_PRODUCT_DISPLAY_VERSION "\r\n";
+        const auto settings=std::atomic_load(&live_settings);
+        if(query=="?nodelist") {
+            const auto names=chat.public_caller_names();
+            std::string reply;
+            for(std::uint16_t node=1;node<=settings->configuration.logical_nodes;++node) {
+                reply+="Node "+std::to_string(node)+" ... ";
+                const auto caller=names.find(node);
+                if(caller==names.end())reply+="idle";
+                else for(unsigned char key:caller->second)
+                    reply+=key>=' '&&key<='~'?static_cast<char>(key):'?';
+                reply+="\r\n";
+            }
+            return reply;
+        }
+        if(query=="?stats") {
+            const auto range=bbs_today_range(*settings->local,clock.unix_seconds());
+            if(!range)return "Statistics are unavailable.\r\n";
+            const auto counters=database().system_information_counters((*range)[0],(*range)[1]);
+            if(!counters||!counters.value)return "Statistics are unavailable.\r\n";
+            const auto now=clock.monotonic_millis();
+            const auto seconds=(now>=began?now-began:0)/1000U;
+            return "total_logons = "+std::to_string(counters.value->total_calls)+
+                "\r\nlogons_today = "+std::to_string(counters.value->today_calls)+
+                "\r\ntotal_users = "+std::to_string(counters.value->active_accounts)+
+                "\r\nuptime = "+std::to_string(seconds/86400U)+" days, "+
+                std::to_string(seconds/3600U%24U)+" hours, "+
+                std::to_string(seconds/60U%60U)+" minutes, "+
+                std::to_string(seconds%60U)+" seconds\r\n";
+        }
+        return "Supported special requests\r\n?ver\r\n?stats\r\n?nodelist\r\n";
+    }
     struct Statistics final:app::ICallerWelcomeStatisticsPort {
         Impl& owner;app::BbsLocalTimeAdapters& local;app::RuntimeStatisticsPublisher publisher;
         Statistics(Impl& value,app::BbsLocalTimeAdapters& time):owner(value),local(time){}
@@ -268,6 +301,7 @@ public:
             LinuxCallerListenerPorts ports{clock,{}, {}};
             ports.admit=[this](std::string_view source,bool ssh,const std::atomic<bool>& stopping){return admit(source,ssh,stopping);};
             ports.serve=[this](int socket,bool ssh,const auto& assignment){return serve(socket,ssh,assignment);};
+            ports.finger_reply=[this,began=clock.monotonic_millis()](std::string_view query){return finger_reply(query,began);};
             ports.observe=[this](app::OperationalEvent event){event.context.epoch=epoch;
                 if(!event.context.attempt&&(event.kind==app::OperationalKind::capacity_refused||event.kind==app::OperationalKind::source_refused||event.kind==app::OperationalKind::runtime_refused))event.context.attempt=journal->next_attempt();
                 journal->emit(std::move(event));};
@@ -653,15 +687,15 @@ public:
             if(action>=app::MenuAction::qwk_download&&action<=app::MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
             if(action>=app::MenuAction::message_change&&action<=app::MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
             if(action==app::MenuAction::graphics){
-                const auto selected=igs.stream().big_preferred()?"BIG":igs.stream().preferred()?"IGS":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
+                const auto selected=igs.stream().big_selected()?"BIG":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
                 const auto choice=terminal.read_key({"menu.graphics",
                     "\r\nSelected for this call: "+std::string(selected)+
-                    "\r\n[A] ANSI  [B] ASCII  [C] IGS  [D] BIG  [Q] Back\r\nGraphics: ",
-                    {'A','a','B','b','C','c','D','d','Q','q'},'Q'});
+                    "\r\n[A] ANSI  [B] ASCII  [D] BIG  [Q] Back\r\nGraphics: ",
+                    {'A','a','B','b','D','d','Q','q'},'Q'});
                 if(!choice.has_key())return {};
                 const auto key=*choice.key;
                 if(key=='Q'||key=='q')return std::string{};
-                igs.stream().choose(key=='C'||key=='c');
+                igs.stream().choose(false);
                 if(key=='D'||key=='d')igs.stream().choose_big();
                 ready.graphics=key=='B'||key=='b'?app::GraphicsMode::ascii:app::GraphicsMode::ansi;
                 return std::string{};

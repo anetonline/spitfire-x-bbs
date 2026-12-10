@@ -10,7 +10,17 @@ namespace app = sfx::application;
 unsigned assertions = 0;
 app::OperationalConfiguration valid_configuration();
 
+std::string legacy_v13(std::string serialized) {
+    serialized.replace(serialized.find("format_version=14"),17,"format_version=13");
+    for (const auto* key : {"finger_enabled=", "finger_port="}) {
+        const auto at=serialized.find(key);
+        serialized.erase(at,serialized.find('\n',at)-at+1);
+    }
+    return serialized;
+}
+
 std::string legacy_v12(std::string serialized) {
+    serialized=legacy_v13(std::move(serialized));
     serialized.replace(serialized.find("format_version=13"),17,"format_version=12");
     const auto at=serialized.find("legacy_message_pipe_colors=");
     serialized.erase(at,serialized.find('\n',at)-at+1);
@@ -116,6 +126,29 @@ void round_trip_tests() {
         "canonical operational configuration round trips");
     require(app::serialize_operational_configuration(*parsed.configuration) == serialized,
         "canonical serialization is stable");
+}
+
+void finger_configuration_tests() {
+    auto config = valid_configuration();
+    const auto previous = legacy_v13(app::serialize_operational_configuration(config));
+    const auto migrated = app::parse_operational_configuration(previous);
+    require(migrated.valid() && !migrated.configuration->finger.enabled &&
+        migrated.configuration->finger.port == 79, "old installations keep Finger disabled");
+    require(!app::parse_operational_configuration(previous + "finger_enabled=true\n").valid(),
+        "older version cannot enable Finger using a mixed document");
+    config.finger = {true, 30079};
+    const auto parsed = app::parse_operational_configuration(app::serialize_operational_configuration(config));
+    require(parsed.valid() && app::equivalent_operational_configuration(config, *parsed.configuration),
+        "Finger opt-in and custom port round trip");
+    config.finger.port = config.telnet.port;
+    require(!app::validate_operational_configuration(config).valid(), "Finger and Telnet cannot share their endpoint");
+    config.finger.port = config.ssh.port;
+    require(!app::validate_operational_configuration(config).valid(), "Finger and SSH cannot share an overlapping endpoint");
+    config.telnet.bind_address = "127.0.0.1";
+    config.ssh.bind_address = "127.0.0.2";
+    require(app::validate_operational_configuration(config).valid(), "nonoverlapping addresses can use the same port");
+    config.finger.port = 0;
+    require(!app::validate_operational_configuration(config).valid(), "Finger port zero is rejected");
 }
 
 void rejection_tests() {
@@ -436,6 +469,7 @@ int main() {
                 "AFK valid bounds round trip");
         }
         round_trip_tests();
+        finger_configuration_tests();
         newline_compatibility_tests();
         rejection_tests();
         ssh_configuration_tests();

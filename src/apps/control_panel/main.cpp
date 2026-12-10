@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <future>
+#include "update_alerts.hpp"
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -410,6 +412,7 @@ constexpr UINT ID_NODE_LOGON = 40012;
 constexpr UINT ID_NODE_EDIT_USER = 40023;
 constexpr UINT ID_HELP_ABOUT = 40007;
 constexpr UINT ID_HELP_WIKI = 40048;
+constexpr UINT ID_HELP_CHECK_UPDATES = 40069;
 constexpr UINT IDC_MAIN_TAB = 5100;
 constexpr UINT IDC_NODE_LIST = 5101;
 constexpr UINT IDC_OPEN_NODE = 5102;
@@ -2157,6 +2160,7 @@ void open_sysop_wiki(HWND dialog) {
 HMENU create_help_menu() {
     const auto help = CreatePopupMenu();
     AppendMenuW(help, MF_STRING, ID_HELP_ABOUT, L"About Spitfire-X BBS…");
+    AppendMenuW(help, MF_STRING, ID_HELP_CHECK_UPDATES, L"Check for updates");
     AppendMenuW(help, MF_STRING, ID_HELP_WIKI, L"&SFX Wiki");
     return help;
 }
@@ -2294,6 +2298,67 @@ INT_PTR CALLBACK about_dialog_proc(HWND dialog, UINT message, WPARAM wparam, LPA
 void show_about_dialog(AppState& state) {
     DialogBoxParamW(state.instance, MAKEINTRESOURCEW(IDD_ABOUT), state.window,
         about_dialog_proc, reinterpret_cast<LPARAM>(&state));
+}
+
+void check_for_updates(HWND parent) {
+    namespace updates=sfx::apps::runtime::updates;
+    constexpr int try_again=101, view_release=102;
+    const std::wstring installed=L"Installed version: " SFX_PRODUCT_VERSION_SHORT_WSTRING;
+    for(;;) {
+        std::atomic<bool> stopping{false};
+        updates::Result result;
+        try {
+            auto pending=std::async(std::launch::async,[&]{return updates::check(stopping);});
+            TASKDIALOGCONFIG progress{};
+            progress.cbSize=sizeof(progress);
+            progress.hwndParent=parent;
+            progress.pszWindowTitle=L"Check for updates";
+            progress.pszMainInstruction=L"Checking for updates…";
+            progress.pszContent=installed.c_str();
+            progress.dwFlags=TDF_CALLBACK_TIMER|TDF_SHOW_MARQUEE_PROGRESS_BAR|TDF_ALLOW_DIALOG_CANCELLATION;
+            progress.dwCommonButtons=TDCBF_CANCEL_BUTTON;
+            progress.lpCallbackData=reinterpret_cast<LONG_PTR>(&pending);
+            progress.pfCallback=[](HWND dialog,UINT event,WPARAM,LPARAM,LONG_PTR data)->HRESULT {
+                auto& pending=*reinterpret_cast<std::future<updates::Result>*>(data);
+                if(event==TDN_CREATED)SendMessageW(dialog,TDM_SET_PROGRESS_BAR_MARQUEE,TRUE,50);
+                if(event==TDN_TIMER&&pending.wait_for(std::chrono::seconds(0))==std::future_status::ready)
+                    PostMessageW(dialog,TDM_CLICK_BUTTON,IDCANCEL,0);
+                return S_OK;
+            };
+            (void)TaskDialogIndirect(&progress,nullptr,nullptr,nullptr);
+            if(pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready) {
+                stopping=true;
+                return;
+            }
+            result=pending.get();
+        } catch(...) {}
+        const wchar_t* heading=L"Couldn’t check for updates at this time";
+        TASKDIALOG_BUTTON button{try_again,L"Try Again"};
+        unsigned buttons=1;
+        std::wstring detail=installed;
+        if(!result.latest.empty())detail+=L"\nLatest public version: "+utf8_to_wide(result.latest);
+        switch(result.status) {
+        case updates::Status::current:heading=L"You’re up to date";buttons=0;break;
+        case updates::Status::available:heading=L"An update is available";button={view_release,L"View Release"};break;
+        case updates::Status::newer_build:heading=L"You’re running a newer build";buttons=0;break;
+        case updates::Status::unavailable:break;
+        }
+        TASKDIALOGCONFIG dialog{};
+        dialog.cbSize=sizeof(dialog);
+        dialog.hwndParent=parent;
+        dialog.pszWindowTitle=L"Check for updates";
+        dialog.pszMainInstruction=heading;
+        dialog.pszContent=detail.c_str();
+        dialog.dwCommonButtons=TDCBF_CLOSE_BUTTON;
+        dialog.cButtons=buttons;
+        dialog.pButtons=buttons?&button:nullptr;
+        dialog.nDefaultButton=IDCLOSE;
+        int action=IDCLOSE;
+        if(FAILED(TaskDialogIndirect(&dialog,&action,nullptr,nullptr)))return;
+        if(action==view_release)
+            ShellExecuteW(parent,L"open",utf8_to_wide(result.release_url).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+        if(action!=try_again)return;
+    }
 }
 
 INT_PTR CALLBACK setup_dialog_proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -5635,6 +5700,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 }
                 case ID_HELP_ABOUT: show_about_dialog(*state); return 0;
                 case ID_HELP_WIKI: open_sysop_wiki(window); return 0;
+                case ID_HELP_CHECK_UPDATES: check_for_updates(window); return 0;
                 case ID_VIEW_FULL_SCREEN:
                     request_full_screen(*state);
                     return 0;

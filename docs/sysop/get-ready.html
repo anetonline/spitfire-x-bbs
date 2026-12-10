@@ -93,10 +93,25 @@
 <p>If <code>localhost</code> fails, try <code>127.0.0.1</code> explicitly: localhost can resolve to IPv6 while the configured SFX listener uses IPv4. This does not require changing the computer's IPv6 settings. From another computer, use the BBS computer's reachable IPv4 address, for example <code>192.168.1.50</code>, and its configured caller port. There, <code>127.0.0.1</code> would point back to that other computer. <code>0.0.0.0</code> is a listen-on-all-IPv4 setting, not a destination to enter in SyncTERM.</p>
 <p>Start BBS, confirm that the selected listener actually reports running, then check the terminal's protocol/address/port. SSH must use the SFX SSH port; Telnet must use the Telnet port. A stopped BBS, disabled listener, conflicting port or loopback-only bind can explain a refused connection. Read the displayed listener failure; a saved setting or visible Control Panel alone is not proof of readiness.</p>
 <h3>Save and connection timing</h3>
-<p>On Windows, choose <strong>Save Server Settings</strong>. On Linux, save the page and read its result. A single-listener change can apply while callers are connected; established calls are kept. Turning a listener off stops new connections through it. Both listeners may be disabled.</p>
+<p>On Windows, choose <strong>Save Changes</strong>. On Linux, save the page and read its result. A single-listener change can apply while callers are connected; established calls are kept. Turning a listener off stops new connections through it. Both listeners may be disabled.</p>
 <p>Changing both listener endpoints together, or changing hostname lookup together with an endpoint, requires zero active callers. With callers present, that combined save is refused. Changing hostname lookup by itself is saved but waits for active callers to finish. If you also have a pending change that requires a restart, follow the displayed restart result. When the BBS is stopped, the saved endpoints are used at its next start.</p>
 <p>If Save refuses an endpoint, check the address, port range, overlap with the other listener and whether another program is using it. Read the reported failure before trying again; a refused change is not a new listening endpoint. After a successful change, use the new address and port in the caller's client.</p><h3 id="caller-login-ip">Check a caller login</h3>
 <p>After a successful login, Windows and Linux show <strong>Your IP address is:</strong> in the information directly below the greeting. This is the numeric address for the current caller connection. A local connection may show its loopback address.</p>
+<h3 id="finger">Finger on Windows</h3>
+<p>In SFXConfig on Windows or in the Linux and FreeBSD browser controls, open <strong>Connections &gt; Telnet &amp; SSH</strong>, select <strong>Enable Finger</strong>, set its TCP port, and save. Restart the BBS to apply the change. On a fresh install, Finger is off by default and uses the Telnet IPv4 bind address. Port 79 is standard. If the host restricts low ports or another service uses 79, choose a separate port such as 30079. If Finger cannot open its port, check the Runtime log for <code>finger_bind_or_listen_failed</code>.</p>
+<p>On port 79, try <code>finger ?nodelist@127.0.0.1</code>. <code>?nodelist</code> lists each node as idle or shows the caller's public alias. Ghost callers appear idle. <code>?stats</code> returns total logons, today's logons, active accounts and uptime. <code>?ver</code> returns the running SFX version and <code>?</code> lists the requests. These replies are available to anyone who can reach the Finger port.</p>
+<p>For a custom port, use a client that accepts a port or run this PowerShell example. Change the address, port or request to match your board. The built-in Windows Finger command uses the standard port.</p>
+<pre><code>$fingerClient = [System.Net.Sockets.TcpClient]::new('127.0.0.1', 30079)
+try {
+    $fingerClient.ReceiveTimeout = 5000
+    $fingerStream = $fingerClient.GetStream()
+    $fingerRequest = [Text.Encoding]::ASCII.GetBytes("?nodelist`r`n")
+    $fingerStream.Write($fingerRequest, 0, $fingerRequest.Length)
+    [IO.StreamReader]::new($fingerStream).ReadToEnd()
+} finally {
+    $fingerClient.Dispose()
+}</code></pre>
+<p><a href="https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/finger">Windows Finger command syntax</a></p>
 </section>
 <section id="external-client"><h2>Connections &gt; External Client</h2>
 <p>This optional profile launches a local Telnet client for a selected BBS node. It does not configure a public Telnet listener. A fresh profile has no configured executable; an update keeps an existing saved profile. On Windows it belongs to the current operator for this installation. On Linux it belongs to the account that owns the SFX folder.</p>

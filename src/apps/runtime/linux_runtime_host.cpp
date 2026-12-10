@@ -247,7 +247,9 @@ app::AlphaConfigurationUpdateResult LinuxRuntimeHost::save_configuration(const a
     const auto engine=std::atomic_load(&engine_);if(!engine||!active_configuration_){result.code=Code::configuration_failure;result.diagnostic_code="configuration_active_state_unavailable";return result;}
     const auto& candidate=request.configuration;const auto& active=*active_configuration_;
     result.active_revision=active.configuration_revision;result.saved_revision=store_.configuration()->configuration_revision;result.activation=app::AlphaConfigurationActivation::refused;
-    const bool restart=candidate.logical_nodes!=active.logical_nodes||candidate.password_mode!=active.password_mode||candidate.maximum_connections_per_source!=active.maximum_connections_per_source||candidate.maximum_sessions_per_account!=active.maximum_sessions_per_account||candidate.source_connection_exceptions!=active.source_connection_exceptions;
+    const bool finger_changed=!(candidate.finger==active.finger)||
+        ((candidate.finger.enabled||active.finger.enabled)&&candidate.telnet.bind_address!=active.telnet.bind_address);
+    const bool restart=finger_changed||candidate.logical_nodes!=active.logical_nodes||candidate.password_mode!=active.password_mode||candidate.maximum_connections_per_source!=active.maximum_connections_per_source||candidate.maximum_sessions_per_account!=active.maximum_sessions_per_account||candidate.source_connection_exceptions!=active.source_connection_exceptions;
     const bool telnet=candidate.telnet.enabled!=active.telnet.enabled||candidate.telnet.bind_address!=active.telnet.bind_address||candidate.telnet.port!=active.telnet.port;
     const bool ssh=candidate.ssh.enabled!=active.ssh.enabled||candidate.ssh.bind_address!=active.ssh.bind_address||candidate.ssh.port!=active.ssh.port;
     const bool hostname=candidate.hostname_lookup!=active.hostname_lookup;

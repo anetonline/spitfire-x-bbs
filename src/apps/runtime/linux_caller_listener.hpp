@@ -19,6 +19,7 @@ struct LinuxCallerListenerPorts {
     // and durable/account cleanup is complete. False quarantines the assignment.
     std::function<bool(int,bool,const std::shared_ptr<application::CallerAssignment>&)> serve;
     std::function<void(application::OperationalEvent)> observe{};
+    std::function<std::string(std::string_view)> finger_reply{};
 };
 struct LinuxCallerListenerStatus {
     bool listening{};

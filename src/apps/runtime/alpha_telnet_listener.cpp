@@ -164,6 +164,36 @@ bool send_raw(const SOCKET socket, const std::uint8_t* bytes, const std::size_t 
     return true;
 }
 
+int poll_finger_socket(SOCKET socket) noexcept {
+    fd_set ready{};
+    FD_SET(socket, &ready);
+    timeval timeout{0, 100000};
+    return select(0, &ready, nullptr, nullptr, &timeout);
+}
+
+std::optional<std::string> read_finger_query(SOCKET socket, const std::atomic<bool>& stopping) {
+    const auto deadline = GetTickCount64() + 2000U;
+    std::string query;
+    while (!stopping.load() && GetTickCount64() < deadline) {
+        const int ready = poll_finger_socket(socket);
+        if (ready < 0) return {};
+        if (!ready) continue;
+        std::array<char, 32> bytes{};
+        const int count = recv(socket, bytes.data(), static_cast<int>(bytes.size()), 0);
+        if (count <= 0) return {};
+        for (const char ch : std::string_view(bytes.data(), static_cast<std::size_t>(count))) {
+            if (ch == '\n') {
+                if (!query.empty() && query.back() == '\r') query.pop_back();
+                if (query.find('\r') != query.npos) return {};
+                return query;
+            }
+            if (query.size() == 32U || (ch != '\r' && (ch < ' ' || ch > '~'))) return {};
+            query.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch);
+        }
+    }
+    return {};
+}
+
 bool write_all(application::IInteractiveSessionByteStream& stream, const std::string_view text) {
     std::size_t offset = 0;
     while (offset < text.size()) {
@@ -493,6 +523,115 @@ public:
     void set_diagnostic(std::string value) {
         std::lock_guard<std::mutex> lock(state_mutex);
         diagnostic_code = std::move(value);
+    }
+
+    std::string finger_reply(std::string_view query) {
+        if (query == "?ver") return SFX_PRODUCT_DISPLAY_VERSION "\r\n";
+        if (query == "?nodelist") {
+            std::uint16_t count{};
+            {
+                std::lock_guard<std::mutex> lock(state_mutex);
+                count = configuration.logical_nodes;
+            }
+            const auto names = chat_hub.public_caller_names();
+            std::string response;
+            for (std::uint16_t node = 1; node <= count; ++node) {
+                response += "Node " + std::to_string(node) + " ... ";
+                const auto caller = names.find(node);
+                if (caller == names.end()) response += "idle";
+                else for (const unsigned char ch : caller->second)
+                    response += ch >= ' ' && ch <= '~' ? static_cast<char>(ch) : '?';
+                response += "\r\n";
+            }
+            return response;
+        }
+        if (query == "?stats") {
+            std::shared_ptr<TimeContext> captured;
+            {
+                std::lock_guard<std::mutex> lock(state_mutex);
+                captured = time_context;
+            }
+            const auto range = captured && captured->local ?
+                bbs_today_range(*captured->local, clock.unix_seconds()) : std::nullopt;
+            if (!range) return "Statistics are unavailable.\r\n";
+            const auto counters = storage.system_information_counters((*range)[0], (*range)[1]);
+            if (!counters || !counters.value) return "Statistics are unavailable.\r\n";
+            const auto seconds = (GetTickCount64() - started_at) / 1000U;
+            return "total_logons = " + std::to_string(counters.value->total_calls) +
+                "\r\nlogons_today = " + std::to_string(counters.value->today_calls) +
+                "\r\ntotal_users = " + std::to_string(counters.value->active_accounts) +
+                "\r\nuptime = " + std::to_string(seconds / 86400U) + " days, " +
+                std::to_string(seconds / 3600U % 24U) + " hours, " +
+                std::to_string(seconds / 60U % 60U) + " minutes, " +
+                std::to_string(seconds % 60U) + " seconds\r\n";
+        }
+        return "Supported special requests\r\n?ver\r\n?stats\r\n?nodelist\r\n";
+    }
+
+    void run_finger(SOCKET listener) noexcept {
+        while (!stopping.load()) {
+            const int ready = poll_finger_socket(listener);
+            if (ready < 0) return;
+            if (!ready) continue;
+            OwnedSocket peer(accept(listener, nullptr, nullptr));
+            if (peer.get() == INVALID_SOCKET) continue;
+            u_long blocking = 0;
+            const DWORD timeout = 500;
+            if (!SetHandleInformation(reinterpret_cast<HANDLE>(peer.get()), HANDLE_FLAG_INHERIT, 0) ||
+                ioctlsocket(peer.get(), FIONBIO, &blocking) == SOCKET_ERROR ||
+                setsockopt(peer.get(), SOL_SOCKET, SO_RCVTIMEO,
+                    reinterpret_cast<const char*>(&timeout), sizeof(timeout)) == SOCKET_ERROR ||
+                setsockopt(peer.get(), SOL_SOCKET, SO_SNDTIMEO,
+                    reinterpret_cast<const char*>(&timeout), sizeof(timeout)) == SOCKET_ERROR) continue;
+            try {
+                const auto query = read_finger_query(peer.get(), stopping);
+                if (!query || stopping.load()) continue;
+                const auto response = finger_reply(*query);
+                (void)send_raw(peer.get(), reinterpret_cast<const std::uint8_t*>(response.data()), response.size());
+            } catch (...) {
+                // The owned socket closes without affecting caller sessions.
+            }
+        }
+    }
+
+    void start_finger() {
+        if (!configuration.finger.enabled) return;
+        const auto port = configuration.finger.port;
+        const auto report_failure = [&](std::string reason) {
+            application::OperationalContext context;
+            context.local_port = port;
+            context.diagnostic_code = std::move(reason);
+            add_log(application::OperationalKind::listener_failed, std::move(context));
+        };
+        try {
+            WSADATA data{};
+            if (!winsock_started && WSAStartup(MAKEWORD(2, 2), &data) != 0) {
+                report_failure("finger_winsock_startup_failed");
+                return;
+            }
+            winsock_started = true;
+            OwnedSocket candidate(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_port = htons(port);
+            BOOL exclusive = TRUE;
+            u_long nonblocking = 1;
+            if (candidate.get() == INVALID_SOCKET ||
+                !SetHandleInformation(reinterpret_cast<HANDLE>(candidate.get()), HANDLE_FLAG_INHERIT, 0) ||
+                InetPtonA(AF_INET, configuration.telnet.bind_address.c_str(), &address.sin_addr) != 1 ||
+                setsockopt(candidate.get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                    reinterpret_cast<const char*>(&exclusive), sizeof(exclusive)) == SOCKET_ERROR ||
+                bind(candidate.get(), reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == SOCKET_ERROR ||
+                listen(candidate.get(), 8) == SOCKET_ERROR ||
+                ioctlsocket(candidate.get(), FIONBIO, &nonblocking) == SOCKET_ERROR) {
+                report_failure("finger_bind_or_listen_failed");
+                return;
+            }
+            if (!time_context) time_context = make_time_context(configuration.bbs_time_zone);
+            finger_worker = std::thread([this, socket = std::move(candidate)] { run_finger(socket.get()); });
+        } catch (...) {
+            report_failure("finger_worker_start_failed");
+        }
     }
 
     bool start_socket(const bool ssh = false) {
@@ -1186,9 +1325,9 @@ public:
             return owner.database_path.parent_path().parent_path()/"Display";
         }
 
-        std::optional<SessionArtwork> read_artwork(application::ITrustedDisplayAssetReader& reader,std::string filename) {
+        std::optional<SessionArtwork> read_artwork(application::ITrustedDisplayAssetReader& reader,
+            std::string filename,bool big) {
             using namespace application;
-            const bool big=igs_stream->big_preferred();
             if(big)filename.replace(filename.size()-3,3,".BIG");
             const auto file=reader.read_asset(filename,big?big_artwork_limit:32768);
             const auto warn=[&](std::string reason) {
@@ -1209,19 +1348,33 @@ public:
             return {};
         }
 
-        std::optional<SessionArtwork> select_igs(application::ITrustedDisplayAssetReader& reader,
-            const application::TrustedDisplaySelectionRequest& selection) {
+        template<class Visit>
+        std::optional<bool> visit_artwork(application::ITrustedDisplayAssetReader& reader,
+            const std::string& name,const Visit& visit) {
+            if(igs_stream->big_preferred()) {
+                if(const auto big=read_artwork(reader,name,true))
+                    if(const auto shown=visit(*big))return shown;
+            }
+            if(igs_stream->artwork_preferred()) {
+                if(const auto igs=read_artwork(reader,name,false))return visit(*igs);
+            }
+            return {};
+        }
+
+        template<class Visit>
+        std::optional<bool> visit_display_artwork(application::ITrustedDisplayAssetReader& reader,
+            const application::TrustedDisplaySelectionRequest& selection,const Visit& visit) {
             using namespace application;
             if (!igs_stream || !igs_stream->artwork_preferred())return {};
             const auto names=trusted_igs_display_names(selection);
             if (names.generic.empty())return {};
             if(!names.exact.empty()) {
-                if(auto exact=read_artwork(reader,names.exact))return exact;
+                if(const auto shown=visit_artwork(reader,names.exact,visit))return shown;
                 TrustedDisplaySelector selector(reader);
                 const auto existing=selector.select(selection);
                 if(existing.available() && existing.program->exact_security_match)return {};
             }
-            return read_artwork(reader,names.generic);
+            return visit_artwork(reader,names.generic,visit);
         }
 
         std::optional<bool> show_artwork(const SessionArtwork& selected,
@@ -1237,17 +1390,17 @@ public:
             if (!igs_stream || !igs_stream->artwork_preferred() || selection.graphics!=GraphicsMode::ansi)return {};
             const auto reader=open_native_display_reader(igs_display_root());
             if(!reader)return {};
-            const auto selected=select_igs(*reader,selection);
-            if(!selected)return {};
-            if(std::holds_alternative<BigArtwork>(selected->artwork))return show_artwork(*selected,footer);
-            const auto cue=reader->read_asset(selected->name.substr(0,selected->name.size()-3)+".SND",64);
-            std::optional<unsigned> effect;
-            if (cue.code==TrustedDisplayAssetReadCode::available) {
-                const auto end=cue.bytes.find_last_not_of(" \r\n\t");
-                if(end!=cue.bytes.npos)effect=igs_number(std::string_view(cue.bytes).substr(0,end+1));
-                if(effect && *effect>19)effect.reset();
-            }
-            return show_artwork(*selected,footer,effect);
+            return visit_display_artwork(*reader,selection,[&](const SessionArtwork& selected){
+                if(std::holds_alternative<BigArtwork>(selected.artwork))return show_artwork(selected,footer);
+                const auto cue=reader->read_asset(selected.name.substr(0,selected.name.size()-3)+".SND",64);
+                std::optional<unsigned> effect;
+                if (cue.code==TrustedDisplayAssetReadCode::available) {
+                    const auto end=cue.bytes.find_last_not_of(" \r\n\t");
+                    if(end!=cue.bytes.npos)effect=igs_number(std::string_view(cue.bytes).substr(0,end+1));
+                    if(effect && *effect>19)effect.reset();
+                }
+                return show_artwork(selected,footer,effect);
+            });
         }
 
         std::optional<bool> present_igs_page(const application::TrustedDisplaySelectionRequest& selection,
@@ -1600,8 +1753,12 @@ public:
             ports.inspect_igs=[&](const auto& request)->std::optional<IgsDisplayInfo>{
                 if(!igs_stream || !igs_stream->artwork_preferred() || request.graphics!=GraphicsMode::ansi)return {};
                 const auto reader=open_native_display_reader(igs_display_root());
-                if(reader)if(const auto art=select_igs(*reader,request))return IgsDisplayInfo{art->modified};
-                return {};
+                std::optional<IgsDisplayInfo> info;
+                if(reader)visit_display_artwork(*reader,request,[&](const SessionArtwork& selected){
+                    info=IgsDisplayInfo{selected.modified};
+                    return true;
+                });
+                return info;
             };
             ports.show_igs_page=[&](const auto& request,bool acknowledge)->std::optional<bool>{
                 if(!refresh())return false;
@@ -1617,7 +1774,7 @@ public:
                 return terminal.present_display(request);
             };
             ports.vault_igs=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
-                if(!igs_stream || !igs_stream->preferred() || !refresh())return {};
+                if(!igs_stream || !igs_stream->artwork_preferred() || !refresh())return {};
                 const auto art=igs_visual_commands(bytes);
                 if(!art)return {};
                 return igs_stream->screen(*art,{std::string(footer)},file,{});
@@ -1695,17 +1852,17 @@ public:
                 if(action>=MenuAction::message_change && action<=MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
                 if(action>=MenuAction::qwk_download && action<=MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
                 if(action==MenuAction::graphics) {
-                    const auto selected=igs_stream->big_preferred()?"BIG":igs_stream->preferred()?"IGS":
+                    const auto selected=igs_stream->big_selected()?"BIG":
                         ready->graphics==GraphicsMode::ascii?"ASCII":"ANSI";
                     const auto choice=terminal.read_key({"menu.graphics",
                         "\r\nSelected for this call: "+std::string(selected)+
-                        "\r\n[A] ANSI  [B] ASCII  [C] IGS  [D] BIG  [Q] Back\r\nGraphics: ",
-                        {'A','a','B','b','C','c','D','d','Q','q'},'Q'});
+                        "\r\n[A] ANSI  [B] ASCII  [D] BIG  [Q] Back\r\nGraphics: ",
+                        {'A','a','B','b','D','d','Q','q'},'Q'});
                     if(!choice.has_key())return std::nullopt;
                     const auto key=*choice.key;
                     if (key=='Q' || key=='q')return std::string{};
-                    igs_stream->choose(key=='C' || key=='c');
                     if(key=='D' || key=='d')igs_stream->choose_big();
+                    else igs_stream->choose(false);
                     ready->graphics=key=='B' || key=='b'?GraphicsMode::ascii:GraphicsMode::ansi;
                     return std::string{};
                 }
@@ -2951,6 +3108,7 @@ public:
         // handle be used by an accept/select that was already in flight.
         if (worker.joinable()) worker.join();
         if (ssh_worker.joinable()) ssh_worker.join();
+        if (finger_worker.joinable()) finger_worker.join();
         if (local_worker.joinable()) local_worker.join();
         for (auto& denial_worker : denial_workers)
             if (denial_worker.joinable()) denial_worker.join();
@@ -3036,6 +3194,7 @@ public:
     SOCKET ssh_listen_socket{INVALID_SOCKET};
     std::thread worker;
     std::thread ssh_worker;
+    std::thread finger_worker;
     std::thread local_worker;
     std::shared_ptr<std::atomic<bool>> acceptor_cancellation;
     std::shared_ptr<std::atomic<bool>> ssh_acceptor_cancellation;
@@ -3123,6 +3282,7 @@ bool AlphaTelnetListener::start() {
         impl_->durable_started = true;
     }
     if (!impl_->configuration.telnet.enabled && !impl_->configuration.ssh.enabled) {
+        impl_->start_finger();
         impl_->set_diagnostic("caller_listeners_disabled");
         return true;
     }
@@ -3155,6 +3315,7 @@ bool AlphaTelnetListener::start() {
         impl_->add_log(application::OperationalKind::listener_failed, std::move(context));
         return false;
     }
+    impl_->start_finger();
     return true;
 }
 

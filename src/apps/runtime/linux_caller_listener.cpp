@@ -4,6 +4,7 @@
 #include "sfx/platform/network.hpp"
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <condition_variable>
 #include <limits>
 #include <mutex>
@@ -60,6 +61,28 @@ Endpoint bind_endpoint(std::string_view text,std::uint16_t port,bool ssh) {
         throw std::runtime_error("listener_address_unavailable");
     return {std::move(fd),ntohs(native.sin_port)};
 }
+
+std::optional<std::string> read_finger_query(int peer,const std::atomic<bool>& stopping) {
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    std::string query;
+    while(!stopping.load() && std::chrono::steady_clock::now()<deadline) {
+        pollfd ready{peer,POLLIN,0};
+        if(poll(&ready,1,100)<=0)continue;
+        std::array<char,32> bytes{};
+        const auto count=recv(peer,bytes.data(),bytes.size(),0);
+        if(count<=0)return {};
+        for(char key:std::string_view(bytes.data(),static_cast<std::size_t>(count))) {
+            if(key=='\n') {
+                if(!query.empty()&&query.back()=='\r')query.pop_back();
+                if(query.find('\r')!=query.npos)return {};
+                return query;
+            }
+            if(query.size()==32||(key!='\r'&&(key<' '||key>'~')))return {};
+            query.push_back(key>='A'&&key<='Z'?static_cast<char>(key-'A'+'a'):key);
+        }
+    }
+    return {};
+}
 }
 class LinuxCallerListener::Impl final {
 public:
@@ -92,6 +115,46 @@ public:
         for(std::uint16_t n=1;n<=configuration.logical_nodes;++n) (void)pool.set_enabled(n,enabled[n-1]);
     }
     ~Impl(){stop();}
+    void run_finger(int listener) noexcept {
+        while(!stopping.load()) {
+            pollfd waiting{listener,POLLIN,0};
+            const int ready=poll(&waiting,1,100);
+            if(ready<0&&errno!=EINTR)return;
+            if(ready<=0)continue;
+            if(!(waiting.revents&POLLIN))return;
+            FileDescriptor peer(accept4(listener,nullptr,nullptr,SOCK_NONBLOCK|SOCK_CLOEXEC));
+            if(!peer)continue;
+            try {
+                const auto query=read_finger_query(peer.get(),stopping);
+                if(!query||stopping.load())continue;
+                const auto reply=ports.finger_reply(*query);
+                std::string_view remaining(reply);
+                const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
+                while(!remaining.empty()&&!stopping.load()&&std::chrono::steady_clock::now()<deadline) {
+                    pollfd writable{peer.get(),POLLOUT,0};
+                    if(poll(&writable,1,100)<=0)continue;
+                    const auto sent=send(peer.get(),remaining.data(),remaining.size(),MSG_NOSIGNAL);
+                    if(sent<=0)break;
+                    remaining.remove_prefix(static_cast<std::size_t>(sent));
+                }
+            } catch(...) { /* The temporary connection closes on error. */ }
+        }
+    }
+    void start_finger() noexcept {
+        if(!configuration.finger.enabled||!ports.finger_reply)return;
+        try {
+            auto listener=bind_endpoint(configuration.telnet.bind_address,configuration.finger.port,false);
+            finger_worker=std::thread([this,socket=std::move(listener.socket)]{run_finger(socket.get());});
+        } catch(...) {
+            if(!ports.observe)return;
+            try {
+                application::OperationalContext context;
+                context.local_port=configuration.finger.port;
+                context.diagnostic_code="finger_bind_or_listen_failed";
+                ports.observe({application::OperationalKind::listener_failed,{},std::move(context)});
+            } catch(...) {}
+        }
+    }
     bool start() {
         std::lock_guard<std::mutex> operation(control);
         std::lock_guard<std::mutex> lock(mutex);
@@ -100,10 +163,13 @@ public:
             Endpoint telnet,ssh;
             if(configuration.telnet.enabled) telnet=bind_endpoint(configuration.telnet.bind_address,configuration.telnet.port,false);
             if(configuration.ssh.enabled) ssh=bind_endpoint(configuration.ssh.bind_address,configuration.ssh.port,true);
-            if(!telnet.socket && !ssh.socket) {diagnostic="listeners_disabled";return false;}
+            if(!telnet.socket && !ssh.socket && !configuration.finger.enabled) {
+                diagnostic="listeners_disabled";return false;
+            }
             endpoints[0]=std::make_shared<Endpoint>(std::move(telnet));endpoints[1]=std::make_shared<Endpoint>(std::move(ssh));
             stopping=false;started=true;diagnostic="listening";
             acceptor=std::thread([this]{accept_loop();});
+            start_finger();
             for(unsigned i=0;i<endpoints.size();++i)if(endpoints[i]&&endpoints[i]->socket)observe(application::OperationalKind::listener_ready,{},i==1,{},endpoints[i]->port);
             return true;
         } catch(const EndpointStartError& error) {
@@ -125,6 +191,7 @@ public:
         // Poll uses a bounded wakeup. Listener descriptors remain owned until
         // accept has exited, so descriptor reuse cannot redirect the loop.
         if(acceptor.joinable()) acceptor.join();
+        if(finger_worker.joinable())finger_worker.join();
         for(auto& worker:workers) if(worker && worker->thread.joinable()) worker->thread.join();
         std::lock_guard<std::mutex> lock(mutex);
         for(auto& worker:workers) if(worker && !worker->retired) retire_worker(worker);
@@ -324,6 +391,7 @@ public:
     std::array<std::shared_ptr<Worker>,application::kAlphaNodePoolCapacity> workers;
     std::array<std::unique_ptr<LocalReservation>,application::kAlphaNodePoolCapacity> local_reservations;
     std::thread acceptor;
+    std::thread finger_worker;
     std::atomic<bool> stopping{false};
     bool started{},retired{},draining{},event_held{},cleanup_failed{};
     unsigned local_admissions{};
