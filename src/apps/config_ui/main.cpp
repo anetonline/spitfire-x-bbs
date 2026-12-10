@@ -119,12 +119,14 @@ enum : UINT {
     IDC_ALLOW_USERS = 1036,
     IDC_HOSTNAME_LOOKUP = 1037,
     IDC_SERVERS_SAVE = 1038,
+    IDC_FINGER_ENABLED = 1039,
     IDC_CLIENT_TYPE = 1040,
     IDC_CLIENT_PATH = 1041,
     IDC_CLIENT_BROWSE = 1042,
     IDC_CLIENT_ARGUMENTS = 1043,
     IDC_CLIENT_SAVE = 1044,
     IDC_CLIENT_CLEAR = 1045,
+    IDC_FINGER_PORT = 1046,
     IDC_BACKUP_LIST = 1050,
     IDC_BACKUP_RUN = 1051,
     IDC_BACKUP_VERIFY = 1052,
@@ -566,6 +568,7 @@ struct State {
     HWND nodes_detail{nullptr};
     HWND telnet_enabled{nullptr}, telnet_bind{nullptr}, telnet_port{nullptr};
     HWND ssh_enabled{nullptr}, ssh_bind{nullptr}, ssh_port{nullptr};
+    HWND finger_enabled{nullptr}, finger_port{nullptr};
     HWND allow_users{nullptr}, hostname_lookup{nullptr}, servers_save{nullptr};
     HWND servers_detail{nullptr};
     HWND client_type{nullptr}, client_path{nullptr}, client_arguments{nullptr};
@@ -957,6 +960,8 @@ void populate_controls(State& state) {
     Button_SetCheck(state.ssh_enabled, value.ssh.enabled ? BST_CHECKED : BST_UNCHECKED);
     SetWindowTextW(state.ssh_bind, utf8_to_wide(value.ssh.bind_address).c_str());
     SetWindowTextW(state.ssh_port, std::to_wstring(value.ssh.port).c_str());
+    Button_SetCheck(state.finger_enabled, value.finger.enabled ? BST_CHECKED : BST_UNCHECKED);
+    SetWindowTextW(state.finger_port, std::to_wstring(value.finger.port).c_str());
     Button_SetCheck(state.allow_users, value.allow_new_users ? BST_CHECKED : BST_UNCHECKED);
     Button_SetCheck(state.hostname_lookup, value.hostname_lookup ? BST_CHECKED : BST_UNCHECKED);
     Button_SetCheck(state.schedule_enabled,
@@ -1155,13 +1160,15 @@ std::optional<app::OperationalConfiguration> candidate_for_page(
         const auto ssh_bind = wide_to_utf8(text(state.ssh_bind));
         const auto telnet_port = port_value(state.telnet_port);
         const auto ssh_port = port_value(state.ssh_port);
-        if (!telnet_bind || !ssh_bind || !telnet_port || !ssh_port) return std::nullopt;
+        const auto finger_port = port_value(state.finger_port);
+        if (!telnet_bind || !ssh_bind || !telnet_port || !ssh_port || !finger_port) return std::nullopt;
         candidate.telnet.enabled = Button_GetCheck(state.telnet_enabled) == BST_CHECKED;
         candidate.telnet.bind_address = *telnet_bind;
         candidate.telnet.port = *telnet_port;
         candidate.ssh.enabled = Button_GetCheck(state.ssh_enabled) == BST_CHECKED;
         candidate.ssh.bind_address = *ssh_bind;
         candidate.ssh.port = *ssh_port;
+        candidate.finger = {Button_GetCheck(state.finger_enabled) == BST_CHECKED, *finger_port};
         candidate.hostname_lookup = Button_GetCheck(state.hostname_lookup) == BST_CHECKED;
     } else if (page == 15) {
         candidate.allow_new_users = Button_GetCheck(state.allow_users) == BST_CHECKED;
@@ -2379,12 +2386,20 @@ void create_servers_page(State& state) {
     label(state, parent, L"Port:", 400, 91, 35, 22);
     state.ssh_port = control(state, parent, L"EDIT", L"", WS_TABSTOP | WS_BORDER |
         ES_NUMBER | ES_AUTOHSCROLL, 435, 88, 70, 25, IDC_SSH_PORT, WS_EX_CLIENTEDGE);
+    state.finger_enabled = control(state, parent, L"BUTTON", L"Enable Finger",
+        WS_TABSTOP | BS_AUTOCHECKBOX, 12, 128, 150, 24, IDC_FINGER_ENABLED);
+    label(state, parent, L"Uses the Telnet IPv4 bind", 175, 131, 210, 22);
+    label(state, parent, L"Port:", 400, 131, 35, 22);
+    state.finger_port = control(state, parent, L"EDIT", L"", WS_TABSTOP | WS_BORDER |
+        ES_NUMBER | ES_AUTOHSCROLL, 435, 128, 70, 25, IDC_FINGER_PORT, WS_EX_CLIENTEDGE);
     state.hostname_lookup = control(state, parent, L"BUTTON",
         L"Hostname Lookup for Telnet and SSH", WS_TABSTOP | BS_AUTOCHECKBOX,
         12, 174, 310, 24, IDC_HOSTNAME_LOOKUP);
     label(state, parent,
-        L"Listener changes are validated by Runtime. A failed bind is refused and the prior working endpoint remains authoritative.",
-        12, 218, 650, 42);
+        L"Runtime validates Telnet and SSH binds. An unsuccessful change keeps the prior endpoint.\r\n"
+        L"Finger publishes the public node list and board totals. Save its settings, then restart the BBS. "
+        L"The standard Finger port is 79.",
+        12, 209, 650, 61);
     state.servers_save = control(state, parent, L"BUTTON", L"Save Server Settings",
         WS_TABSTOP | BS_PUSHBUTTON, 250, 280, 190, 30, IDC_SERVERS_SAVE);
     state.servers_detail = control(state, parent, L"EDIT", L"",

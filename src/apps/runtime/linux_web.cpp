@@ -18,6 +18,7 @@
 #include "linux_web_caller_actions.hpp"
 #include "linux_web_binkp.hpp"
 #include "linux_web_help.hpp"
+#include "update_alerts.hpp"
 #include "linux_web_sounds.hpp"
 #include "linux_system_monitor.hpp"
 #include "../product_version.h"

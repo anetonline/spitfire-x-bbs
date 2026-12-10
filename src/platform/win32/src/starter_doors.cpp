@@ -10,6 +10,7 @@ constexpr auto pending=L"starter-install.pending";
 constexpr auto guess_program=L"Doors/SFXGuess32/SFXGuess32.exe";
 constexpr auto b21_guess_sha="95CBF3532BB6F28F6C7E350A22FDA9F9B501D000026460CBD847643510825953";
 constexpr auto big_guess_sha="4F43EFB5B483FACEB6B7610EAB3A791FEB71089449BF002474F4FF0D6CF4C8A0";
+constexpr auto ddo_rc3_guess_sha="4773054479E345787C0739F40DBD813E510BF914541BD3F61DE806721D1E4E62";
 bool missing(const Path& path) {
     const auto value=GetFileAttributesW(path.c_str());
     if(value!=INVALID_FILE_ATTRIBUTES) return false;
@@ -108,8 +109,8 @@ void resume_owned_starter_doors(const Path& root,const Path& source,const std::w
 }
 void refresh_stock_guess(const Path& root,const std::wstring& owner,
     const StarterDoorFile& replacement) {
-    require(replacement.relative_path==guess_program&&replacement.sha256==big_guess_sha&&
-        sha256(replacement.bytes)==big_guess_sha,"starter_guess_payload_mismatch");
+    require(replacement.relative_path==guess_program&&
+        sha256(replacement.bytes)==replacement.sha256,"starter_guess_payload_mismatch");
     const auto doors=root/L"Doors";
     const auto directory=doors/L"SFXGuess32";
     const auto program=directory/L"SFXGuess32.exe";
@@ -120,7 +121,9 @@ void refresh_stock_guess(const Path& root,const std::wstring& owner,
     auto doors_pin=open_object(doors,true);
     auto directory_pin=open_object(directory,true);
     auto installed=open_object(program,false,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE);
-    if(file_sha256(program)!=b21_guess_sha)return;
+    const auto installed_sha=file_sha256(program);
+    if(installed_sha==replacement.sha256||
+        (installed_sha!=b21_guess_sha&&installed_sha!=big_guess_sha&&installed_sha!=ddo_rc3_guess_sha))return;
 
     auto descriptor=structural_descriptor(owner);
     const auto token=unique_id();
@@ -128,21 +131,21 @@ void refresh_stock_guess(const Path& root,const std::wstring& owner,
     const auto original=directory/(L".sfx-guess-"+token+L".backup");
     create_file(staged,replacement.bytes,descriptor.get());
     try {
-        require(file_sha256(staged)==big_guess_sha,"starter_guess_stage_unverified");
+        require(file_sha256(staged)==replacement.sha256,"starter_guess_stage_unverified");
         auto current=open_object(program,false,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE);
         const bool matches=file_id(current.get())==file_id(installed.get())&&
-            file_sha256(program)==b21_guess_sha;
+            file_sha256(program)==installed_sha;
         current.reset();installed.reset();
         if(matches) {
             require(ReplaceFileW(program.c_str(),staged.c_str(),original.c_str(),0,nullptr,nullptr)!=FALSE,
                 "starter_guess_replace_failed_recovery_preserved");
-            if(file_sha256(original)!=b21_guess_sha) {
+            if(file_sha256(original)!=installed_sha) {
                 // Restore a copy that changed after the final check.
                 require(ReplaceFileW(program.c_str(),original.c_str(),nullptr,0,nullptr,nullptr)!=FALSE,
                     "starter_guess_restore_failed_recovery_preserved");
                 return;
             }
-            require(file_sha256(program)==big_guess_sha,"starter_guess_replacement_unverified");
+            require(file_sha256(program)==replacement.sha256,"starter_guess_replacement_unverified");
             require(DeleteFileW(original.c_str())!=FALSE,"starter_guess_backup_cleanup_failed");
         }
     } catch (...) {

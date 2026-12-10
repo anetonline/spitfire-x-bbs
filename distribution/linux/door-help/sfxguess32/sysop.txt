@@ -6,22 +6,22 @@ Original standalone/source packages keep their own filename spelling.
 Their qualification records retain their original scope.
 
                                SFXGUESS32
-                       BIG Graphics - Spitfire-X b22
+                       DDO F/X r2 - Spitfire-X
                      Linux x86-64 and FreeBSD amd64
 
                          In memory of Mike Woltz
 
 
-BIG GRAPHICS
-------------
+GRAPHICS AND SOUND
+------------------
 
-Answer Y at the game's graphics prompt to use BIG in a compatible terminal.
-Enter selects ANSI. Unsupported terminals use ANSI. The countdown arrow
-turns orange at 10 seconds and red at 5. N opens the Top Ten after a round.
-Press Enter after the scores appear to return to the BBS.
+Enter selects ANSI. Choose 2 for BIG or 3 for DDO F/X when offered.
+DDO F/X in SyncTERM 2.0b adds four Themes, a white mouse pointer,
+Quiet Orbit lobby music, and mouse Mute. The arrow goes orange at 10
+seconds and red at 5. N shows the Top Ten after a round.
 
-A b21 upgrade replaces the exact stock Guess executable and preserves
-SFXGUESS.TOP, Door settings, and custom executables.
+The upgrader replaces known stock Guess executables. It preserves
+SFXGUESS.TOP, Door settings, and locally replaced executables.
 
 INTRODUCTION
 ------------
@@ -160,18 +160,10 @@ win creates a new scoreboard.
 PORTABILITY AND TEST STATUS
 ---------------------------
 
-The executable uses a baseline x86_64 CPU target and statically linked
-musl and C++ runtimes. It has no dynamic loader, GLIBC, GLIBCXX, or
-shared-library requirements.
-
-Local mode and isolated BBS fixtures were tested in x86_64 Ubuntu
-20.04.6 under WSL. Rob also confirmed successful live operation on
-Pop!_OS 22.04 LTS with Synchronet at unix-bit BBS.
-
-The build aims for broad compatibility across x86_64 Linux
-distributions. Distribution and kernel combinations beyond the tested
-environment still need their own checks. Runtime license notices are
-included in third_party.txt.
+The Linux executable uses the host glibc and includes its C++ runtime.
+The FreeBSD executable uses the FreeBSD 15.1 base runtime. Both native
+builds passed standard I/O and inherited socket tests for all three
+drop files. Live terminal audio and mouse testing was done on Windows.
 
 INCLUDED SOURCE
 ---------------

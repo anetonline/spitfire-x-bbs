@@ -544,9 +544,15 @@ def rollback(root, stage):
     flush_folder(root)
 
 
-B21_STOCK_GUESS = {
-    "linux-amd64": "587a201293285a4c9c2bc70ac841cd3371768ffb8f26e8a7efbb751849edceef",
-    "freebsd-amd64": "427c728c2887c3bfa54f6b5ad4f0f2a7f27bebcb4e5721e52e98676499a80f26",
+STOCK_GUESS = {
+    "linux-amd64": {
+        "587a201293285a4c9c2bc70ac841cd3371768ffb8f26e8a7efbb751849edceef",
+        "de5927996cfb93d72db1336264db0d19628c61c1eab13670ee1faa9bf65aabbd",
+    },
+    "freebsd-amd64": {
+        "427c728c2887c3bfa54f6b5ad4f0f2a7f27bebcb4e5721e52e98676499a80f26",
+        "c23ac41f7cfb7f5ab89dfec92d3502dbe32e19baf046b329dd429407970c909a",
+    },
 }
 
 
@@ -565,10 +571,10 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
                 continue
             checked_target(root, rel)
             old_hash = digest(target)
-            if old_hash == B21_STOCK_GUESS[manifest['platform']] and old_hash != row['sha256']:
+            if old_hash in STOCK_GUESS[manifest['platform']] and old_hash != row['sha256']:
                 plan.append(dict(path=row['path'], source=source, old=old_hash,
                                  new=row['sha256'], mode=0o700))
-                print('Updating the stock b21 SFX Guess executable. Scores and settings are preserved.')
+                print('Updating the stock SFX Guess executable. Scores and settings are preserved.')
             continue
         seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS or row['path'] == 'display/thoughts.zip'
         if manifest['platform'] == 'freebsd-amd64' and row['path'] in (

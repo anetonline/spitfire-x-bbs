@@ -846,7 +846,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
         target_link_libraries(sfx_linux_web_auth_tests PRIVATE sfx_linux_runtime_host)
         sfx_configure_test_executable(sfx_linux_web_auth_tests)
     endif()
-    target_link_libraries(SFXWeb PRIVATE sfx_linux_web_forms sfx_linux_ftn_source sfx::libsodium)
+    target_link_libraries(SFXWeb PRIVATE sfx_linux_web_forms sfx_linux_ftn_source sfx::libsodium sfx_update_alerts)
     sfx_configure_portable_target(SFXWeb)
     # Product target IDs remain stable; only Linux physical output spelling
     # follows the fresh lowercase installation contract.
@@ -1207,7 +1207,7 @@ if(WIN32)
     sfx_configure_portable_target(sfx_event_sound_win32)
     target_include_directories(SFXControlPanel PRIVATE src/apps/control_panel)
     target_link_libraries(SFXControlPanel PRIVATE
-        sfx_alpha_win32 sfx_desktop_theme_win32 sfx_event_sound_win32 sfx_platform_win32_phase3a comctl32 comdlg32 shell32 advapi32 windowscodecs ole32 shlwapi)
+        sfx_alpha_win32 sfx_desktop_theme_win32 sfx_event_sound_win32 sfx_platform_win32_phase3a sfx_update_alerts comctl32 comdlg32 shell32 advapi32 windowscodecs ole32 shlwapi)
     if(SFX_ALPHA_TEST_AUTOMATION)
         target_compile_definitions(SFXControlPanel PRIVATE SFX_ALPHA_TEST_AUTOMATION=1)
         target_compile_definitions(SFXRuntime PRIVATE SFX_ALPHA_TEST_AUTOMATION=1)
@@ -1367,7 +1367,7 @@ if(WIN32)
             distribution/ThirdParty/manifest.json distribution/windows/THIRD_PARTY.txt ${SFX_CORE_NOTICE_INPUTS}
             distribution/windows/sysop-docs-manifest.json
             distribution/windows/README.txt src/apps/product_version.h
-            doors/door-workshop/outputs/SFXGuess-a-Number-BIG-b22-Windows-x86.zip
+            doors/door-workshop/outputs/SFXGuess-a-Number-DDO-r2-Windows-x86-starter.zip
             doors/door-workshop/outputs/newswire-x-rss/0.1.0-rc1/NewsWire-X-RSS-0.1.0-rc1-Win32-install-ca20261105-r1.zip
         VERBATIM)
     add_executable(SFXSetup WIN32

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b22",
+  "version": "1.0.0b23",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -802,8 +802,8 @@
       "policy": "fresh",
       "kind": "asset",
       "input": "doors/sfxguess32/sfxguess32",
-      "bytes": 1747432,
-      "sha256": "de5927996cfb93d72db1336264db0d19628c61c1eab13670ee1faa9bf65aabbd"
+      "bytes": 1811392,
+      "sha256": "c12bc0c7231642f5cff10661e16d37b2b239649f6cdab67ef3727b5b0592a099"
     },
     {
       "path": "docs/doors/sfxguess32/sysop.txt",

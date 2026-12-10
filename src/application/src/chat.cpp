@@ -82,6 +82,16 @@ void ChatHub::safe(const ChatIdentity& id,bool value){std::lock_guard<std::mutex
 }}
 std::optional<ChatParticipant> ChatHub::participant(const ChatIdentity& id)const{std::lock_guard<std::mutex> lock(mutex_);const auto* s=find(id);return s?std::optional<ChatParticipant>(s->caller):std::nullopt;}
 std::vector<ChatParticipant> ChatHub::visible(const ChatIdentity& id,bool room_only)const{std::lock_guard<std::mutex> lock(mutex_);std::vector<ChatParticipant> out;const auto* s=find(id);if(!s)return out;for(const auto& item:sessions_)if(visible_to(*s,item.second,room_only)){auto p=item.second.caller;if(p.room){p.activity="Chat Lobby";for(const auto& r:config_.rooms)if(r.id==p.room&&chat_room_access(r,s->caller))p.activity="Chat Lobby ["+r.name+"]";}out.push_back(std::move(p));}return out;}
+std::map<std::uint16_t, std::string> ChatHub::public_caller_names() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::map<std::uint16_t, std::string> names;
+    for (const auto& entry : sessions_) {
+        const auto& caller = entry.second.caller;
+        if (!caller.preferences.ghost) names.emplace(caller.identity.node, caller.name);
+    }
+    return names;
+}
+
 std::vector<ChatRoom> ChatHub::rooms(const ChatIdentity& id)const{std::lock_guard<std::mutex> lock(mutex_);std::vector<ChatRoom> out;const auto* s=find(id);if(s)for(const auto& r:config_.rooms)if(chat_room_access(r,s->caller))out.push_back(r);return out;}
 void ChatHub::room_notice(const ChatParticipant& p,std::string_view action){
     for(auto& item:sessions_){

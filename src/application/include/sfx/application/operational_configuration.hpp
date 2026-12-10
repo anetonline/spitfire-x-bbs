@@ -13,7 +13,7 @@
 
 namespace sfx::application {
 
-inline constexpr std::uint32_t kOperationalConfigurationFormatVersion = 13;
+inline constexpr std::uint32_t kOperationalConfigurationFormatVersion = 14;
 // Format 8 accommodates independent bounded security lists alongside the
 // existing maximum source-connection exceptions. Wire frames remain <=64 KiB.
 // Two snapshots plus framing must fit the protected 64 KiB IPC frame.
@@ -33,6 +33,14 @@ struct SshOperationalConfiguration {
     bool enabled{true};
     std::string bind_address{"0.0.0.0"};
     std::uint16_t port{2222};
+};
+
+struct FingerOperationalConfiguration {
+    bool enabled{false};
+    std::uint16_t port{79};
+    bool operator==(const FingerOperationalConfiguration& other) const noexcept {
+        return enabled == other.enabled && port == other.port;
+    }
 };
 
 struct MenuOperationalConfiguration {
@@ -68,6 +76,7 @@ struct OperationalConfiguration {
     std::vector<SourceConnectionLimit> source_connection_exceptions;
     TelnetOperationalConfiguration telnet;
     SshOperationalConfiguration ssh;
+    FingerOperationalConfiguration finger;
     BotGateConfiguration botgate;
     LoggingConfiguration logging;
     MenuOperationalConfiguration menus;

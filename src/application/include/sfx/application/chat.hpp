@@ -83,6 +83,7 @@ public:
     void safe(const ChatIdentity&,bool);
     std::optional<ChatParticipant> participant(const ChatIdentity&) const;
     std::vector<ChatParticipant> visible(const ChatIdentity&,bool room_only=false) const;
+    std::map<std::uint16_t, std::string> public_caller_names() const;
     std::vector<ChatRoom> rooms(const ChatIdentity&) const;
     ChatResult join(const ChatIdentity&,ChatRoomId);
     void leave(const ChatIdentity&);

@@ -22,7 +22,7 @@ bool verified_linux_starter_doors(const std::filesystem::path& root){
 #else
     // Approved standalone Linux runtime inputs. Source archives are never
     // installed; only a fresh shared bootstrap can publish factory Door rows.
-    constexpr Input inputs[]={{"sfxguess32","sfxguess32",1747432,"de5927996cfb93d72db1336264db0d19628c61c1eab13670ee1faa9bf65aabbd"},
+    constexpr Input inputs[]={{"sfxguess32","sfxguess32",1811392,"c12bc0c7231642f5cff10661e16d37b2b239649f6cdab67ef3727b5b0592a099"},
         {"newswire-x-rss","newswire-x-rss",3046920,"f705448a00f70c4c622509e29a892c46dc4f3dd70527e4318a27b25cc56ca4f9"}};
 #endif
     for(const auto& input:inputs){

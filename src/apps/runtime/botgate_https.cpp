@@ -14,7 +14,6 @@
 namespace sfx::apps::runtime::https {
 static_assert(std::string_view(bundle_hash)==sfx_botgate_ca_sha256,"CA diagnostic hash must match embedded bytes");
 namespace {
-constexpr std::size_t maximum=16u*1024u*1024u;
 #ifndef _WIN32
 // CURLOPT_NOSIGNAL leaves OpenSSL's possible SIGPIPE to its caller. Contain
 // it in this worker only, including curl cleanup, without changing handlers
@@ -48,15 +47,16 @@ private:
 struct Transfer {
     const std::atomic<bool>& stop;
     const std::function<void(std::uint64_t)>& progress;
+    std::size_t maximum;
     std::string bytes;
     bool too_large{};
     bool callback_failed{};
 };
 size_t write(char* data,size_t size,size_t count,void* raw) noexcept {
     auto& transfer=*static_cast<Transfer*>(raw);
-    if(transfer.stop.load() || (size && count>maximum/size)) return 0;
+    if(transfer.stop.load() || (size && count>transfer.maximum/size)) return 0;
     const auto length=size*count;
-    if(length>maximum-transfer.bytes.size()) { transfer.too_large=true;return 0; }
+    if(length>transfer.maximum-transfer.bytes.size()) { transfer.too_large=true;return 0; }
     try {
         transfer.bytes.append(data,length);
         if(transfer.progress) transfer.progress(transfer.bytes.size());
@@ -75,7 +75,7 @@ bool initialized() {
 }
 std::string implementation() { return initialized()?curl_version():"curl_initialization_failed"; }
 Result get(const char* url,const std::atomic<bool>& stop,
-    const std::function<void(std::uint64_t)>& notify,const std::string* fixture_ca) {
+    const std::function<void(std::uint64_t)>& notify,const std::string* fixture_ca,RequestLimits limits) {
     Result result;result.error="feed_https_initialization_failed";
     if(stop.load()) { result.error="feed_cancelled_or_timed_out";return result; }
 #ifndef _WIN32
@@ -83,7 +83,7 @@ Result get(const char* url,const std::atomic<bool>& stop,
     if(!signals.ready()) { result.error="feed_https_signal_mask_failed";return result; }
 #endif
     if(!initialized()) return result;
-    Transfer transfer{stop,notify,{}};
+    Transfer transfer{stop,notify,limits.maximum_bytes,{}};
     std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> request(curl_easy_init(),curl_easy_cleanup);
     if(!request) return result;
     curl_blob ca{const_cast<void*>(static_cast<const void*>(sfx_botgate_ca)),sizeof(sfx_botgate_ca),CURL_BLOB_COPY};
@@ -99,12 +99,12 @@ Result get(const char* url,const std::atomic<bool>& stop,
        !set(CURLOPT_CAPATH,static_cast<const char*>(nullptr)) || !set(CURLOPT_CAINFO_BLOB,&ca) ||
        !set(CURLOPT_SSL_SESSIONID_CACHE,0L) || !set(CURLOPT_CONNECTTIMEOUT_MS,3000L) ||
        !set(CURLOPT_CERTINFO,1L) ||
-       !set(CURLOPT_TIMEOUT_MS,30000L) || !set(CURLOPT_LOW_SPEED_LIMIT,1L) ||
-       !set(CURLOPT_LOW_SPEED_TIME,3L) || !set(CURLOPT_MAXFILESIZE_LARGE,curl_off_t(maximum)) ||
+       !set(CURLOPT_TIMEOUT_MS,limits.timeout_ms) || !set(CURLOPT_LOW_SPEED_LIMIT,1L) ||
+       !set(CURLOPT_LOW_SPEED_TIME,3L) || !set(CURLOPT_MAXFILESIZE_LARGE,curl_off_t(limits.maximum_bytes)) ||
        !set(CURLOPT_NOSIGNAL,1L) || !set(CURLOPT_NOPROGRESS,0L) ||
        !set(CURLOPT_XFERINFOFUNCTION,progress) || !set(CURLOPT_XFERINFODATA,&transfer) ||
        !set(CURLOPT_WRITEFUNCTION,write) || !set(CURLOPT_WRITEDATA,&transfer) ||
-       !set(CURLOPT_USERAGENT,"Spitfire-X/" SFX_PRODUCT_VERSION_SHORT_STRING " BotGate") ||
+       !set(CURLOPT_USERAGENT,limits.user_agent?limits.user_agent:"Spitfire-X/" SFX_PRODUCT_VERSION_SHORT_STRING " BotGate") ||
        !set(CURLOPT_HTTP_VERSION,long(CURL_HTTP_VERSION_1_1))) return result;
     const auto code=curl_easy_perform(request.get());
     result.transport_result=static_cast<int>(code);

@@ -84,8 +84,10 @@ chat_ports.private_art=[&](bool ansi){return chat_asset(ansi?"pchat.ans":"pchat.
 chat_ports.private_igs=[&]()->std::optional<bool>{
     if(!igs_stream || !igs_stream->artwork_preferred() || ready->graphics!=GraphicsMode::ansi)return {};
     if(!chat_refresh())return false;
-    if(const auto reader=open_native_display_reader(igs_display_root()))if(const auto art=read_artwork(*reader,"PCHAT.IG")) {
-        const auto shown=show_artwork(*art,{"Press <ENTER> to continue."});
+    if(const auto reader=open_native_display_reader(igs_display_root())) {
+        const auto shown=visit_artwork(*reader,"PCHAT.IG",[&](const SessionArtwork& art){
+            return show_artwork(art,{"Press <ENTER> to continue."});
+        });
         if(shown && *shown)return terminal.pause({"chat.igs.continue"})==TerminalOutcome::completed;
         return shown;
     }

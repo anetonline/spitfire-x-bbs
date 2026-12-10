@@ -18,6 +18,9 @@ void routing(){
     check(hub.configure(config),"configure");auto a=caller(1),b=caller(2),admin=caller(3,true);admin.preferences.ghost=true;
     check(hub.attach(a)&&hub.attach(b)&&hub.attach(admin),"attach unique callers");check(!hub.attach(a),"refuse duplicate node");
     check(hub.visible(a.identity).size()==2,"Ghost hidden globally");check(hub.visible(admin.identity).size()==3,"Sysop sees true presence");
+    check(hub.public_caller_names()==std::map<std::uint16_t,std::string>{
+            {a.identity.node,a.name},{b.identity.node,b.name}},
+        "unauthenticated node list exposes only public caller names");
     hub.poll(a.identity,true);hub.poll(b.identity,true);hub.poll(admin.identity,true);
     check(hub.join(a.identity,1)==ChatResult::ok&&hub.join(admin.identity,1)==ChatResult::ok,"join");
     check(hub.visible(a.identity,true).size()==2,"Ghost visible in joined room");check(hub.visible(a.identity).size()==2,"global rule unchanged in room");

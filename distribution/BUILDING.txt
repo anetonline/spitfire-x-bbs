@@ -1,22 +1,22 @@
-BUILDING SPITFIRE-X BBS 1.0.0b22
+BUILDING SPITFIRE-X BBS 1.0.0b23
 
 Start with a fresh extraction of SFX-1.0.0b7-Full-Source.zip from:
   https://github.com/xbit44/spitfire-x-bbs/releases/tag/v1.0.0b7
 Verify its SHA-256 against the b7 release checksums. Overlay the contents of
-the v1.0.0b22 source tag on SourceSnapshot, keeping all companion folders
+the v1.0.0b23 source tag on SourceSnapshot, keeping all companion folders
 and pinned inputs from the full archive. Make the overlay from a local Git clone.
-  git archive --format=tar -o b22-source.tar v1.0.0b22
-  tar -xf b22-source.tar -C /path/to/SourceSnapshot
+  git archive --format=tar -o b23-source.tar v1.0.0b23
+  tar -xf b23-source.tar -C /path/to/SourceSnapshot
 Use that SourceSnapshot for the commands below. The optional NetMail Center
 program builds with the netmailcenter CMake target on both platforms. See
 doors/netmailcenter/README.txt for its artwork and installation steps.
 
-The b22 source tag contains the pinned Windows BIG starter Door archive.
-For Linux, copy StarterRuntime/linux/sfxguess32 from the b22 corresponding
+The b23 source tag contains the pinned Windows SFX Guess r2 starter archive.
+For Linux, copy StarterRuntime/linux/sfxguess32 from the b23 corresponding
 source archive into linux-runtime-assets/doors/sfxguess32/sfxguess32.
 For FreeBSD, use StarterRuntime/freebsd/sfxguess32 as the Guess input in
 the FreeBSD starter binary directory. The source archive includes the
-corresponding BIG Guess source under SFXGuessBIGSource.
+corresponding Guess r2 source under SFXGuessR2Source.
 
 Use the resulting SourceSnapshot folder. Required pinned dependency archives,
 qualified transfer-helper sources, original notices and exact build-qualification
@@ -202,7 +202,7 @@ DoorSource has separately identified Windows/Linux source variants and original
 licenses. Their program versions and external CA asset revision are recorded
 separately. Read the actual source manifests and build notes for each variant.
 
-Use the v1.0.0b22 source tag overlaid on the b7 Full-Source archive as described above.
+Use the v1.0.0b23 source tag overlaid on the b7 Full-Source archive as described above.
 
 The commands above are rebuild instructions. Actual delivered build origin
 and bounded source amendments are recorded in BUILD_INFO.json and

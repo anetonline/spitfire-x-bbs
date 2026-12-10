@@ -117,7 +117,8 @@ public:
         big_refused_.fill(false);
     }
     bool preferred() const noexcept {return requested_ && !rejected_;}
-    bool big_preferred() const noexcept {return big_requested_ && !rejected_;}
+    bool big_selected() const noexcept {return big_requested_;}
+    bool big_preferred() const noexcept {return big_selected() && !rejected_;}
     bool artwork_preferred() const noexcept {return preferred() || big_preferred();}
     bool active() const noexcept {return active_;}
     bool artwork_active() const noexcept {return active_ || big_enabled_;}
@@ -134,7 +135,7 @@ public:
 
     std::optional<bool> screen(const IgsArtwork& art,const std::vector<std::string>& footer,
         std::string_view filename,std::optional<unsigned> sound) {
-        if (!preferred())return {};
+        if (!artwork_preferred())return {};
         auto& refused=art.width==320?refused_320_:refused_640_;
         if (refused)return {};
         const std::size_t columns=art.width/8-1;
@@ -152,7 +153,10 @@ public:
             if(lines.size()>4)return {};
         }
         if ((big_enabled_ || (active_ && active_width_!=art.width)) && !restore())return false;
-        if (!active_ && !enter(art.width,refused))return restore()?std::nullopt:std::optional{false};
+        if (!active_ && !enter(art.width)) {
+            refused=true;
+            return restore()?std::nullopt:std::optional{false};
+        }
         const bool new_art=shown_art_!=art.commands || shown_name_!=filename;
         std::string out;
         if (new_art) {
@@ -183,7 +187,10 @@ public:
         std::string_view filename,bool allow_sound=false) {
         if(!big_preferred() || big_refused_[art.mode_index] || footer.size()>big_footer_rows)return {};
         if((active_ || (big_enabled_ && big_mode_!=art.mode_index)) && !restore())return false;
-        if(!big_enabled_ && !enter_big(art.mode_index))return restore()?std::nullopt:std::optional{false};
+        if(!big_enabled_ && !enter_big(art.mode_index)) {
+            big_refused_[art.mode_index]=true;
+            return restore()?std::nullopt:std::optional{false};
+        }
 
         const bool new_art=shown_art_!=art.commands || shown_name_!=filename;
         std::string out;
@@ -327,23 +334,28 @@ private:
             std::to_string(*width)+";"+std::to_string(*height)+";"+std::to_string(*cell_height);
         return true;
     }
-    bool enter(unsigned art_width,bool& refused) {
-        rejected_=true;replies_.clear();
-        if(!available_graphics() || !remember_ansi_layout())return false;
+    bool prepare_screen_change() {
+        replies_.clear();
+        // Both engines need the same ANSI handshake and geometry for restoration.
+        rejected_=!available_graphics() || !remember_ansi_layout();
+        return !rejected_;
+    }
+    bool enter(unsigned art_width) {
+        if(!prepare_screen_change())return false;
         screen_change_=ScreenChange::igs;
         if (!apc('_',art_width==320?"SyncTERM:ScreenMode;20":"SyncTERM:ScreenMode;21"))return false;
         const auto mode=receive("SyncTERM:ScreenMode;Result;");
         if (mode && *mode=="0;0"){
-            screen_change_=ScreenChange::none;refused=true;rejected_=false;return false;
+            screen_change_=ScreenChange::none;
+            return false;
         }
         if (!mode || *mode!="0;1" || !apc(';',"SyncTERM:G;5;1"))return false;
         const auto graphics=receive("SyncTERM:Graphics;Result;");
         if (!graphics || *graphics!="5;1")return false;
-        active_=true;active_width_=art_width;rejected_=false;return true;
+        active_=true;active_width_=art_width;return true;
     }
     bool enter_big(unsigned index) {
-        rejected_=true;replies_.clear();
-        if(!available_graphics() || !remember_ansi_layout())return false;
+        if(!prepare_screen_change())return false;
         const auto& mode=big_modes[index];
         screen_change_=ScreenChange::big;
         const auto target="SyncTERM:ScreenMode;0;640;"+std::to_string(mode.height)+";"+
@@ -351,21 +363,17 @@ private:
         if(!apc('_',target))return false;
         const auto switched=receive("SyncTERM:ScreenMode;Result;");
         if(switched && *switched=="0;0")screen_change_=ScreenChange::none;
-        if(!switched || *switched!="0;1") {
-            big_refused_[index]=true;rejected_=false;return false;
-        }
+        if(!switched || *switched!="0;1")return false;
         const auto graphics=available_graphics();
-        if(!graphics || (*graphics+";").find(";6;")==std::string::npos) {
-            big_refused_[index]=true;rejected_=false;return false;
-        }
+        if(!graphics || (*graphics+";").find(";6;")==std::string::npos)return false;
         big_enabled_=true;
         if(!apc('_',"SyncTERM:G;6;1"))return false;
         const auto enabled=receive("SyncTERM:Graphics;Result;");
         if(!enabled || *enabled!="6;1") {
             if(enabled && *enabled=="0;0")big_enabled_=false;
-            big_refused_[index]=true;rejected_=false;return false;
+            return false;
         }
-        big_mode_=index;rejected_=false;return true;
+        big_mode_=index;return true;
     }
     IInteractiveSessionByteStream& wire_;
     std::deque<std::uint8_t> keys_;

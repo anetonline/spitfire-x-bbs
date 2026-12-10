@@ -6,7 +6,7 @@
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "3C6F50FD7EBF0C279BBCEEED44E61AF377E121033B64B2A4D33BC3C389B36BD1"
+      "sha256": "A43E98F90104F030EF21AB8EE77C02F6A3E54AF6C3CEC3C11537ED11D71126E8"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -26,7 +26,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "40AED27C833A2CD06FDBE2D0CB134A952E5E2A78FDBD36AFE926873D2FE1E145"
+      "sha256": "3A93D9D3DAA9320775ECF29A4A3B6743734B0D409AC3445BCB6E667CF49F0310"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -34,7 +34,7 @@
     },
     {
       "path": "docs/sysop/doors.html",
-      "sha256": "D3403E93E49788DB3490238BCFF889DCB0C1A40767C9334A13A5AAA50E6DECF7"
+      "sha256": "7FE5FEE334926E330DD3304A3FD5E75BE70B60A7FD8924D4D231B36BEE3E82F1"
     },
     {
       "path": "docs/sysop/external-binkd-profile.html",
@@ -58,7 +58,7 @@
     },
     {
       "path": "docs/sysop/get-ready.html",
-      "sha256": "38D6B3FF18B25FAF8B6EF2DAB56FDFFBBE696963BFC74DDDA0DE86FD80C8B7F0"
+      "sha256": "D1DCD6464A04CE2611ADA3761B6AAD20F0216A3EF0F9013C8F246E55C8667CA9"
     },
     {
       "path": "docs/sysop/images/sfx-about-approved.png",
@@ -90,7 +90,7 @@
     },
     {
       "path": "docs/sysop/updates-help.html",
-      "sha256": "3C9B34B3483BED97F205E43CDC0B10977836AA150CE63CD1BB771EB994F419AE"
+      "sha256": "F095EBCF2CDF8104E65A147D6157A7354EBC346D8D26E485DB690A6FA9E078F1"
     },
     {
       "path": "docs/sysop/wiki.html",

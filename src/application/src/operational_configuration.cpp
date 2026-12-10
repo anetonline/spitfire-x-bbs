@@ -13,7 +13,7 @@
 namespace sfx::application {
 namespace {
 
-constexpr std::array<std::string_view, 43> kKeys{
+constexpr std::array<std::string_view, 45> kKeys{
     "format_version",
     "configuration_revision",
     "bbs_name",
@@ -45,6 +45,7 @@ constexpr std::array<std::string_view, 43> kKeys{
     "menu_footer",
     "event_sounds",
     "legacy_message_pipe_colors",
+    "finger_enabled", "finger_port",
 };
 
 bool bounded_text(
@@ -241,6 +242,16 @@ ConfigurationValidation validate_operational_configuration(
             configuration.ssh.bind_address == "0.0.0.0")) {
         add_error(result, "ssh_port", "listener_endpoint_conflict");
     }
+    if (configuration.finger.port == 0) {
+        add_error(result, "finger_port", "outside_1_65535");
+    }
+    if (configuration.finger.enabled &&
+        ((configuration.telnet.enabled && configuration.finger.port == configuration.telnet.port) ||
+         (configuration.ssh.enabled && configuration.finger.port == configuration.ssh.port &&
+          (configuration.telnet.bind_address == configuration.ssh.bind_address ||
+           configuration.telnet.bind_address == "0.0.0.0" || configuration.ssh.bind_address == "0.0.0.0")))) {
+        add_error(result, "finger_port", "listener_endpoint_conflict");
+    }
     if (configuration.security_policy_revision <= 0) {
         add_error(result, "security_policy_revision", "must_be_positive");
     }
@@ -299,7 +310,7 @@ OperationalConfigurationParseResult parse_operational_configuration(
 
     const auto version = parse_decimal<std::uint32_t>(fields["format_version"]);
     // Exact older documents receive approved defaults in memory. Mixed or
-    // incomplete versions fail closed; the next save writes canonical v13.
+    // incomplete versions fail closed; the next save writes canonical v14.
     const bool previous_version = version && *version == 1U;
     const bool prior_registration = version && (*version == 1U || *version == 2U);
     const bool prior_hostname = version && *version >= 1U && *version <= 3U;
@@ -312,11 +323,15 @@ OperationalConfigurationParseResult parse_operational_configuration(
     const bool prior_footer = version && *version >= 1U && *version <= 10U;
     const bool prior_sounds = version && *version >= 1U && *version <= 11U;
     const bool prior_pipe_mode = version && *version >= 1U && *version <= 12U;
+    const bool prior_finger = version && *version >= 1U && *version <= 13U;
     const std::size_t expected_fields = previous_version ? 12U :
         prior_registration ? 15U : prior_hostname ? 16U :
         prior_revision ? 17U : prior_limits ? 18U : prior_afk ? 21U : prior_botgate ? 22U :
         prior_login_afk ? 35U : prior_menus ? 36U : prior_footer ? 41U : prior_sounds ? 42U :
-        prior_pipe_mode ? 43U : kKeys.size() + 1U;
+        prior_pipe_mode ? 43U : prior_finger ? 44U : kKeys.size() + 1U;
+    if (prior_finger && (fields.count("finger_enabled") || fields.count("finger_port"))) {
+        add_error(result.validation,"document","mixed_version");return result;
+    }
     if(prior_pipe_mode && fields.count("legacy_message_pipe_colors")) {
         add_error(result.validation,"document","mixed_version");return result;
     }
@@ -363,7 +378,7 @@ OperationalConfigurationParseResult parse_operational_configuration(
         add_error(result.validation, "document", "invalid_scalar");
         return result;
     }
-    value.format_version = prior_pipe_mode ? kOperationalConfigurationFormatVersion : *version;
+    value.format_version = prior_finger ? kOperationalConfigurationFormatVersion : *version;
     if(!prior_sounds) {
         const auto& packed=fields["event_sounds"];std::size_t start{};
         const auto digit=[](char c)->int {return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
@@ -499,6 +514,15 @@ OperationalConfigurationParseResult parse_operational_configuration(
         value.ssh.bind_address = fields["ssh_bind"];
         value.ssh.port = *ssh_port;
     }
+    if (!prior_finger) {
+        const auto enabled = parse_bool(fields["finger_enabled"]);
+        const auto finger_port = parse_decimal<std::uint16_t>(fields["finger_port"]);
+        if (!enabled || !finger_port) {
+            add_error(result.validation, "finger_port", "invalid_scalar");
+            return result;
+        }
+        value.finger = {*enabled, *finger_port};
+    }
     value.security_policy_revision = *revision;
     value.security_policy_hash = fields["security_policy_hash"];
     if (fields["ownership_mode"] != "desktop") {
@@ -559,6 +583,8 @@ std::string serialize_operational_configuration(
     output += configuration.ssh.enabled ? "ssh_enabled=true\n" : "ssh_enabled=false\n";
     output += "ssh_bind=" + configuration.ssh.bind_address + "\n";
     output += "ssh_port=" + std::to_string(configuration.ssh.port) + "\n";
+    output += configuration.finger.enabled ? "finger_enabled=true\n" : "finger_enabled=false\n";
+    output += "finger_port=" + std::to_string(configuration.finger.port) + "\n";
     output += configuration.botgate.enabled ? "botgate_enabled=true\n" : "botgate_enabled=false\n";
     output += configuration.botgate.ssh_enabled ? "ssh_bot_gate=true\n" : "ssh_bot_gate=false\n";
     output += "botgate_timeout_seconds="+std::to_string(configuration.botgate.timeout_seconds)+"\n";
@@ -602,6 +628,7 @@ bool equivalent_operational_configuration(
         left.ssh.enabled == right.ssh.enabled &&
         left.ssh.bind_address == right.ssh.bind_address &&
         left.ssh.port == right.ssh.port &&
+        left.finger == right.finger &&
         left.security_policy_revision == right.security_policy_revision &&
         left.security_policy_hash == right.security_policy_hash;
 }

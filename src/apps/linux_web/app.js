@@ -554,7 +554,7 @@ const configPageGroups={
  'users.security_levels':[['Security level',['level','label','description']],['BBS and chat time',['call_minutes','day_minutes','chat_minutes','chat_day_minutes']],['New-user and Sysop policy',['new_user_level','sysop_threshold']]],
  'users.new_user_registration':[['New callers',['allow_new_users']]],
  'users.caller_password_policy':[['Caller password rules',['strong_passwords']]],
- 'connections.telnet_ssh':[['Telnet listener',['telnet_enabled','telnet_address','telnet_port']],['SSH listener',['ssh_enabled','ssh_address','ssh_port']],['Caller address display',['hostname_lookup']]],
+ 'connections.telnet_ssh':[['Telnet listener',['telnet_enabled','telnet_address','telnet_port']],['SSH listener',['ssh_enabled','ssh_address','ssh_port']],['Finger',['finger_enabled','finger_port']],['Caller address display',['hostname_lookup']]],
  'connections.caller_idle_limits':[['Caller and login time limits',['caller_minutes','login_seconds']]],
  'connections.external_client':[['Terminal client on the Linux desktop',['type','executable','arguments']]],
  'security.botgate':[['Caller protection',['enabled']],['Login challenges',['telnet_challenge','new_ssh_challenge','challenge_seconds']]],
@@ -910,7 +910,7 @@ const safeDraftFields={
   'general.system_information':['opening_date'],'general.board_identity':['bbs_name'],'general.regional_time':['time_zone'],
   'general.displays_menus':['text_color','input_color','lightbars','selected_text','selected_background','compact_footer'],
   'system.nodes':['logical_nodes'],'users.new_user_registration':['allow_new_users'],'users.caller_password_policy':['strong_passwords'],
-  'connections.telnet_ssh':['telnet_enabled','telnet_address','telnet_port','ssh_enabled','ssh_address','ssh_port','hostname_lookup'],
+  'connections.telnet_ssh':['telnet_enabled','telnet_address','telnet_port','ssh_enabled','ssh_address','ssh_port','finger_enabled','finger_port','hostname_lookup'],
   'connections.caller_idle_limits':['caller_minutes','login_seconds'],'security.botgate':['enabled','telnet_challenge','new_ssh_challenge','challenge_seconds'],
   'security.connection_limits':['source_limit','source_exceptions'],'tools.logging':['Runtime_size','Runtime_archives','Callers_size','Callers_archives','Attention_size','Attention_archives']
 };
@@ -2715,8 +2715,12 @@ $('cp-binkp-connection-previous').onclick=()=>cpBinkpConnectionPage(Math.max(0,c
 $('cp-binkp-settings').onclick=async()=>{await showPage('config','ftn.networks');if(page==='config'&&route==='ftn.networks'&&ftnState)await ftnWork(()=>ftnBrowse('networks'));};$('cp-binkp-held').onclick=async()=>{await showPage('config','ftn.networks');if(page==='config'&&route==='ftn.networks'&&ftnState)await ftnWork(()=>ftnBrowse('held'));};
 
 // Help uses this installation's bundled documentation and compiled version.
+let updateCheckSequence=0;
 function cpClearHelp(){
+  ++updateCheckSequence;
   if($('help-about-dialog').open)$('help-about-dialog').close();
+  if($('help-updates-dialog').open)$('help-updates-dialog').close();
+  $('help-updates-installed').textContent='';
   $('help-about-image').replaceChildren();$('help-about-version').textContent='';$('help-about-platform').textContent='';$('help-about-detail').textContent='';
 }
 async function cpOpenAbout(){
@@ -2731,6 +2735,34 @@ async function cpOpenAbout(){
   }catch(error){if(authenticated&&$('help-about-dialog').open)$('help-about-detail').textContent='The installed version could not be read. Close this window and try again.';}
 }
 $('help-about').onclick=cpOpenAbout;$('help-about-close').onclick=cpClearHelp;
+
+async function cpCheckUpdates(){
+  if(!authenticated||maintenanceActive)return;
+  const dialog=$('help-updates-dialog'),seq=++updateCheckSequence;
+  const status=$('help-updates-result'),retry=$('help-updates-retry'),link=$('help-updates-release');
+  status.textContent='Checking for updates…';retry.hidden=link.hidden=true;
+  link.removeAttribute('href');$('help-updates-latest').textContent='';
+  if(!dialog.open)dialog.showModal();
+  try{
+    const value=await cpCallerApi('/api/control/check-updates',{});
+    if(seq!==updateCheckSequence||!dialog.open)return;
+    $('help-updates-installed').textContent='Installed version: '+value.installed;
+    if(value.latest)$('help-updates-latest').textContent='Latest public version: '+value.latest;
+    status.textContent=({current:'You’re up to date',available:'An update is available',
+      newer_build:'You’re running a newer build'})[value.status]||'Couldn’t check for updates at this time';
+    retry.hidden=value.status!=='unavailable';
+    if(value.status==='available'&&value.release){link.href=value.release;link.hidden=false;}
+  }catch(error){
+    if(seq!==updateCheckSequence||!dialog.open)return;
+    status.textContent='Couldn’t check for updates at this time';retry.hidden=false;
+    try{
+      const value=await cpCallerApi('/api/control/about');
+      if(seq===updateCheckSequence&&dialog.open)$('help-updates-installed').textContent=value.product;
+    }catch(_){}
+  }
+}
+$('help-check-updates').onclick=$('help-updates-retry').onclick=cpCheckUpdates;
+$('help-updates-close').onclick=cpClearHelp;
 
 // System Monitor reads the Linux server, not this browser's workstation.
 let cpMonitorCoresOpen=false,cpMonitorOpen=false,cpMonitorPaused=false,cpMonitorReading=false,cpMonitorGeneration=0,cpMonitorData=null,cpMonitorLast='',cpMonitorHistory={};
