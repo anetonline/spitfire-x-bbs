@@ -1,15 +1,17 @@
 #include "sfx/platform/linux/bbs_time_zone_provider.hpp"
-#include "sfx/platform/linux/private_files.hpp"
-#include <date/tz.h>
+#include <cctz/time_zone.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
 #include <algorithm>
-#include <array>
 #include <mutex>
 
 namespace sfx::platform::linux_host {
 namespace {
 std::mutex database_mutex;
-std::filesystem::path database_path;
 bool database_ready{};
+std::vector<std::string> zone_catalog;
 constexpr std::pair<std::string_view,std::string_view> windows_zones[]={
 #include "windows_zones.inc"
 };
@@ -26,24 +28,37 @@ public:
 private:std::int64_t value_;
 };
 }
-bool LinuxBbsTimeZoneRuleProvider::initialize(const std::filesystem::path& root) noexcept {
+bool LinuxBbsTimeZoneRuleProvider::initialize(const std::filesystem::path&) noexcept {
+    // Older service definitions pass a private database path. CCTZ now gets
+    // timezone rules from the host's installed zoneinfo files.
     try {
         std::lock_guard<std::mutex> lock(database_mutex);
-        if(database_ready)return root==database_path;
-        // Verify every parser input, including optional historical filenames:
-        // none may redirect to an untrusted path. Installer supplies private
-        // files and the package manifest binds their exact shipped hashes.
-        auto directory=open_owned_directory(root);
-        for(const auto* name:{"version","africa","antarctica","asia","australasia","backward",
-                "etcetera","europe","northamerica","southamerica","leapseconds"})
-            if(read_private_file(directory.get(),name,2U*1024U*1024U).empty())return false;
-        for(const auto* name:{"pacificnew","systemv"})
-            if(std::filesystem::symlink_status(root/name).type()!=std::filesystem::file_type::not_found)return false;
-        date::set_install(root.string());
-        const auto& db=date::get_tzdb();
-        if(db.version!="2026f"||db.zones.empty())return false;
-        database_path=root;database_ready=true;return true;
-    }catch(...){return false;}
+        if (database_ready) return true;
+        const char* tzdir = std::getenv("TZDIR");
+        const std::filesystem::path directory = tzdir && *tzdir ? tzdir : "/usr/share/zoneinfo";
+        std::ifstream regions(directory / "zone.tab");
+        if (!regions) return false;
+        std::vector<std::string> names{"Etc/UTC"};
+        std::string line;
+        while (std::getline(regions, line)) {
+            if (line.empty() || line.front() == '#') continue;
+            const auto coordinates = line.find('\t');
+            if (coordinates == line.npos) continue;
+            const auto zone = line.find('\t', coordinates + 1);
+            if (zone == line.npos) continue;
+            const auto end = line.find('\t', zone + 1);
+            const auto name = line.substr(zone + 1, end == line.npos ? end : end - zone - 1);
+            if (valid_name(name)) names.push_back(name);
+        }
+        if (regions.bad() || names.size() < 2) return false;
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
+        zone_catalog = std::move(names);
+        database_ready = true;
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 std::unique_ptr<LinuxBbsTimeZoneRuleProvider> LinuxBbsTimeZoneRuleProvider::create(std::string_view zone) {
     try{
@@ -52,13 +67,15 @@ std::unique_ptr<LinuxBbsTimeZoneRuleProvider> LinuxBbsTimeZoneRuleProvider::crea
         for(const auto& mapping:windows_zones)if(mapping.first==zone){resolved=mapping.second;break;}
         if(!valid_name(resolved))return {};
         std::lock_guard<std::mutex> lock(database_mutex);if(!database_ready)return {};
-        const auto* found=date::locate_zone(resolved);
-        return std::unique_ptr<LinuxBbsTimeZoneRuleProvider>(new LinuxBbsTimeZoneRuleProvider(std::string(zone),found->name()));
+        cctz::time_zone found;
+        if (!cctz::load_time_zone(resolved, &found)) return {};
+        return std::unique_ptr<LinuxBbsTimeZoneRuleProvider>(
+            new LinuxBbsTimeZoneRuleProvider(std::string(zone), std::move(resolved)));
     }catch(...){return {};}
 }
 std::vector<std::string> LinuxBbsTimeZoneRuleProvider::available_zones() {
     std::lock_guard<std::mutex> lock(database_mutex);if(!database_ready)return {};
-    std::vector<std::string> zones;for(const auto& zone:date::get_tzdb().zones)zones.push_back(zone.name());return zones;
+    return zone_catalog;
 }
 std::optional<std::string> LinuxBbsTimeZoneRuleProvider::windows_key_for_zone(std::string_view value) {
     const auto provider=create(value);if(!provider)return {};
@@ -75,8 +92,9 @@ std::optional<std::string> LinuxBbsTimeZoneRuleProvider::windows_key_for_zone(st
 std::optional<std::int32_t> LinuxBbsTimeZoneRuleProvider::utc_offset_seconds(std::string_view key,std::int64_t utc) const {
     try{
         if(key!=configuration_.canonical_windows_registry_key||!application::valid_utc_seconds(utc))return {};
-        const auto offset=date::locate_zone(iana_zone_)->get_info(
-            date::sys_seconds{std::chrono::seconds{utc}}).offset.count();
+        cctz::time_zone zone;
+        if (!cctz::load_time_zone(iana_zone_, &zone)) return {};
+        const auto offset = zone.lookup(cctz::time_point<cctz::seconds>{cctz::seconds{utc}}).offset;
         if(offset < -86400 || offset > 86400)return {};
         return static_cast<std::int32_t>(offset);
     }catch(...){return {};}
@@ -87,22 +105,25 @@ std::optional<std::int64_t> next_bbs_maintenance_run(std::string_view zone,std::
         if(!application::valid_utc_seconds(after)||after<=0||consumed<0||hour>=24||minute>=60||(weekday&&*weekday>6))return {};
         auto provider=LinuxBbsTimeZoneRuleProvider::create(zone);if(!provider)return {};
         Clock clock(after);application::BbsLocalTimeAdapters local(provider->configuration(),*provider,clock);
-        std::optional<application::CivilDate> excluded;
-        if(consumed){const auto prior=local.project_utc_seconds(consumed);if(!prior)return {};excluded=prior->date;}
-        auto candidate=std::max(after,consumed);candidate=candidate-candidate%60+60;
-        for(std::size_t n=0;n<10U*24U*60U;++n,candidate+=60){
-            const auto value=local.project_utc_seconds(candidate);if(!value)return {};
-            const auto& day=value->date;
-            if(excluded&&day.year==excluded->year&&day.month==excluded->month&&day.day==excluded->day)continue;
-            if(value->hour!=hour||value->minute!=minute||value->second!=0)continue;
-            if(weekday){const date::year_month_day civil{date::year{day.year},date::month{day.month},date::day{day.day}};
-                if(date::weekday{date::sys_days{civil}}.c_encoding()!=*weekday)continue;}
-            return candidate;
-        }
+        return application::next_bbs_calendar_run(local, after, hour, minute, weekday, consumed);
     }catch(...){}
     return {};
 }
 std::optional<std::int64_t> next_bbs_daily_run(std::string_view zone,std::int64_t after,std::uint8_t hour,std::uint8_t minute) noexcept {
-    return next_bbs_maintenance_run(zone,after,hour,minute,std::nullopt,0);
+    try {
+        if (after <= 0 || hour >= 24 || minute >= 60 || !application::valid_utc_seconds(after)) return {};
+        auto provider = LinuxBbsTimeZoneRuleProvider::create(zone);
+        if (!provider) return {};
+        Clock clock(after);
+        application::BbsLocalTimeAdapters local(provider->configuration(), *provider, clock);
+        auto next = after - after % 60 + 60;
+        for (unsigned i = 0; i < 3U * 24U * 60U; ++i, next += 60) {
+            const auto value = local.project_utc_seconds(next);
+            if (!value) return {};
+            if (value->hour == hour && value->minute == minute && value->second == 0) return next;
+        }
+    } catch (...) {
+    }
+    return {};
 }
 } // namespace sfx::platform::linux_host

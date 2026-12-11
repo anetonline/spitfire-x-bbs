@@ -79,6 +79,9 @@
         xdg-utils). Use section 6 only when connecting by SSH from another
         computer.
 
+        For an existing board, use the upgrade section below. For source
+        builds, open distribution/BUILDING.txt in the source archive.
+
         1.0 - FRESH INSTALL ON THE LINUX DESKTOP
         ----------------------------------------
 

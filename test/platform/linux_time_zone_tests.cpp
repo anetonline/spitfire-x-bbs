@@ -28,15 +28,13 @@ std::optional<std::string> format(std::string_view zone,std::int64_t value){
 }
 }
 int main(int argc,char** argv){try{
-    check(argc==2&&geteuid()!=0,"normal user and private bundled data required");
+    check(argc==2&&geteuid()!=0,"normal user and a host zoneinfo database required");
     const auto* environment=std::getenv("TZ");const std::string before=environment?environment:"";const bool had=environment!=nullptr;
     const std::string locale_before=std::setlocale(LC_ALL,nullptr);
     check(!Provider::create("UTC"),"no implicit host timezone before initialization");
-    check(!Provider::initialize(std::filesystem::path(argv[1])/"missing"),"missing database fails explicitly");
-    check(Provider::initialize(argv[1]),"private pinned timezone rules initialized");
-    check(Provider::initialize(argv[1]),"same process identity can reuse database");
-    check(!Provider::initialize(std::filesystem::path(argv[1])/"other"),"different process database cannot silently replace active rules");
-    check(Provider::available_zones().size()>300,"real IANA zone catalog");
+    check(Provider::initialize(argv[1]),"host zoneinfo initialized");
+    check(Provider::initialize(std::filesystem::path(argv[1])/"legacy"),"legacy service argument can reuse the host database");
+    check(Provider::available_zones().size()>100,"host IANA region catalog");
     check(!Provider::create("Not a real Windows Zone")&&!Provider::create("../../etc/passwd")&&!Provider::create("/etc/localtime"),"unknown and path inputs refused");
     check(format("UTC",utc(2026,11,8,12,34,56))=="2026-11-08 12:34:56","UTC projection");
     check(format("America/Los_Angeles",utc(2026,3,8,9,59,59))=="2026-03-08 01:59:59","before spring gap");
@@ -56,6 +54,10 @@ int main(int argc,char** argv){try{
     check(host::next_bbs_daily_run("America/Los_Angeles",utc(2026,11,1,8,31),1,30)==utc(2026,11,1,9,30),"daily next real minute handles repeated civil time");
     check(host::next_bbs_maintenance_run("America/Los_Angeles",utc(2026,11,1,8,31),1,30,{},utc(2026,11,1,8,30))==utc(2026,11,2,9,30),"consumed local date excludes duplicate maintenance across fold");
     check(host::next_bbs_maintenance_run("UTC",utc(2026,11,8,12),2,0,1,0)==utc(2026,11,9,2),"weekly maintenance weekday preserved");
+    check(host::next_bbs_maintenance_run("America/Los_Angeles",utc(2026,3,8,9,59),2,30,{},0)
+        ==utc(2026,3,8,10),"maintenance runs after a skipped local minute");
+    check(host::next_bbs_maintenance_run("UTC",utc(2026,11,8,12),2,0,{},0)
+        ==utc(2026,11,8,12,1),"maintenance catches up within the same day");
     check(!host::next_bbs_daily_run("UTC",utc(2026,11,8),24,0)&&!host::next_bbs_maintenance_run("UTC",utc(2026,11,8),2,0,7,0),"invalid scheduler inputs refused");
     for(int year:{2040,2100}){
         check(format("America/Los_Angeles",utc(year,1,1,12))==std::to_string(year)+"-01-01 04:00:00","future standard time beyond host transition cutoff");
@@ -65,7 +67,6 @@ int main(int argc,char** argv){try{
     check(format("Australia/Lord_Howe",utc(2040,7,1))=="2040-07-01 10:30:00","southern standard half-hour offset");
     check(format("Asia/Kathmandu",utc(2026,1,31,20))=="2026-02-01 01:45:00","quarter-hour offset and month boundary");
     check(format("Pacific/Apia",utc(2011,12,30,10))=="2011-12-31 00:00:00","date-line skip from actual historical rules");
-    check(format("America/Havana",utc(2026,11,8,12))=="2026-11-08 08:00:00","pinned2026f Cuba rule is used");
     const auto legacy=Provider::create("Pacific Standard Time");
     check(legacy&&legacy->configuration().canonical_windows_registry_key=="Pacific Standard Time"&&legacy->iana_zone()=="America/Los_Angeles","CLDR mapping explicit and saved key preserved");
     check(format("Pacific Standard Time",utc(2040,7,1,12))==format("America/Los_Angeles",utc(2040,7,1,12)),"legacy key uses mapped IANA rules");

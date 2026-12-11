@@ -50,7 +50,7 @@ void AlphaRuntimeHost::initialize_message_schedulers_locked(){
             auto candidate=std::make_unique<application::RuntimeScheduler>(config,state,
                 [zone](std::int64_t after,std::uint8_t h,std::uint8_t m){return platform::win32::next_bbs_daily_run(zone,after,h,m);},
                 [zone](std::int64_t after,std::uint8_t h,std::uint8_t m,std::optional<std::uint8_t> day,std::int64_t consumed){return platform::win32::next_bbs_maintenance_run(zone,after,h,m,day,consumed);});
-            if(!candidate->recover_on_start(now_utc_seconds())){diagnostic="message_schedule_time_unavailable";continue;}
+            if(!candidate->recover_on_start(now_utc_seconds()) || !candidate->recompute_next(now_utc_seconds())){diagnostic="message_schedule_time_unavailable";continue;}
             if(state.active){
                 const auto previous_id=maintenance_identifier(state.active_run_id);
                 const auto actual=previous_id?storage_->message_maintenance_run({true,{}},*previous_id):application::StorageResult<application::MessageMaintenanceRun>{};
@@ -67,6 +67,28 @@ void AlphaRuntimeHost::initialize_message_schedulers_locked(){
             message_schedulers_[index]=std::move(candidate);diagnostic="message_maintenance_ready";
         }catch(...){diagnostic="message_maintenance_initialization_failed";}
     }
+}
+std::optional<std::array<std::unique_ptr<application::RuntimeScheduler>, 2>>
+AlphaRuntimeHost::rezone_message_schedulers_locked(const std::string& zone) const {
+    std::array<std::unique_ptr<application::RuntimeScheduler>, 2> jobs;
+    const auto now = now_utc_seconds();
+    for (std::size_t index = 0; index < jobs.size(); ++index) {
+        const auto& current = message_schedulers_[index];
+        if (!current || current->state().active) return {};
+        auto job = std::make_unique<application::RuntimeScheduler>(
+            current->configuration(), current->state(),
+            [zone](std::int64_t after, std::uint8_t hour, std::uint8_t minute) {
+                return platform::win32::next_bbs_daily_run(zone, after, hour, minute);
+            },
+            [zone](std::int64_t after, std::uint8_t hour, std::uint8_t minute,
+                   std::optional<std::uint8_t> weekday, std::int64_t consumed) {
+                return platform::win32::next_bbs_maintenance_run(
+                    zone, after, hour, minute, weekday, consumed);
+            });
+        if (!job->recompute_next(now)) return {};
+        jobs[index] = std::move(job);
+    }
+    return jobs;
 }
 application::MessageMaintenanceStatus AlphaRuntimeHost::message_maintenance_status(application::MessageMaintenanceKind kind){
     std::lock_guard<std::mutex> host_lock(mutex_);std::lock_guard<std::mutex> lock(scheduler_mutex_);

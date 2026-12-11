@@ -30,11 +30,13 @@ int main(){try{
     invalid={};check(!actions.prepare("owner",invalid,epoch,7),"read actions cannot become dispatch actions");
     invalid.action=app::FtnRuntimeAction::scan;check(actions.prepare("owner",invalid,epoch,7).has_value(),"scan review has no connection target");
     app::FtnRuntimeResponse snapshot;snapshot.code=app::FtnConfigurationCode::ok;snapshot.saved_revision=7;snapshot.scanned_messages=9007199254740993ULL;
-    app::FtnSessionStatus session;session.serial=9007199254740993ULL;session.sent_bytes=UINT64_MAX;session.send={"test.zip",UINT64_MAX,9007199254740993ULL,true,true};snapshot.sessions.push_back(session);
+    app::FtnSessionStatus session;session.serial=9007199254740993ULL;session.sent_bytes=UINT64_MAX;session.send={"test.zip",UINT64_MAX,9007199254740993ULL,true,true};session.last_sent={"prior.zip",7,7,false,false};session.last_received={"inbound.zip",4,4,false,false};snapshot.sessions.push_back(session);
     app::FtnQueuePage queue;queue.unscanned=UINT64_MAX;queue.ingress[3]=9007199254740993ULL;snapshot.queues=queue;
     const auto json=web::web_binkp_snapshot(snapshot);check(json.at("scanned_messages")=="9007199254740993"&&json.at("sessions")[0].at("serial")=="9007199254740993","64-bit IDs and counters stay decimal strings");
     check(json.at("sessions")[0].at("send").at("size")=="18446744073709551615"&&json.at("queues").at("unscanned")=="18446744073709551615","file and queue sizes retain all bits");
     check(json.at("sessions")[0].at("send").at("awaiting_ack")==true&&json.at("queues").at("ingress")[3]=="9007199254740993","ACK and held custody observations retained");
+    check(json.at("sessions")[0].at("last_sent").at("name")=="prior.zip"&&
+        json.at("sessions")[0].at("last_received").at("name")=="inbound.zip","web retains separate completed filenames during another transfer");
     snapshot.queues.reset();check(web::web_binkp_snapshot(snapshot).at("queues").is_null(),"unavailable queue is not fabricated empty");
     std::cout<<"PASS "<<checks<<" BinkP receipt and presentation checks\n";return 0;
 }catch(const std::exception& error){std::cerr<<"FAIL "<<checks<<": "<<error.what()<<'\n';return 1;}}

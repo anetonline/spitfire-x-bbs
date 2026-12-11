@@ -1,0 +1,109 @@
+{
+  "version": "2.5",
+  "revision": "d2f2abda066d74c6e110b6be959d50bfb365917a",
+  "url": "https://codeload.github.com/google/cctz/tar.gz/d2f2abda066d74c6e110b6be959d50bfb365917a",
+  "sha256": "9cd8876491789958f8cb522ffbb11191a5a08adc1820261c32c0b9d4448573d4",
+  "files": [
+    {
+      "path": "source/CMakeLists.txt",
+      "sha256": "10d505231ea34566e5c3f2e06a974682b0a10b711741e345bf5007adb2768456"
+    },
+    {
+      "path": "source/README.md",
+      "sha256": "bd495bc15807977426cdf305cf1267cd2387499f09f02434ef41f379e80bcddc"
+    },
+    {
+      "path": "source/include/cctz/civil_time.h",
+      "sha256": "743e6a3953c4c595a4224f447b7429f045730c239e7e688c44d50e9d57302223"
+    },
+    {
+      "path": "source/include/cctz/civil_time_detail.h",
+      "sha256": "35ed763d9a74a8c1b5c8cebbe651a130ed024b9c8bdf109eaaf07bb83e4cb46f"
+    },
+    {
+      "path": "source/include/cctz/time_zone.h",
+      "sha256": "7b089771c85cc3d252f00a62bb09050dbff271f7c2b8f82dfc78d1951998aa67"
+    },
+    {
+      "path": "source/include/cctz/zone_info_source.h",
+      "sha256": "5631d27cf10d73315f20377045a10dbb96f5355a01704ac3cd0b8d46d976ddc0"
+    },
+    {
+      "path": "source/src/civil_time_detail.cc",
+      "sha256": "3e8bbee8a47362a85e9870f4d0ef27295fb3702e8f17be9a1738c2c7a3c4ccf9"
+    },
+    {
+      "path": "source/src/time_tool.cc",
+      "sha256": "fd1f830ab8231ae2667ee0a744c02f54f441f4c22628c5ae66ef7fa526aa49d1"
+    },
+    {
+      "path": "source/src/time_zone_fixed.cc",
+      "sha256": "04df9f39fb900aa4e4924e6cc9a1076cda1ad60cfc3eb9950640f9a82c0e5724"
+    },
+    {
+      "path": "source/src/time_zone_fixed.h",
+      "sha256": "479ecbfb6c998eeb2f2f127ea91858a85a11eff4044a0b17858c125d68c87dde"
+    },
+    {
+      "path": "source/src/time_zone_format.cc",
+      "sha256": "b8bf9b7131e3f12793105a55e4b62f55cb90891199b505ea9bb99f283b084f4d"
+    },
+    {
+      "path": "source/src/time_zone_if.cc",
+      "sha256": "5f1301726879792d3ae7eb46bb24efe2c65b615a82852f3e19239b46356b4d51"
+    },
+    {
+      "path": "source/src/time_zone_if.h",
+      "sha256": "cf5c498d3692b4a8044d846314c5d3215a68801a0296a5f005645501ec888735"
+    },
+    {
+      "path": "source/src/time_zone_impl.cc",
+      "sha256": "c094591f2b6405061d69b9e0975ebfd983457a4eabcec0d19861db3e26dde594"
+    },
+    {
+      "path": "source/src/time_zone_impl.h",
+      "sha256": "2b11dfe888fddc54551776a2b849499c282d4ec79d57ea5695e97417dd1dbf06"
+    },
+    {
+      "path": "source/src/time_zone_info.cc",
+      "sha256": "e7cd35f54225f8710a25cbc24bcfe80a31d7e2d6154c300362d8dc5ca2df6b04"
+    },
+    {
+      "path": "source/src/time_zone_info.h",
+      "sha256": "601f7a754ab194e59f88ed303963c2028297e225a39ab109337facccfeebe714"
+    },
+    {
+      "path": "source/src/time_zone_libc.cc",
+      "sha256": "4ee4ee55d6a8535775ea55237fcc77d5fb61fa20f9f02f7ef34fc1932ca107d3"
+    },
+    {
+      "path": "source/src/time_zone_libc.h",
+      "sha256": "42b544f5211dd3789619519cccbcb562529061f104874a652f15717b4bdad9af"
+    },
+    {
+      "path": "source/src/time_zone_lookup.cc",
+      "sha256": "0a7f30e12155d0b1b179b963d2f77058d546f488eab492edb8d9a4b912be9474"
+    },
+    {
+      "path": "source/src/time_zone_posix.cc",
+      "sha256": "e2e5362f6415b8ca821e8dc83e8ed7d10de18192e611720762cac6f7aa45e189"
+    },
+    {
+      "path": "source/src/time_zone_posix.h",
+      "sha256": "0ac98d2619b3f486b3df611a9984acb72c8ea46aed287984e0693d47bd361b7a"
+    },
+    {
+      "path": "source/src/tzfile.h",
+      "sha256": "571974d08112ee81c1d54202d14d06930305961c65e3b567599e75e4c0faeef0"
+    },
+    {
+      "path": "source/src/zone_info_source.cc",
+      "sha256": "5c24f50ab0968b56ca3a2eabd6972a652a94d8ad0cce9beb5feb906fbf508049"
+    },
+    {
+      "path": "source/LICENSE",
+      "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
+      "upstream_path": "LICENSE.txt"
+    }
+  ]
+}

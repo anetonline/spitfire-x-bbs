@@ -12,9 +12,8 @@ std::string ftn_bad_original_name(const app::FtnIngressReceipt& receipt){
     const auto dot=receipt.file.name.rfind('.');const auto extension=dot==std::string::npos?std::string{}:receipt.file.name.substr(dot);
     const auto stem=receipt.file.name.substr(0,dot);require(extension.size()<=16,"ftn_bad_original_extension_invalid");return stem.substr(0,128-33-extension.size())+"-"+filename(receipt.id).substr(0,32)+extension;
 }
-FilePayloadLease open_ftn_received(app::IFtnMailStorage& storage,const FtnInstallation& installation,const app::FtnIngressReceipt& receipt,const std::function<bool()>& running,bool mutable_file,std::string_view resolved_network){
-    require(running&&running()&&receipt.id.valid()&&(receipt.network.empty()||app::valid_ftn_code(receipt.network)),"ftn_inbound_context_invalid");
-    const auto saved=storage.ftn_ingress_checkpoint(host,receipt.id);require(saved&&saved.value&&saved.value->has_value(),"ftn_inbound_checkpoint_missing");
+namespace {
+auto inbound_candidates(const FtnInstallation& installation,const app::FtnIngressReceipt& receipt,std::string_view resolved_network){
     const auto base=installation.root/L"ftn",code=(receipt.network.empty()?std::filesystem::path{}:std::filesystem::u8path(layout::owned_name(receipt.network)));const auto artifact=filename(receipt.id);
     std::vector<std::pair<std::filesystem::path,std::string>> candidates;
     if(!receipt.network.empty())candidates.push_back({base/L"inbound",receipt.file.name});
@@ -25,7 +24,52 @@ FilePayloadLease open_ftn_received(app::IFtnMailStorage& storage,const FtnInstal
         candidates.push_back({base/L"processed"/code,receipt.file.name});candidates.push_back({base/L"processed"/code,ftn_bad_original_name(receipt)});candidates.push_back({base/L"processed"/code,artifact});candidates.push_back({base/L"bad"/code,artifact});candidates.push_back({base/L"bad"/code,ftn_bad_original_name(receipt)});
     }
     if(receipt.network.empty()&&!resolved_network.empty()){require(app::valid_ftn_code(resolved_network),"ftn_inbound_resolved_network_invalid");candidates.push_back({base/L"processed"/std::filesystem::u8path(layout::owned_name(resolved_network)),artifact});}
-    for(const auto& candidate:candidates){
+    return candidates;
+}
+}
+void acknowledge_missing_ftn_original(app::IFtnMailStorage& storage,const FtnInstallation& installation,
+    const app::Identifier128& id,std::int64_t expected_revision){
+    const auto config=storage.ftn_configuration(host);
+    require(config&&config.value&&config.value->revision==expected_revision,"ftn_missing_original_review_changed");
+    require(config.value->settings.mode!=app::FtnMailerMode::external_binkd,"ftn_missing_original_external_custody");
+    const auto result=storage.ftn_ingress_receipt(host,id);
+    require(result&&result.value,"ftn_missing_original_receipt_unavailable");
+    const auto& receipt=*result.value;
+    const bool acknowledged=receipt.reason==app::kFtnMissingCollisionOriginalAcknowledged;
+    require(receipt.state==app::FtnIngressState::held&&
+        (receipt.reason==app::kFtnMessageIdCollision||acknowledged)&&
+        receipt.proof!=app::FtnIngressProof::external_packet&&app::ftn_message_wire_name(receipt.file.name)&&
+        receipt.id.valid()&&app::valid_ftn_code(receipt.network)&&app::valid_ftn_leaf_name(receipt.file.name)&&
+        receipt.file.size>0&&receipt.received==receipt.file.size,"ftn_missing_original_receipt_ineligible");
+    const auto saved=storage.ftn_ingress_checkpoint(host,id);
+    require(saved&&saved.value&&saved.value->has_value()&&(**saved.value).bytes==receipt.received&&
+        (**saved.value).sha256==receipt.digest,"ftn_missing_original_checkpoint_unavailable");
+
+    verify_ftn_directory(installation);
+    auto candidates=inbound_candidates(installation,receipt,{});
+    const auto base=installation.root/"ftn",bad=base/"bad";
+    candidates.push_back({base/"partial",filename(id)});
+    candidates.push_back({bad/layout::owned_name(receipt.network),receipt.file.name});
+    for(const auto& [path,name]:candidates){
+        if(!directory_present(path))continue;
+        const auto directory=FilePayloadDirectory::private_store(path,installation.bindings);
+        require(directory.absent(name),"ftn_missing_original_file_present");
+    }
+    const auto bindings=std::dynamic_pointer_cast<LinuxFilePayloadBindings>(installation.bindings);
+    require(bindings!=nullptr,"ftn_missing_original_map_unavailable");
+    bindings->acknowledge_missing_ftn_original(bad/receipt.file.name,bad/ftn_bad_original_name(receipt),
+        **saved.value,[&]{
+            if(acknowledged)return;
+            const auto status=storage.advance_ftn_ingress(host,id,receipt.received,receipt.received,receipt.digest,
+                app::FtnIngressState::held,app::kFtnMissingCollisionOriginalAcknowledged);
+            require(status.operation!="ftn_missing_original_other_held_messages","ftn_missing_original_other_held_messages");
+            require(status.succeeded(),"ftn_missing_original_receipt_still_needed");
+        });
+}
+FilePayloadLease open_ftn_received(app::IFtnMailStorage& storage,const FtnInstallation& installation,const app::FtnIngressReceipt& receipt,const std::function<bool()>& running,bool mutable_file,std::string_view resolved_network){
+    require(running&&running()&&receipt.id.valid()&&(receipt.network.empty()||app::valid_ftn_code(receipt.network)),"ftn_inbound_context_invalid");
+    const auto saved=storage.ftn_ingress_checkpoint(host,receipt.id);require(saved&&saved.value&&saved.value->has_value(),"ftn_inbound_checkpoint_missing");
+    for(const auto& candidate:inbound_candidates(installation,receipt,resolved_network)){
         if(!directory_present(candidate.first))continue;
         auto directory=FilePayloadDirectory::private_store(candidate.first,installation.bindings);if(directory.absent(candidate.second))continue;
         app::FileObjectIdentity object;{auto probe=directory.read(candidate.second,false);object=probe.object_identity();}const auto& expected=**saved.value;

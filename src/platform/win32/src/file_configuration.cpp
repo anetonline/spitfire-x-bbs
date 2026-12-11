@@ -10,6 +10,8 @@
 namespace sfx::platform::win32 {
 namespace {
 struct ConfigurationLease final : application::IFileConfigurationLease {
+    // Open directory and ancestor handles deny delete sharing for the lifetime
+    // of the save. POSIX directory descriptors need a separate path recheck.
     std::optional<FilePayloadDirectory> directory;
 };
 }

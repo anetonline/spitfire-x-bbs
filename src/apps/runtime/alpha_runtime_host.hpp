@@ -131,6 +131,8 @@ private:
     bool initialize_scheduler_locked();
     void initialize_ftn_locked();
     void initialize_message_schedulers_locked();
+    std::optional<std::array<std::unique_ptr<application::RuntimeScheduler>, 2>>
+        rezone_message_schedulers_locked(const std::string& zone) const;
     bool scheduler_has_work() const;
     bool scheduler_has_work_locked() const;
     application::RuntimeScheduler* scheduler_for_job(std::string_view) const;

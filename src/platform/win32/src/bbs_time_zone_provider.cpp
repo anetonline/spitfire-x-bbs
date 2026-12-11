@@ -273,24 +273,7 @@ std::optional<std::int64_t> next_bbs_maintenance_run(
             mutable std::map<std::int32_t,std::optional<application::BbsTimeZoneYearRules>> years_;
         } cached(*provider);
         Clock clock(after);application::BbsLocalTimeAdapters local(provider->configuration(),cached,clock);
-        std::string excluded;
-        if(consumed){const auto text=local.format_utc_seconds(consumed);if(!text || text->size()<19)return {};excluded=text->substr(0,10);}
-        // A complete week plus DST gap and consumed-day exclusion. No invented
-        // nonexistent local instant and no workstation clock/timezone mutation.
-        auto candidate=std::max(after,consumed);candidate=candidate-candidate%60+60;
-        for(std::size_t n=0;n<10U*24U*60U;++n,candidate+=60){
-            const auto text=local.format_utc_seconds(candidate);if(!text || text->size()<19)return {};
-            if(text->compare(0,10,excluded)==0 || (*text)[11]!='0'+hour/10 || (*text)[12]!='0'+hour%10 ||
-                (*text)[14]!='0'+minute/10 || (*text)[15]!='0'+minute%10 || (*text)[17]!='0' || (*text)[18]!='0')continue;
-            if(weekday){
-                const auto digits=[&](std::size_t at,std::size_t count){WORD value{};for(std::size_t i=0;i<count;++i){const auto ch=(*text)[at+i];if(ch<'0' || ch>'9')throw std::runtime_error("invalid civil date");value=static_cast<WORD>(value*10+ch-'0');}return value;};
-                SYSTEMTIME civil{};civil.wYear=digits(0,4);civil.wMonth=digits(5,2);civil.wDay=digits(8,2);
-                FILETIME file{};SYSTEMTIME normalized{};
-                if(!SystemTimeToFileTime(&civil,&file) || !FileTimeToSystemTime(&file,&normalized))return {};
-                if(normalized.wDayOfWeek!=*weekday)continue;
-            }
-            return candidate;
-        }
+        return application::next_bbs_calendar_run(local, after, hour, minute, weekday, consumed);
     }catch(...){}
     return {};
 }

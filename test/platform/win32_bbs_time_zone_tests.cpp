@@ -121,7 +121,7 @@ void scheduler_eligibility_uses_selected_bbs_zone() {
     require(platform::next_bbs_maintenance_run("Pacific Standard Time",1793521800,1,30,{},1793521800)==1793611800,"maintenance excludes second DST-fold execution on consumed civil date");
     require(platform::next_bbs_maintenance_run("Pacific Standard Time",1793520000-3600,1,30,{},1793521800)==1793611800,"maintenance clock reversal never replays consumed date");
     require(platform::next_bbs_maintenance_run("Pacific Standard Time",1793521800,1,30,std::uint8_t{0},1793521800)==1794130200,"weekly Sunday selects next real week, not second fold");
-    require(platform::next_bbs_maintenance_run("Pacific Standard Time",1772962200,2,30,{},0)==1773048600,"maintenance gap never invents missing daily instant");
+    require(platform::next_bbs_maintenance_run("Pacific Standard Time",1772962200,2,30,{},0)==1772964000,"maintenance runs when the clock passes a missing local time");
     require(!platform::next_bbs_maintenance_run("UTC",1768478400,0,0,std::uint8_t{7},0),"maintenance invalid weekday refused");
 }
 

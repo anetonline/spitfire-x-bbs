@@ -317,6 +317,39 @@ bool BbsTimeZoneConfiguration::valid() const noexcept {
         });
 }
 
+std::optional<std::int64_t> next_bbs_calendar_run(
+    const BbsLocalTimeAdapters& local, std::int64_t after,
+    std::uint8_t hour, std::uint8_t minute,
+    std::optional<std::uint8_t> weekday, std::int64_t consumed) noexcept {
+    if (after <= 0 || consumed < 0 || hour >= 24 || minute >= 60 ||
+        (weekday && *weekday > 6)) return {};
+    try {
+        std::optional<BbsLocalDateTime> previous;
+        if (consumed) {
+            previous = local.project_utc_seconds(consumed);
+            if (!previous) return {};
+        }
+        auto next = std::max(after, consumed);
+        if (!valid_utc_seconds(next)) return {};
+        next = next - next % 60 + 60;
+        const auto planned_minute = hour * 60U + minute;
+        // UTC moves forward through a gap and a fold. Local dates enforce the
+        // weekday and once-per-day rules independently of the chosen OS zone.
+        for (unsigned i = 0; i < 10U * 24U * 60U; ++i, next += 60) {
+            const auto value = local.project_utc_seconds(next);
+            if (!value) return {};
+            const auto& day = value->date;
+            const auto days = days_from_civil(day.year, day.month, day.day);
+            if (previous && days == days_from_civil(previous->date.year,
+                    previous->date.month, previous->date.day)) continue;
+            if (weekday && (days % 7 + 11) % 7 != *weekday) continue;
+            if (value->hour * 60U + value->minute >= planned_minute) return next;
+        }
+    } catch (...) {
+    }
+    return {};
+}
+
 BbsLocalTimeAdapters::BbsLocalTimeAdapters(
     BbsTimeZoneConfiguration configuration,
     const IBbsTimeZoneRuleProvider& rules,

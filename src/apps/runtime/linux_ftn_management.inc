@@ -3,6 +3,25 @@ application::FtnHeldControlResponse LinuxRuntimeHost::ftn_held(const application
     if(!store_ready())return {};
     return application::execute_ftn_held_control(*store_.storage(),{true,{}},request);
 }
+std::string LinuxRuntimeHost::acknowledge_missing_ftn_original(application::Identifier128 id,std::int64_t revision){
+    std::lock_guard<std::recursive_mutex> lock(operations_);
+    if(bbs_owned()||ftn_engine_)return "ftn_missing_original_bbs_running";
+    if(!store_ready()||!store_.owns_installation()||offline_status().active||compaction_status().active||
+        (jobs_&&jobs_->busy())||(file_administration_&&file_administration_->active()))
+        return "ftn_missing_original_acknowledgment_unavailable";
+    try{
+        platform::linux_host::acknowledge_missing_ftn_original(*store_.storage(),{root_,store_.file_bindings()},id,revision);
+        return {};
+    }catch(const std::exception& error){
+        const std::string_view code=error.what();
+        for(const auto* reason:{"ftn_missing_original_file_present","ftn_missing_original_external_custody",
+             "ftn_missing_original_review_changed","ftn_missing_original_other_held_messages",
+             "ftn_missing_original_receipt_still_needed","ftn_missing_original_map_unavailable"}){
+            if(code==reason)return reason;
+        }
+        return "ftn_missing_original_acknowledgment_unavailable";
+    }
+}
 application::FtnRuntimeResponse LinuxRuntimeHost::ftn_runtime_checked(const application::FtnRuntimeRequest& request,application::Identifier128 epoch,std::int64_t revision){
     namespace app=application;std::lock_guard<std::recursive_mutex> lock(operations_);
     auto current=ftn_runtime({});
@@ -25,7 +44,7 @@ application::FtnRuntimeResponse LinuxRuntimeHost::ftn_runtime(const application:
     if(request.action==app::FtnRuntimeAction::poll&&(!ftn_engine_||!ftn_engine_->poll(request.network,request.link,request.include_hold)))out.code=app::FtnConfigurationCode::unavailable;
     if(request.action==app::FtnRuntimeAction::scan&&(!ftn_engine_||!ftn_engine_->scan()))out.code=app::FtnConfigurationCode::unavailable;
     if(ftn_engine_){const auto state=ftn_engine_->snapshot();out.mode=state.mode;out.saved_revision=state.saved_revision;out.active_revision=state.active_revision;out.capable=state.capable;out.paused=state.paused;out.serial_recovery_required=state.serial_recovery_required;out.classic_listening=state.classic_listening;out.tls_listening=state.tls_listening;out.processing=state.processing;out.classic_port=state.classic_port;out.tls_port=state.tls_port;out.diagnostic=state.diagnostic;out.classic_error=state.classic_error;out.tls_error=state.tls_error;out.processing_error=state.processing_error;out.processed_receipts=state.processed_receipts;out.held_receipts=state.held_receipts;out.imported_messages=state.imported_messages;out.replayed_messages=state.replayed_messages;out.scanned_messages=state.scanned_messages;out.activity=state.activity;
-        for(const auto& s:state.sessions){const auto& t=s.transfer;out.sessions.push_back({s.serial,s.active,t.outbound,t.completed,t.peer_verified,std::string(binkp_session_network(t)),t.link,t.reason,t.received_bytes,t.sent_bytes,t.received_files,t.sent_files,t.send,t.receive,{},{}});}
+        for(const auto& s:state.sessions){const auto& t=s.transfer;out.sessions.push_back({s.serial,s.active,t.outbound,t.completed,t.peer_verified,std::string(binkp_session_network(t)),t.link,t.reason,t.received_bytes,t.sent_bytes,t.received_files,t.sent_files,t.send,t.receive,{},{},t.last_sent,t.last_received});}
     }else out.diagnostic=ftn_initialization_error_;
     if(request.action==app::FtnRuntimeAction::queues){const auto page=store_.storage()->ftn_queue_page({true,{}},request.offset);if(page&&page.value)out.queues=*page.value;else out.code=app::FtnConfigurationCode::unavailable;}
     if(request.action==app::FtnRuntimeAction::connections){const auto c=store_.storage()->ftn_configuration({true,{}});if(!c||!c.value)out.code=app::FtnConfigurationCode::unavailable;else{const auto& links=c.value->links;const auto end=std::min<std::size_t>(links.size(),static_cast<std::size_t>(request.offset)+64);for(auto i=static_cast<std::size_t>(request.offset);i<end;++i){const auto& link=links[i];const auto n=std::find_if(c.value->networks.begin(),c.value->networks.end(),[&](const auto& network){return network.code==link.network;});out.connections.push_back({link.network,link.code,(n!=c.value->networks.end()?n->name:std::string("Unavailable network"))+" / "+link.name,link.enabled&&n!=c.value->networks.end()&&n->enabled,app::ftn_outbound(link)});}out.more_connections=end<links.size();}}
