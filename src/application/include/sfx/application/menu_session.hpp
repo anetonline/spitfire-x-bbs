@@ -95,6 +95,9 @@ struct MenuSessionPorts {
     std::filesystem::path jxl_cache_directory;
     std::filesystem::path jxl_configuration;
     std::function<bool()> vault_supports_jxl;
+    std::function<bool()> vault_apc_selected;
+    std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_apc;
+    std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_direct_graphics;
     std::function<TerminalOutcome(const TerminalDisplayPresentationRequest&)> vault_display;
     std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_igs;
     std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)> vault_big;

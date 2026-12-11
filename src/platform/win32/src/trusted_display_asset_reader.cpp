@@ -353,13 +353,20 @@ application::TrustedDisplayAssetReadResult Win32TrustedDisplayAssetReader::read_
     if (invalidated_.load(std::memory_order_acquire)) {
         return {TrustedDisplayAssetReadCode::unavailable, {}, {}, {}};
     }
-    // These two fixed stock leaves contain hyphens. Do not widen the ordinary
-    // include/macro filename grammar or permit arbitrary paths here.
-    if ((!application::valid_trusted_display_filename(logical_identity) && !application::is_bulletin_image_name(logical_identity) && !application::is_jxl_display_name(logical_identity) &&
+    const auto dot = logical_identity.find('.');
+    const auto extension = logical_identity.substr(std::min(dot,logical_identity.size()));
+    // Windows APC slots use the same strict basename grammar as BIG.
+    const bool apc = dot <= 12U && (extension == ".JXL" || extension == ".PNG") &&
+        application::valid_igs_display_name(std::string(logical_identity.substr(0,dot)) + ".IG");
+    const auto limit = !apc ? application::bulletin_image_source_limit(logical_identity) :
+        extension == ".PNG" ? application::maximum_apc_png_bytes : application::maximum_jxl_source_bytes;
+    // Keep the explicitly named stock leaves outside the include grammar.
+    if ((!apc && !application::valid_trusted_display_filename(logical_identity) &&
+            !application::is_bulletin_image_name(logical_identity) && !application::is_jxl_display_name(logical_identity) &&
             !application::valid_igs_display_name(logical_identity) &&
-            logical_identity != "bg-prelog.ans" && logical_identity != "chat-emote.txt" && logical_identity != "thoughts.bbs") ||
-        maximum_bytes == 0U ||
-        maximum_bytes > application::bulletin_image_source_limit(logical_identity)) {
+            logical_identity != "bg-prelog.ans" && logical_identity != "chat-emote.txt" &&
+            logical_identity != "thoughts.bbs" && logical_identity != "graphics-help.txt") ||
+        maximum_bytes == 0U || maximum_bytes > limit) {
         return {TrustedDisplayAssetReadCode::invalid, {}, {}, {}};
     }
     try {

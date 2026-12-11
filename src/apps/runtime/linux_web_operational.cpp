@@ -52,6 +52,11 @@ Json fields(std::string_view route,app::OperationalConfiguration& config,const J
         f.color("selected_text","Selected item text",config.menus.selected_foreground,0,15);f.color("selected_background","Selected item background",config.menus.selected_background,0,7);f.boolean("compact_footer","Use compact menu footer",config.menus.compact_footer);
         f.boolean("legacy_message_pipe_colors","Use legacy message pipe colors",config.menus.legacy_message_pipe_colors,
             "When pipe colors are enabled, use the older 32-code mode with colors carried between lines.");
+        f.boolean("quick_logon","Enable Quick Logon",config.menus.quick_logon);
+        f.boolean("offer_igs","Offer IGS graphics",config.menus.offer_igs,
+            "ANSI and ASCII are always available. Changes apply the next time a caller opens Graphics Options.");
+        f.boolean("offer_big","Offer BIG graphics",config.menus.offer_big);
+        f.boolean("offer_apc","Offer APC graphics",config.menus.offer_apc);
     }else if(route=="system.nodes")f.integer("logical_nodes","Number of nodes",config.logical_nodes,1,128,"Changing the node count requires a BBS restart.");
     else if(route=="users.new_user_registration")f.boolean("allow_new_users","Allow new callers to register",config.allow_new_users);
     else if(route=="users.caller_password_policy"){

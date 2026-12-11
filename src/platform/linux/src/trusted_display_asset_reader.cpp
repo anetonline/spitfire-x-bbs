@@ -40,8 +40,17 @@ application::TrustedDisplayAssetReadResult LinuxTrustedDisplayAssetReader::read_
     std::string_view logical, std::size_t maximum, std::size_t prefix_bytes) {
     using Code=application::TrustedDisplayAssetReadCode;
     if(invalidated_.load())return {Code::unavailable,{},{},{},{}};
-    if((!application::valid_trusted_display_filename(logical)&&!application::valid_igs_display_name(logical)&&!application::is_bulletin_image_name(logical) && !application::is_jxl_display_name(logical)&&logical!="bg-prelog.ans"&&logical!="chat-emote.txt"&&logical!="thoughts.bbs")||
-        maximum==0||maximum>application::bulletin_image_source_limit(logical))return {Code::invalid,{},{},{},{}};
+    const auto dot=logical.find('.');
+    const auto extension=logical.substr(std::min(dot,logical.size()));
+    const bool apc=dot<=12U && (extension==".JXL" || extension==".PNG") &&
+        application::valid_igs_display_name(std::string(logical.substr(0,dot))+".IG");
+    const auto limit=!apc?application::bulletin_image_source_limit(logical):
+        extension==".PNG"?application::maximum_apc_png_bytes:application::maximum_jxl_source_bytes;
+    if ((!apc && !application::valid_trusted_display_filename(logical) &&
+        !application::valid_igs_display_name(logical) && !application::is_bulletin_image_name(logical) &&
+        !application::is_jxl_display_name(logical) && logical!="bg-prelog.ans" &&
+        logical!="chat-emote.txt" && logical!="thoughts.bbs" && logical!="graphics-help.txt") ||
+        maximum==0 || maximum>limit)return {Code::invalid,{},{},{},{}};
     try{
         auto current=open_owned_directory(root_,false);
         if(!same_file(current.get(),directory_.get())){invalidated_=true;return {Code::unavailable,{},{},{},{}};}

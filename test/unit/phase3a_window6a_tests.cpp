@@ -1,6 +1,7 @@
 #include "sfx/application/phase3a_workflow.hpp"
 #include "sfx/application/terminal.hpp"
 #include "sfx/application/terminal_stream.hpp"
+#include "sfx/application/graphics_options.hpp"
 #include "sfx/test/account_storage_fakes.hpp"
 #include "sfx/test/authentication_fakes.hpp"
 #include "sfx/test/foundation_fakes.hpp"
@@ -923,6 +924,62 @@ void infrastructure_failure_stops_workflows() {
     }
 }
 
+void graphics_help_redraw() {
+    using Mode=app::CallerGraphicsChoice;
+    for(unsigned mask=0;mask<8;++mask) {
+        const app::GraphicsPickerOptions options{(mask&1)!=0,(mask&2)!=0,(mask&4)!=0};
+        const auto login=app::make_graphics_picker(options);
+        const auto settings=app::make_graphics_picker(options,"ANSI");
+        require(login.choices==settings.choices,"Both pickers contain the same graphics choices");
+        require(login.selected(mask?'1':'Y')==Mode::ansi && login.selected(mask?'2':'N')==Mode::ascii,
+            "ANSI and ASCII are always selectable");
+        if (!mask) {
+            require(login.request.default_key=='Y' && login.request.prompt=="Do you want ANSI COLOR GRAPHICS? [Y/n] ",
+                "ANSI and ASCII alone retain the original login prompt");
+        } else {
+            for (std::size_t slot=0;slot<login.choices.size();++slot)
+                require(login.request.allowed_keys[slot]==static_cast<char>('1'+slot),
+                    "Graphics choices have consecutive numeric keys");
+            require(login.request.default_key=='1',"Numbered login defaults to ANSI");
+        }
+    }
+    const auto big=app::make_graphics_picker({false,true,false});
+    require(big.selected('3')==Mode::big && big.request.prompt.find("[3] BIG")!=std::string::npos,
+        "When IGS and APC are unavailable BIG uses choice 3");
+    const app::TerminalKeyRequest request{"prelogin.graphics",app::graphics_options_prompt,
+        {'1','2','3','4','?'},'1'};
+    const std::string banner="Custom prelogin\r\nYour Sysop is Tester\r\n\r\n";
+    test::DeterministicInteractiveByteStreamFake stream;
+    app::StreamCallerTerminal terminal(stream);
+    const auto present_banner = [&] { return terminal.present({"prelogin.builtin",banner}); };
+    const auto redraw = [&] {
+        const auto result=terminal.clear_screen_for_graphics_redraw();
+        return result == app::TerminalOutcome::completed ? present_banner() : result;
+    };
+    require(present_banner() == app::TerminalOutcome::completed, "Initial graphics banner is displayed");
+    for (const auto input : {"?","\r","\x1b[25;1R","?","\r","4"})
+        stream.script_non_secret_text(input);
+    const auto result=app::read_graphics_options(terminal,request,redraw);
+    require(result.key == '4', "Returning from graphics help twice accepts the next choice");
+    const auto output=stream.output();
+    const std::string restore="\x1b[2J\x1b[H"+banner+std::string("Do you want [1] ANSI");
+    const auto first=output.find(restore);
+    require(first != std::string::npos && output.find(restore,first+restore.size()) != std::string::npos,
+        "Each graphics help return homes the cursor and redraws the banner above the choices");
+    const auto probe=output.find("\x1b[6n");
+    require(probe != std::string::npos && output.find("\x1b[6n",probe+1) == std::string::npos,
+        "Repeated help uses the cursor capability reported on the first return");
+
+    test::DeterministicInteractiveByteStreamFake plain_stream;
+    app::StreamCallerTerminal plain(plain_stream);
+    plain_stream.script_non_secret_text("2");
+    require(plain.clear_screen_for_graphics_redraw() == app::TerminalOutcome::completed,
+        "An unreported cursor capability uses the plain scroll clear");
+    require(plain_stream.output().find("\x1b[2J") == std::string::npos &&
+        plain.read_key(request).key == '2',
+        "Plain graphics redraw preserves input collected during cursor detection");
+}
+
 void c4_prompt_input_roles_and_clear() {
     const std::string system = "\x1b[0;37;40m", input = "\x1b[0;1;36;40m";
     for (const bool ansi : {false, true}) {
@@ -1054,6 +1111,7 @@ int main() {
         std::cout << "phase3a-window6a infrastructure-failure-workflows\n";
         infrastructure_failure_stops_workflows();
         c4_prompt_input_roles_and_clear();
+        graphics_help_redraw();
         caller_color_roles();
         std::cout << "all SFX Phase 3A Window 6A terminal conformance tests passed assertions="
                   << assertions << '\n';

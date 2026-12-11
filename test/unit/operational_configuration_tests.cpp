@@ -10,7 +10,38 @@ namespace app = sfx::application;
 unsigned assertions = 0;
 app::OperationalConfiguration valid_configuration();
 
+std::string legacy_v15(std::string serialized) {
+    serialized.replace(serialized.find("format_version=16"),17,"format_version=15");
+    for (const auto* key : {"offer_igs=", "offer_big=", "offer_apc="}) {
+        const auto at=serialized.find(key);
+        serialized.erase(at,serialized.find('\n',at)-at+1);
+    }
+    return serialized;
+}
+void graphics_configuration_round_trip() {
+    auto config=valid_configuration();
+    config.menus.offer_igs=false;
+    config.menus.offer_apc=false;
+    const auto wire=app::serialize_operational_configuration(config);
+    const auto parsed=app::parse_operational_configuration(wire);
+    if (!parsed.valid() || !app::equivalent_operational_configuration(config,*parsed.configuration))
+        throw std::runtime_error("graphics choices survive configuration round trip");
+    const auto upgraded=app::parse_operational_configuration(legacy_v15(wire));
+    if (!upgraded.valid() || !upgraded.configuration->menus.offer_igs ||
+        !upgraded.configuration->menus.offer_big || !upgraded.configuration->menus.offer_apc)
+        throw std::runtime_error("b24-rc4 configuration defaults to all graphics choices");
+}
+
+std::string legacy_v14(std::string serialized) {
+    serialized=legacy_v15(std::move(serialized));
+    serialized.replace(serialized.find("format_version=15"),17,"format_version=14");
+    const auto at=serialized.find("quick_logon=");
+    serialized.erase(at,serialized.find('\n',at)-at+1);
+    return serialized;
+}
+
 std::string legacy_v13(std::string serialized) {
+    serialized=legacy_v14(std::move(serialized));
     serialized.replace(serialized.find("format_version=14"),17,"format_version=13");
     for (const auto* key : {"finger_enabled=", "finger_port="}) {
         const auto at=serialized.find(key);
@@ -345,6 +376,7 @@ void connection_policy_tests() {
 
 int main() {
     try {
+        graphics_configuration_round_trip();
         {
         auto sounds=valid_configuration();
         for(const auto& p:sounds.event_sounds.paths)require(p.empty(),"all ten new sound assignments are silent");
@@ -383,6 +415,18 @@ int main() {
         const auto new_footer=app::parse_operational_configuration(app::serialize_operational_configuration(menus));
         require(new_footer.valid() && new_footer.configuration->menus.compact_footer,"SFX New footer roundtrips");
         menus.menus.compact_footer=false;
+        const auto v14=legacy_v14(app::serialize_operational_configuration(menus));
+        const auto prior_quick_logon=app::parse_operational_configuration(v14);
+        require(prior_quick_logon.valid() && !prior_quick_logon.configuration->menus.quick_logon,
+            "b23 configuration upgrades with Quick Logon off");
+        require(!app::parse_operational_configuration(v14+"quick_logon=true\n").valid(),
+            "mixed v14 Quick Logon format rejects");
+        menus.menus.quick_logon=true;
+        const auto quick_doc=app::serialize_operational_configuration(menus);
+        const auto parsed_quick=app::parse_operational_configuration(quick_doc);
+        require(parsed_quick.valid() && app::equivalent_operational_configuration(menus,*parsed_quick.configuration),
+            "enabled Quick Logon roundtrips");
+        menus.menus.quick_logon=false;
         const auto v9=legacy_v9(app::serialize_operational_configuration(menus));
         const auto prior_menu_config=app::parse_operational_configuration(v9);
         require(prior_menu_config.valid() && prior_menu_config.configuration->menus==menus.menus &&

@@ -139,6 +139,16 @@ int main(int argc,char** argv){try {
             "capability check preserves caller keys");
     }
     {
+        Reader photos;
+        photos.files["bullet5.jpeg"] = {"\xff\xd8" "JPEG metadata fixture", 11};
+        photos.files["bullet7.jpg"] = {"Not a JPEG", 12};
+        const auto photo=app::read_apc_bulletin_jpeg(photos,5,{},{},false);
+        check(photo && photo->modified==11 && photo->program.operations.empty(),
+            "APC lists legacy JPEG bulletins without encoding them");
+        check(!app::read_apc_bulletin_jpeg(photos,7,{},{},false) &&
+            !app::read_apc_bulletin_jpeg(photos,5,{},{},true),
+            "APC rejects a non-JPEG header and skips an unreadable JPEG during display");
+
         // The first bytes are used only for SFX content detection. The live
         // package checks transfer a complete JPEG XL image to the client.
         const std::string jxl = "\xff\x0a" "RC2 image";

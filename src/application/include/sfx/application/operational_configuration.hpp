@@ -13,7 +13,7 @@
 
 namespace sfx::application {
 
-inline constexpr std::uint32_t kOperationalConfigurationFormatVersion = 14;
+inline constexpr std::uint32_t kOperationalConfigurationFormatVersion = 16;
 // Format 8 accommodates independent bounded security lists alongside the
 // existing maximum source-connection exceptions. Wire frames remain <=64 KiB.
 // Two snapshots plus framing must fit the protected 64 KiB IPC frame.
@@ -51,11 +51,17 @@ struct MenuOperationalConfiguration {
     std::uint8_t selected_background{7};
     bool compact_footer{false};
     bool legacy_message_pipe_colors{false};
+    bool quick_logon{false};
+    bool offer_igs{true};
+    bool offer_big{true};
+    bool offer_apc{true};
     bool operator==(const MenuOperationalConfiguration& other) const noexcept {
         return text_color==other.text_color && input_color==other.input_color &&
             lightbars_enabled==other.lightbars_enabled && selected_foreground==other.selected_foreground &&
             selected_background==other.selected_background && compact_footer==other.compact_footer &&
-            legacy_message_pipe_colors==other.legacy_message_pipe_colors;
+            legacy_message_pipe_colors==other.legacy_message_pipe_colors &&
+            quick_logon==other.quick_logon && offer_igs==other.offer_igs &&
+            offer_big==other.offer_big && offer_apc==other.offer_apc;
     }
 };
 

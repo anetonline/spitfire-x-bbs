@@ -14,6 +14,7 @@
 #include "sfx/application/authentication_storage.hpp"
 #include "sfx/application/configuration.hpp"
 #include "sfx/application/display.hpp"
+#include "sfx/application/operational_configuration.hpp"
 #include "sfx/application/phase3a_storage.hpp"
 #include "sfx/application/presentation.hpp"
 #include "sfx/application/terminal.hpp"
@@ -77,6 +78,7 @@ struct Phase3aConfigurationValues {
     ConnectionLimitPolicy connection_limits;
     std::uint8_t maximum_authentication_attempts{kFailedAttemptsPerConnection};
     BuiltinPreloginIdentity prelogin_identity;
+    std::optional<MenuOperationalConfiguration> quick_logon_menu;
 };
 
 struct Phase3aConfigurationResult;
@@ -110,6 +112,7 @@ public:
     const ConnectionLimitPolicy& connection_limits() const noexcept;
     std::uint8_t maximum_authentication_attempts() const noexcept;
     const BuiltinPreloginIdentity& prelogin_identity() const noexcept;
+    const std::optional<MenuOperationalConfiguration>& quick_logon_menu() const noexcept;
     const std::vector<RegistrationField>& enabled_registration_fields() const noexcept;
 
 private:
@@ -334,6 +337,7 @@ struct AuthenticatedCallerReady {
     // Declared after the account lease: abandoned handoffs finalize durably first.
     std::optional<DurableSessionCleanup> durable_cleanup{};
     std::optional<std::int64_t> previous_login_utc{};
+    bool quick_logon{false};
 };
 
 bool valid_authenticated_caller_ready(

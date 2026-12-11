@@ -117,7 +117,7 @@ int wmain(const int argc, wchar_t** argv) {
             sizeof(address)) == 0, "one-use endpoint connection failed");
         std::string transcript;
         std::array<char, 2048> block{};
-        while (transcript.find("Your choice [1/2/3] (Enter = ANSI) > ") == std::string::npos) {
+        while (transcript.find("Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ") == std::string::npos) {
             const int received = recv(socket_value, block.data(), static_cast<int>(block.size()), 0);
             require(received > 0, "ordinary Telnet banner not received");
             transcript.append(block.data(), static_cast<std::size_t>(received));

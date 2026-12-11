@@ -268,6 +268,23 @@ TerminalOutcome StreamCallerTerminal::clear_screen() {
     return outcome;
 }
 
+TerminalOutcome StreamCallerTerminal::clear_screen_for_graphics_redraw() {
+    if (text_style_ == TerminalTextStyle::ogsf_ansi) return clear_screen();
+    // A graphics help return can home the cursor on ANSI terminals while
+    // keeping the pre-login text style plain. Keep the scroll clear for other clients.
+    if (!graphics_cursor_addressing_) {
+        const auto reply = query_terminal_report("\x1b[6n", "\x1b[", "R");
+        const auto separator = reply ? reply->find(';') : std::string::npos;
+        graphics_cursor_addressing_ = reply && separator != std::string::npos &&
+            separator > 0 && separator + 1 < reply->size() &&
+            reply->find(';',separator + 1) == std::string::npos;
+    }
+    if (!*graphics_cursor_addressing_) return clear_screen();
+    const auto outcome = write_all("\x1b[2J\x1b[H");
+    if (outcome != TerminalOutcome::completed) wipe_pending();
+    return outcome;
+}
+
 TerminalInputResult StreamCallerTerminal::read_visible(
     const TerminalInputRequest& request) {
     return read_line(request, false);

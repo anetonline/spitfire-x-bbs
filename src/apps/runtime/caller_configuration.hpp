@@ -9,7 +9,8 @@ namespace sfx::apps::runtime {
 inline std::shared_ptr<const application::Phase3aConfigurationSnapshot>
 make_caller_configuration(adapters::storage::SqliteStorage& storage,
     const application::OperationalConfiguration& candidate,
-    const std::string& sysop_name, const std::string& runtime_version) {
+    const std::string& sysop_name, const std::string& runtime_version,
+    bool offer_quick_logon = false) {
     const auto saved_policy = storage.security_policy();
     const auto saved_levels = storage.security_levels();
     if (!saved_policy || !saved_policy.value || !saved_levels || !saved_levels.value ||
@@ -54,6 +55,9 @@ make_caller_configuration(adapters::storage::SqliteStorage& storage,
     values.connection_limits.maximum_logical_nodes = candidate.logical_nodes;
     values.prelogin_identity = {candidate.bbs_name, sysop_name,
         runtime_version};
+    if (offer_quick_logon && candidate.menus.quick_logon) {
+        values.quick_logon_menu = candidate.menus;
+    }
     auto configured = application::Phase3aConfigurationSnapshot::create(
         std::move(values));
     return configured.valid()

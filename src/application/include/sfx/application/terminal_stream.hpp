@@ -52,6 +52,9 @@ struct StreamCallerTerminalOptions {
     TerminalTextStyle* effective_style{nullptr};
     std::function<void(bool)> igs_choice{};
     std::function<void()> big_choice{};
+    std::function<void(bool)> apc_choice{};
+    std::function<GraphicsPickerOptions()> graphics_picker{};
+    std::function<GraphicsHelpDocument()> graphics_help{};
 };
 
 bool valid_interactive_stream_read_result(
@@ -97,6 +100,7 @@ public:
     TerminalOutcome set_text_style(TerminalTextStyle style) override;
     TerminalOutcome set_colors(std::uint8_t text, std::uint8_t input);
     TerminalOutcome clear_screen() override;
+    TerminalOutcome clear_screen_for_graphics_redraw() override;
 
     TerminalInputResult read_visible(const TerminalInputRequest& request) override;
     TerminalInputResult read_secret(const TerminalInputRequest& request) override;
@@ -118,10 +122,19 @@ public:
     BinaryInputPrefix take_binary_input_prefix();
     bool supports_sixel();
     bool supports_jxl() override;
+    std::optional<GraphicsPickerOptions> graphics_picker_options() const override {
+        if (!options_.graphics_picker) return {};
+        return options_.graphics_picker();
+    }
+    GraphicsHelpDocument graphics_help_document() const override {
+        return options_.graphics_help ? options_.graphics_help() : GraphicsHelpDocument{};
+    }
     bool offers_igs_choice() const noexcept override { return static_cast<bool>(options_.igs_choice); }
     void choose_igs(bool selected) override { if (options_.igs_choice) options_.igs_choice(selected); }
     bool offers_big_choice() const noexcept override { return static_cast<bool>(options_.big_choice); }
     void choose_big() override { if (options_.big_choice) options_.big_choice(); }
+    bool offers_apc_choice() const noexcept override { return static_cast<bool>(options_.apc_choice); }
+    void choose_apc() override { if (options_.apc_choice) options_.apc_choice(supports_jxl()); }
     InteractiveStreamReadResult take_buffered_input(std::size_t maximum);
 
 private:
@@ -184,6 +197,7 @@ private:
     std::size_t pending_offset_{0};
     std::optional<bool> sixel_supported_;
     std::optional<bool> jxl_supported_;
+    std::optional<bool> graphics_cursor_addressing_;
     bool discard_one_lf_after_cr_{false};
 };
 
