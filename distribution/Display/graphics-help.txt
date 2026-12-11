@@ -1,0 +1,24 @@
+>>>> SFX Graphics Options Help <<<<
+
+ANSI
+    The default on most BBSes, including SFX.
+    Size   80x24 or 80x25 text (typical)
+    Color  16 for menus, up to 256 for artwork on compatible terminals
+
+ASCII
+    Size   80x24 or 80x25 text (typical)
+    Color  Plain text without color
+
+IGS (Instant Graphics and Sound)
+    Size   320x200 or 640x200 pixels
+    Color  16 or 4 colors. Use an IGS-capable terminal such as SyncTERM 2.0.
+
+BIG (Blue Instant Graphics)
+    Size   640x200, 640x350, or 640x480 pixels
+    Color  16 colors. Use a BIG-capable terminal such as SyncTERM 2.0.
+
+APC Graphics (Application Program Command)
+    Size   640x480 pixels (80x30 text) for SFX menus
+    Color  24-bit RGB, up to 16.7 million colors
+    Use a SyncTERM 2.0 build with JPEG XL support. Use your keyboard.
+Press <ENTER> to return to Graphics Options.

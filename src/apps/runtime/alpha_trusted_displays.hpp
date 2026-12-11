@@ -1,5 +1,6 @@
 #pragma once
 #include "sfx/application/display.hpp"
+#include "sfx/application/terminal.hpp"
 #include "sfx/application/bulletin_image.hpp"
 #include <filesystem>
 #include <memory>
@@ -17,11 +18,24 @@ inline std::unique_ptr<application::ITrustedDisplayAssetReader> open_native_disp
     return platform::linux_host::LinuxTrustedDisplayAssetReader::open(root);
 #endif
 }
+inline application::GraphicsHelpDocument read_graphics_help(const std::filesystem::path& display_root) {
+    using namespace application;
+    const auto reader = open_native_display_reader(display_root);
+    if (!reader) return {};
+    auto file = reader->read_asset("graphics-help.txt",kMaximumTrustedDisplaySourceBytes);
+    if (file.code==TrustedDisplayAssetReadCode::not_found) return {{},true};
+    if (file.code!=TrustedDisplayAssetReadCode::available ||
+        file.bytes.find_first_not_of(" \r\n")==std::string::npos ||
+        !valid_terminal_presentation_request({"graphics.help",file.bytes})) return {};
+    return {std::move(file.bytes),false};
+}
+
 // The same welcome sequence, acknowledgement and include/output limits are
 // used by native Windows and Linux callers. Only the file boundary differs.
 class AlphaTrustedDisplays final : public application::ITrustedDisplaySelectionPort {
 public:
-    explicit AlphaTrustedDisplays(std::filesystem::path root):root_(std::move(root)) {}
+    explicit AlphaTrustedDisplays(std::filesystem::path root, bool legacy_jxl = true)
+        : root_(std::move(root)), legacy_jxl_(legacy_jxl) {}
     application::TrustedDisplaySelectionResult select(
         const application::TrustedDisplaySelectionRequest& request) override {
         return select_impl(request, nullptr);
@@ -95,7 +109,7 @@ private:
             if(!reader) return {TrustedDisplaySelectionCode::unavailable,{}};
             TrustedDisplaySelector selector(*reader);
             const auto choose_jxl = [&](std::string leaf) -> TrustedDisplaySelectionResult {
-                if (terminal == nullptr || request.graphics != GraphicsMode::ansi) return {};
+                if (!legacy_jxl_ || terminal == nullptr || request.graphics != GraphicsMode::ansi) return {};
                 auto image = read_jxl_display(*reader, leaf, terminal);
                 if (!image) return {};
                 const auto source_bytes = image->program.operations.front().bytes.size();
@@ -159,6 +173,7 @@ private:
     }
 
     std::filesystem::path root_;
+    bool legacy_jxl_;
     bool ansi_selected_{false};
 };
 

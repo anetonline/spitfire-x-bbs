@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b23",
+  "version": "1.0.0b24",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -367,6 +367,20 @@
       "policy": "fresh",
       "kind": "source",
       "input": "distribution/Config/door-catalog.json"
+    },
+    {
+      "path": "display/graphics-help.txt",
+      "mode": "0600",
+      "policy": "fresh",
+      "kind": "source",
+      "input": "distribution/Display/graphics-help.txt"
+    },
+    {
+      "path": "display/sfx-stock-graphics-artwork.zip",
+      "mode": "0600",
+      "policy": "fresh",
+      "kind": "source",
+      "input": "distribution/Display/SFX-Stock-Graphics-Artwork.zip"
     },
     {
       "path": "display/thoughts.zip",

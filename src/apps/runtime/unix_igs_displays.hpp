@@ -19,7 +19,10 @@ public:
     void bind(IgsRuntimeStream& wire,AlphaTrustedDisplays& displays) {
         wire_=&wire;
         displays.preferred_igs=[this]{return wire_->artwork_preferred();};
-        displays.preferred_page_budget=[this]{return wire_->big_preferred()?big_welcome_budget:32768U;};
+        displays.preferred_page_budget=[this]{
+            return wire_->apc_preferred()?application::maximum_jxl_source_bytes:
+                wire_->big_preferred()?big_welcome_budget:32768U;
+        };
         displays.show_igs_page=[this](const auto& request,bool acknowledge){
             return show_igs(request,acknowledge?std::vector<std::string>{"Press <ENTER> to continue."}:
                 std::vector<std::string>{});
@@ -35,7 +38,7 @@ public:
         std::optional<application::IgsDisplayInfo> info;
         if(reader)visit_display_artwork(*reader,request,[&](const SessionArtwork& asset){
             info=application::IgsDisplayInfo{asset.modified};return std::optional{true};
-        });
+        },false);
         return info;
     }
 
@@ -44,6 +47,36 @@ public:
         const auto art=igs_visual_commands(bytes);
         if (!art)return {};
         return wire_->screen(*art,{std::string(footer)},file,{});
+    }
+
+    std::optional<bool> vault_apc(std::string_view file, std::string_view bytes,
+        std::string_view footer, bool direct = false) {
+        if (!direct && !wire_->apc_preferred())return {};
+        const auto suffix=file.size()>=4?file.substr(file.size()-4):std::string_view{};
+        const bool png=suffix.size()==4 && (suffix[1]=='p'||suffix[1]=='P') &&
+            (suffix[2]=='n'||suffix[2]=='N') && (suffix[3]=='g'||suffix[3]=='G');
+        if (!png)return wire_->screen_apc(bytes,{std::string(footer)},file,direct);
+        const auto encoded=application::fit_png_for_apc(bytes,root_.parent_path()/"work");
+        return wire_->screen_apc(encoded,{std::string(footer)},file,direct);
+    }
+
+    std::optional<bool> vault_direct(std::string_view file, std::string_view bytes,
+        std::string_view footer, application::ICallerTerminal& terminal) {
+        const auto dot=file.find_last_of('.');
+        if (dot==file.npos)return {};
+        auto extension=std::string(file.substr(dot));
+        for (auto& c:extension) if (c>='A' && c<='Z') c=static_cast<char>(c+'a'-'A');
+        const std::vector<std::string> rows{std::string(footer)};
+        if (extension==".ig") {
+            const auto art=igs_visual_commands(bytes);
+            return art?wire_->screen(*art,rows,file,{},true):std::nullopt;
+        }
+        if (extension==".big") {
+            const auto art=big_visual_commands(bytes);
+            return art?wire_->screen(*art,rows,file,true,true):std::nullopt;
+        }
+        if (!terminal.supports_jxl())return {};
+        return vault_apc(file,bytes,footer,true);
     }
 
     std::optional<bool> vault_big(std::string_view file,std::string_view bytes,std::string_view footer) {
@@ -58,9 +91,11 @@ public:
     }
 
 private:
+    struct ApcArtwork { std::string bytes; };
+
     struct SessionArtwork {
         std::string name;
-        std::variant<IgsArtwork,BigArtwork> artwork;
+        std::variant<IgsArtwork,BigArtwork,ApcArtwork> artwork;
         std::optional<std::int64_t> modified;
     };
 
@@ -87,13 +122,47 @@ private:
     }
 
     template<class Visit>
+    std::optional<bool> visit_apc_artwork(application::ITrustedDisplayAssetReader& reader,
+        const std::string& name,std::optional<unsigned> bulletin_number,const Visit& visit,bool prepare) {
+        using namespace application;
+        auto leaf=name;
+        leaf.replace(leaf.size()-3,3,".JXL");
+        auto image=reader.read_asset(leaf,maximum_jxl_source_bytes);
+        if(image.code==TrustedDisplayAssetReadCode::available && valid_jxl_display(image.bytes))
+            if(const auto shown=visit(SessionArtwork{leaf,ApcArtwork{std::move(image.bytes)},image.modified_utc_100ns}))
+                return shown;
+        if (!wire_->apc_preferred())return {};
+        leaf.replace(leaf.size()-4,4,".PNG");
+        image=reader.read_asset(leaf,maximum_apc_png_bytes);
+        if(image.code==TrustedDisplayAssetReadCode::available) {
+            auto encoded=fit_png_for_apc(image.bytes,(root_.parent_path()/"work"));
+            if(!encoded.empty())
+                if(const auto shown=visit(SessionArtwork{leaf,ApcArtwork{std::move(encoded)},image.modified_utc_100ns}))
+                    return shown;
+        }
+        if(bulletin_number && wire_->apc_preferred()) {
+            const auto jxl_configuration=root_.parent_path()/"config"/"jxl.ini";
+            if(auto jpeg=read_apc_bulletin_jpeg(reader,*bulletin_number,(root_.parent_path()/"work"),jxl_configuration,prepare)) {
+                ApcArtwork art;
+                if(prepare)art.bytes=std::move(jpeg->program.operations.front().bytes);
+                leaf.replace(leaf.size()-4,4,".JPG");
+                return visit(SessionArtwork{std::move(leaf),std::move(art),jpeg->modified});
+            }
+        }
+        return {};
+    }
+
+
+    template<class Visit>
     std::optional<bool> visit_artwork(application::ITrustedDisplayAssetReader& reader,
-        const std::string& name,const Visit& visit) {
+        const std::string& name,const Visit& visit,std::optional<unsigned> bulletin={},bool prepare=true) {
+        if(wire_->apc_preferred())
+            if(const auto shown=visit_apc_artwork(reader,name,bulletin,visit,prepare))return shown;
         if(wire_->big_preferred()) {
             if(const auto big=read_artwork(reader,name,true))
                 if(const auto shown=visit(*big))return shown;
         }
-        if(wire_->artwork_preferred()) {
+        if(wire_->artwork_preferred() && (bulletin || !wire_->apc_selected())) {
             if(const auto igs=read_artwork(reader,name,false))return visit(*igs);
         }
         return {};
@@ -101,22 +170,26 @@ private:
 
     template<class Visit>
     std::optional<bool> visit_display_artwork(application::ITrustedDisplayAssetReader& reader,
-        const application::TrustedDisplaySelectionRequest& selection,const Visit& visit) {
+        const application::TrustedDisplaySelectionRequest& selection,const Visit& visit,bool prepare=true) {
         using namespace application;
         if (!wire_ || !wire_->artwork_preferred())return {};
         const auto names=trusted_igs_display_names(selection);
         if (names.generic.empty())return {};
+        const auto bulletin=selection.identity==TrustedDisplayIdentity::bulletin_page ?
+            std::optional<unsigned>{selection.bulletin_number} : std::nullopt;
         if(!names.exact.empty()) {
-            if(const auto shown=visit_artwork(reader,names.exact,visit))return shown;
+            if(const auto shown=visit_artwork(reader,names.exact,visit,bulletin,prepare))return shown;
             TrustedDisplaySelector selector(reader);
             const auto existing=selector.select(selection);
             if(existing.available() && existing.program->exact_security_match)return {};
         }
-        return visit_artwork(reader,names.generic,visit);
+        return visit_artwork(reader,names.generic,visit,bulletin,prepare);
     }
 
     std::optional<bool> show_artwork(const SessionArtwork& selected,
         const std::vector<std::string>& footer,std::optional<unsigned> igs_effect={}) {
+        if(const auto* apc=std::get_if<ApcArtwork>(&selected.artwork))
+            return wire_->screen_apc(apc->bytes,footer,selected.name);
         if(const auto* big=std::get_if<BigArtwork>(&selected.artwork))
             return wire_->screen(*big,footer,selected.name);
         return wire_->screen(std::get<IgsArtwork>(selected.artwork),footer,selected.name,igs_effect);
@@ -129,7 +202,7 @@ private:
         const auto reader=open_native_display_reader(root_);
         if(!reader)return {};
         return visit_display_artwork(*reader,selection,[&](const SessionArtwork& selected){
-            if(std::holds_alternative<BigArtwork>(selected.artwork))return show_artwork(selected,footer);
+            if(!std::holds_alternative<IgsArtwork>(selected.artwork))return show_artwork(selected,footer);
             const auto cue=reader->read_asset(selected.name.substr(0,selected.name.size()-3)+".SND",64);
             std::optional<unsigned> effect;
             if (cue.code==TrustedDisplayAssetReadCode::available) {

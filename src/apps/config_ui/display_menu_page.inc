@@ -121,23 +121,36 @@ void create_display_menu_page(State& state) {
     SendMessageW(state.menu_footer,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"SFX New"));
     SendMessageW(state.menu_footer,CB_SETCURSEL,0,0);
     state.menu_bars=control(state,parent,L"BUTTON",L"Enable light bars (callers may turn them off)",WS_TABSTOP|BS_AUTOCHECKBOX,12,216,400,25,IDC_MENU_BARS);
-    state.menu_save=control(state,parent,L"BUTTON",L"Save",WS_TABSTOP|BS_PUSHBUTTON,12,249,120,28,IDC_MENU_SAVE);
-    control(state,parent,L"BUTTON",L"Open Display Folder",WS_TABSTOP|BS_PUSHBUTTON,145,249,170,28,IDC_MENU_FOLDER);
+    state.menu_quick_logon=control(state,parent,L"BUTTON",L"Enable Quick Logon",WS_TABSTOP|BS_AUTOCHECKBOX,412,216,163,25,IDC_MENU_QUICK_LOGON);
+    label(state,parent,L"Graphics choices",12,248,135,22);
+    const auto graphics_box=[&](const wchar_t* title,int x,int id,bool required) {
+        const auto box=control(state,parent,L"BUTTON",title,
+            BS_AUTOCHECKBOX|(required?WS_DISABLED:WS_TABSTOP),x,245,77,26,id);
+        Button_SetCheck(box,BST_CHECKED);
+        return box;
+    };
+    graphics_box(L"ANSI",150,IDC_GRAPHICS_ANSI,true);
+    graphics_box(L"ASCII",231,IDC_GRAPHICS_ASCII,true);
+    state.menu_graphics_igs=graphics_box(L"IGS",312,IDC_GRAPHICS_IGS,false);
+    state.menu_graphics_big=graphics_box(L"BIG",393,IDC_GRAPHICS_BIG,false);
+    state.menu_graphics_apc=graphics_box(L"APC",474,IDC_GRAPHICS_APC,false);
+    state.menu_save=control(state,parent,L"BUTTON",L"Save",WS_TABSTOP|BS_PUSHBUTTON,12,286,120,28,IDC_MENU_SAVE);
+    control(state,parent,L"BUTTON",L"Open Display Folder",WS_TABSTOP|BS_PUSHBUTTON,145,286,170,28,IDC_MENU_FOLDER);
 
-    label(state,parent,L"Message Pipe Colors",12,292,328,22);
+    label(state,parent,L"Message Pipe Colors",12,329,328,22);
     state.private_pipe_colors=control(state,parent,L"BUTTON",L"Enable pipe colors for private mail and NetMail",
-        WS_TABSTOP|WS_DISABLED|BS_CHECKBOX,12,319,343,25,IDC_PRIVATE_PIPE_COLORS);
-    label(state,parent,L"Pipe color style",365,292,210,22);
+        WS_TABSTOP|WS_DISABLED|BS_CHECKBOX,12,356,343,25,IDC_PRIVATE_PIPE_COLORS);
+    label(state,parent,L"Pipe color style",365,329,210,22);
     state.menu_pipe_style=control(state,parent,WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST,
         365,319,210,110,IDC_MENU_PIPE_STYLE);
     SendMessageW(state.menu_pipe_style,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Synchronet (default)"));
     SendMessageW(state.menu_pipe_style,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Legacy SFX"));
     SendMessageW(state.menu_pipe_style,CB_SETCURSEL,0,0);
-    state.private_pipe_reconcile=control(state,parent,L"BUTTON",L"Reconcile",WS_TABSTOP|BS_PUSHBUTTON,12,354,130,28,IDC_MESSAGE_RECONCILE);
+    state.private_pipe_reconcile=control(state,parent,L"BUTTON",L"Reconcile",WS_TABSTOP|BS_PUSHBUTTON,12,391,130,28,IDC_MESSAGE_RECONCILE);
     ShowWindow(state.private_pipe_reconcile,SW_HIDE);
 
-    label(state,parent,L"Manage artwork with your ANSI/text editor in Display. Refresh to validate it. Missing or unusable files use built-in menus; Setup restores missing stock files.",12,390,560,44);
-    state.menu_select=control(state,parent,WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,12,440,205,260,IDC_MENU_SELECT);
+    label(state,parent,L"Manage artwork with your ANSI/text editor in Display. Refresh to validate it. Missing or unusable files use built-in menus; Setup restores missing stock files.",12,427,560,44);
+    state.menu_select=control(state,parent,WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,12,477,205,260,IDC_MENU_SELECT);
     for(unsigned i=0;i<=static_cast<unsigned>(app::MenuId::qwk);++i) {
         if(i==3||i==4)continue;
         const auto name=utf8_to_wide(app::menu_definition(static_cast<app::MenuId>(i)).title);
@@ -145,21 +158,21 @@ void create_display_menu_page(State& state) {
         SendMessageW(state.menu_select,CB_SETITEMDATA,static_cast<WPARAM>(item),static_cast<LPARAM>(i));
     }
     SendMessageW(state.menu_select,CB_SETCURSEL,0,0);
-    state.menu_format=control(state,parent,WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST,228,440,95,100,IDC_MENU_FORMAT);
+    state.menu_format=control(state,parent,WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST,228,477,95,100,IDC_MENU_FORMAT);
     SendMessageW(state.menu_format,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"ANSI"));
     SendMessageW(state.menu_format,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"ASCII"));
     SendMessageW(state.menu_format,CB_SETCURSEL,0,0);
-    label(state,parent,L"Level:",336,443,45,22);
-    state.menu_level=control(state,parent,L"EDIT",L"10",WS_TABSTOP|WS_BORDER|ES_NUMBER,383,440,60,25,IDC_MENU_LEVEL);
+    label(state,parent,L"Level:",336,480,45,22);
+    state.menu_level=control(state,parent,L"EDIT",L"10",WS_TABSTOP|WS_BORDER|ES_NUMBER,383,477,60,25,IDC_MENU_LEVEL);
     SendMessageW(state.menu_level,EM_SETLIMITTEXT,3,0);
-    control(state,parent,L"BUTTON",L"Refresh Preview",WS_TABSTOP|BS_PUSHBUTTON,450,440,125,27,IDC_MENU_REFRESH);
-    state.menu_sysop=control(state,parent,L"BUTTON",L"Sysop authorization (preview only)",WS_TABSTOP|BS_AUTOCHECKBOX,12,475,290,25,IDC_MENU_SYSOP);
-    state.menu_artwork=control(state,parent,L"BUTTON",L"Use matching artwork",WS_TABSTOP|BS_AUTOCHECKBOX,320,475,220,25,IDC_MENU_ARTWORK);
+    control(state,parent,L"BUTTON",L"Refresh Preview",WS_TABSTOP|BS_PUSHBUTTON,450,477,125,27,IDC_MENU_REFRESH);
+    state.menu_sysop=control(state,parent,L"BUTTON",L"Sysop authorization (preview only)",WS_TABSTOP|BS_AUTOCHECKBOX,12,512,290,25,IDC_MENU_SYSOP);
+    state.menu_artwork=control(state,parent,L"BUTTON",L"Use matching artwork",WS_TABSTOP|BS_AUTOCHECKBOX,320,512,220,25,IDC_MENU_ARTWORK);
     Button_SetCheck(state.menu_artwork,BST_CHECKED);
     WNDCLASSW preview{};preview.lpfnWndProc=menu_preview_proc;preview.hInstance=state.instance;
     preview.lpszClassName=L"SFXMenuSafePreview";preview.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     RegisterClassW(&preview);
     state.menu_preview=control(state,parent,preview.lpszClassName,L"",0,12,510,560,392);
     SetWindowLongPtrW(state.menu_preview,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(&state));
-    state.menu_detail=control(state,parent,L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_VSCROLL,12,912,560,64);
+    state.menu_detail=control(state,parent,L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_VSCROLL,12,949,560,64);
 }

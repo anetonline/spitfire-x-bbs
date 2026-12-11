@@ -265,6 +265,10 @@ const BuiltinPreloginIdentity&
 Phase3aConfigurationSnapshot::prelogin_identity() const noexcept {
     return values_.prelogin_identity;
 }
+const std::optional<MenuOperationalConfiguration>&
+Phase3aConfigurationSnapshot::quick_logon_menu() const noexcept {
+    return values_.quick_logon_menu;
+}
 const std::vector<RegistrationField>&
 Phase3aConfigurationSnapshot::enabled_registration_fields() const noexcept {
     return enabled_fields_;
@@ -424,6 +428,7 @@ AuthenticatedCallerReady& AuthenticatedCallerReady::operator=(AuthenticatedCalle
         security_level = other.security_level; graphics = other.graphics;
         display_name = std::move(other.display_name);
         previous_login_utc = other.previous_login_utc;
+        quick_logon = other.quick_logon;
         admission_lease = std::move(other.admission_lease);
         durable_cleanup = std::move(other.durable_cleanup);
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "big_artwork.hpp"
+#include "sfx/application/bulletin_image.hpp"
 #include "sfx/application/display.hpp"
 #include "sfx/application/terminal_stream.hpp"
 
@@ -101,7 +102,7 @@ inline std::optional<IgsArtwork> igs_visual_commands(std::string_view art) {
 }
 
 class IgsRuntimeStream final : public application::IInteractiveSessionByteStream {
-    enum class ScreenChange { none, igs, big };
+    enum class ScreenChange { none, igs, big, apc };
     using Outcome=application::InteractiveStreamOutcome;
     using Read=application::InteractiveStreamReadResult;
     using Write=application::InteractiveStreamWriteResult;
@@ -109,6 +110,7 @@ public:
     explicit IgsRuntimeStream(IInteractiveSessionByteStream& wire):wire_(wire) {}
     void choose(bool value) noexcept {
         requested_=value;big_requested_=false;rejected_=false;
+        apc_selected_=false;apc_supported_=false;
         refused_320_=refused_640_=false;
     }
     void choose_big() noexcept {
@@ -116,12 +118,19 @@ public:
         big_requested_=true;
         big_refused_.fill(false);
     }
+    void choose_apc(bool supported) noexcept {
+        choose_big();
+        apc_selected_=true;
+        apc_supported_=supported;
+    }
+    bool apc_selected() const noexcept {return apc_selected_;}
+    bool apc_preferred() const noexcept {return apc_supported_;}
     bool preferred() const noexcept {return requested_ && !rejected_;}
     bool big_selected() const noexcept {return big_requested_;}
     bool big_preferred() const noexcept {return big_selected() && !rejected_;}
-    bool artwork_preferred() const noexcept {return preferred() || big_preferred();}
+    bool artwork_preferred() const noexcept {return preferred() || big_preferred() || apc_preferred();}
     bool active() const noexcept {return active_;}
-    bool artwork_active() const noexcept {return active_ || big_enabled_;}
+    bool artwork_active() const noexcept {return active_ || big_enabled_ || apc_active_;}
     Outcome poll_output() override {return wire_.poll_output();}
     Read read_some(std::size_t n) override {return filtered(n,[&]{return wire_.read_some(n);});}
     Read read_ready(std::size_t n) override {return filtered(n,[&]{return wire_.read_ready(n);});}
@@ -134,8 +143,8 @@ public:
     bool echo(std::string_view text) {return send(text);}
 
     std::optional<bool> screen(const IgsArtwork& art,const std::vector<std::string>& footer,
-        std::string_view filename,std::optional<unsigned> sound) {
-        if (!artwork_preferred())return {};
+        std::string_view filename,std::optional<unsigned> sound,bool direct=false) {
+        if (!direct && !artwork_preferred())return {};
         auto& refused=art.width==320?refused_320_:refused_640_;
         if (refused)return {};
         const std::size_t columns=art.width/8-1;
@@ -152,7 +161,7 @@ public:
             lines.emplace_back(remaining);
             if(lines.size()>4)return {};
         }
-        if ((big_enabled_ || (active_ && active_width_!=art.width)) && !restore())return false;
+        if ((apc_active_ || big_enabled_ || (active_ && active_width_!=art.width)) && !restore())return false;
         if (!active_ && !enter(art.width)) {
             refused=true;
             return restore()?std::nullopt:std::optional{false};
@@ -184,9 +193,9 @@ public:
     }
 
     std::optional<bool> screen(const BigArtwork& art,const std::vector<std::string>& footer,
-        std::string_view filename,bool allow_sound=false) {
-        if(!big_preferred() || big_refused_[art.mode_index] || footer.size()>big_footer_rows)return {};
-        if((active_ || (big_enabled_ && big_mode_!=art.mode_index)) && !restore())return false;
+        std::string_view filename,bool allow_sound=false,bool direct=false) {
+        if((!direct && !big_preferred()) || big_refused_[art.mode_index] || footer.size()>big_footer_rows)return {};
+        if((apc_active_ || active_ || (big_enabled_ && big_mode_!=art.mode_index)) && !restore())return false;
         if(!big_enabled_ && !enter_big(art.mode_index)) {
             big_refused_[art.mode_index]=true;
             return restore()?std::nullopt:std::optional{false};
@@ -215,6 +224,36 @@ public:
         return true;
     }
 
+    std::optional<bool> screen_apc(std::string_view bytes,const std::vector<std::string>& footer,
+        std::string_view filename,bool direct=false) {
+        if ((!direct && !apc_preferred()) || !application::valid_jxl_display(bytes) ||
+            footer.size()>application::apc_footer_rows)return {};
+        if ((active_ || big_enabled_) && !restore())return false;
+        if (!apc_active_ && !enter_apc()) {
+            apc_supported_=false;
+            return restore()?std::nullopt:std::optional{false};
+        }
+        const bool new_art=std::string_view(shown_art_)!=bytes || std::string_view(shown_name_)!=filename;
+        std::string output;
+        if (new_art) {
+            output="\x1b[?25l\x1b[0m\x1b[2J\x1b[H";
+            output+=application::jxl_display_transfer(bytes,false);
+        }
+        constexpr unsigned usable_rows=29;
+        const auto first_line=usable_rows+1-static_cast<unsigned>(footer.size());
+        for (unsigned row=usable_rows+1-application::apc_footer_rows;row<=usable_rows;++row) {
+            output+="\x1b["+std::to_string(row)+";1H\x1b[0;37;40m\x1b[2K";
+            if (row<first_line)continue;
+            for (const unsigned char c:std::string_view(footer[row-first_line]).substr(0,79))
+                output+=c>=32 && c!=127?static_cast<char>(c):'?';
+        }
+        if (!footer.empty())output+="\x1b[?25h";
+        if (!send(output))return false;
+        shown_name_=filename;
+        shown_art_=bytes;
+        return true;
+    }
+
     bool restore() {
         if (screen_change_==ScreenChange::none)return true;
         if(big_enabled_) {
@@ -225,10 +264,12 @@ public:
         }
         if(active_ && !send("G#b 21:"))return false;
         active_=false;
+        if (apc_active_ && !send("\x1b[?25h"))return false;
+        apc_active_=false;
         shown_name_.clear();shown_art_.clear();
         for (const char framing:{';','_'}) {
             // BIG keeps ANSI emulation even while its graphics engine is enabled.
-            if(framing==';' && screen_change_==ScreenChange::big)continue;
+            if(framing==';' && screen_change_!=ScreenChange::igs)continue;
             if (!apc(framing,restore_command_))break;
             if (const auto reply=receive("SyncTERM:ScreenMode;Result;"); reply && *reply=="0;1") {
                 screen_change_=ScreenChange::none;return true;
@@ -354,6 +395,16 @@ private:
         if (!graphics || *graphics!="5;1")return false;
         active_=true;active_width_=art_width;return true;
     }
+    bool enter_apc() {
+        replies_.clear();
+        if (!remember_ansi_layout())return false;
+        screen_change_=ScreenChange::apc;
+        if (!apc('_',"SyncTERM:ScreenMode;0;640;480;16"))return false;
+        const auto switched=receive("SyncTERM:ScreenMode;Result;");
+        if (switched && *switched=="0;0")screen_change_=ScreenChange::none;
+        apc_active_=switched && *switched=="0;1";
+        return apc_active_;
+    }
     bool enter_big(unsigned index) {
         if(!prepare_screen_change())return false;
         const auto& mode=big_modes[index];
@@ -385,6 +436,7 @@ private:
     std::array<bool,3> big_refused_{};
     ScreenChange screen_change_{ScreenChange::none};
     bool big_requested_{}, big_enabled_{};
+    bool apc_selected_{}, apc_supported_{}, apc_active_{};
     bool requested_{}, rejected_{}, active_{}, refused_320_{}, refused_640_{};
 };
 } // namespace sfx::apps::runtime

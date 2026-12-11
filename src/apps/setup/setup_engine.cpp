@@ -191,7 +191,7 @@ void seed_missing_stock_display_configs(const Path& root, const std::wstring& ow
     }
 }
 
-void seed_missing_stock_menus(const Path& root, const std::wstring& owner,const Progress& progress) {
+void seed_missing_stock_menus(const Path& root, const std::wstring& owner,const Progress* refresh_progress = nullptr) {
     auto directory = open_object(root/L"Display",true);
     auto descriptor = mutable_descriptor(owner);
     platform::win32::WindowsStorageDaclPolicy policy(owner);
@@ -209,9 +209,9 @@ void seed_missing_stock_menus(const Path& root, const std::wstring& owner,const 
         create_file(file,bytes,descriptor.get()); // CREATE_NEW; no race overwrite
         require(policy.apply(file,platform::win32::StorageDaclObjectKind::file).succeeded(),
             "setup_stock_menu_protection_failed");
-        require(sha256(read_file(file,256U*1024U))==asset.sha256,"setup_stock_menu_installed_hash_mismatch");
+        require(sha256(read_file(file,bytes.size()))==asset.sha256,"setup_stock_menu_installed_hash_mismatch");
     }
-    refresh_known_stock_menu_pairs(root,owner,progress);
+    if (refresh_progress) refresh_known_stock_menu_pairs(root,owner,*refresh_progress);
 }
 // The receipt records only files actually created or recognized as unmodified
 // shipped content. Unknown/custom files are never adopted by matching new media.
@@ -1673,7 +1673,7 @@ bool execute(const Plan& plan, const Options& options, HWND window, Progress out
             }
             ensure_file_store_directories(plan.root,who);
             seed_missing_stock_display_configs(plan.root, who);
-            seed_missing_stock_menus(plan.root,who,progress);
+            seed_missing_stock_menus(plan.root,who,plan.operation==Operation::fresh?&progress:nullptr);
             retire_other_board_folder(plan.root,who,tick);
             platform::win32::initialize_other_board_text(plan.root,who);
             const auto credentials=platform::win32::prepare_portable_connection_credentials(plan.root,who);
@@ -1701,7 +1701,7 @@ bool execute(const Plan& plan, const Options& options, HWND window, Progress out
             }
             ensure_file_store_directories(plan.root,who);
             seed_missing_stock_display_configs(plan.root, who);
-            seed_missing_stock_menus(plan.root,who,progress);
+            seed_missing_stock_menus(plan.root,who);
             // Declining the optional ZIP does not authorize loss of migration
             // material. Preserve a verified copy; retire originals after commit.
             if (!absent(plan.root / L"conf")) {

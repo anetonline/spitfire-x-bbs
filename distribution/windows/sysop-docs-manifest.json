@@ -6,7 +6,7 @@
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "A43E98F90104F030EF21AB8EE77C02F6A3E54AF6C3CEC3C11537ED11D71126E8"
+      "sha256": "F86EDCA2DA15518C82DFC758BEC8050B9CA26AB737001F2D99973EA01B003F4F"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -26,7 +26,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "3A93D9D3DAA9320775ECF29A4A3B6743734B0D409AC3445BCB6E667CF49F0310"
+      "sha256": "57AB10BF83D939A8F725871115EAE8C4A3F674E3DCE8E55D06F9D646329B33B6"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -58,7 +58,7 @@
     },
     {
       "path": "docs/sysop/get-ready.html",
-      "sha256": "D1DCD6464A04CE2611ADA3761B6AAD20F0216A3EF0F9013C8F246E55C8667CA9"
+      "sha256": "FCCCBAFE2DD83E80F95480B63A2632F9447F6F27A9293EC5BE9EFA2B7F9D01F9"
     },
     {
       "path": "docs/sysop/images/sfx-about-approved.png",

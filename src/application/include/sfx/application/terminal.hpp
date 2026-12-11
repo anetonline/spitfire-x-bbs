@@ -44,6 +44,17 @@ struct TerminalInputRequest {
     bool escape_cancels{false};
 };
 
+struct GraphicsPickerOptions {
+    bool igs{};
+    bool big{};
+    bool apc{};
+};
+
+struct GraphicsHelpDocument {
+    std::string text;
+    bool missing{};
+};
+
 struct TerminalKeyRequest {
     std::string identity;
     std::string prompt;
@@ -186,11 +197,16 @@ public:
 
     virtual TerminalOutcome set_text_style(TerminalTextStyle style) = 0;
     virtual TerminalOutcome clear_screen() = 0;
+    virtual TerminalOutcome clear_screen_for_graphics_redraw() { return clear_screen(); }
     virtual bool supports_jxl() { return false; }
+    virtual std::optional<GraphicsPickerOptions> graphics_picker_options() const { return {}; }
+    virtual GraphicsHelpDocument graphics_help_document() const { return {}; }
     virtual bool offers_igs_choice() const noexcept { return false; }
     virtual void choose_igs(bool) {}
     virtual bool offers_big_choice() const noexcept { return false; }
     virtual void choose_big() {}
+    virtual bool offers_apc_choice() const noexcept { return false; }
+    virtual void choose_apc() {}
 
     virtual TerminalInputResult read_visible(const TerminalInputRequest& request) = 0;
     virtual TerminalInputResult read_secret(const TerminalInputRequest& request) = 0;

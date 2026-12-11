@@ -111,6 +111,14 @@
     "thoughts.zip": {
       "bytes": 121963,
       "sha256": "e5e59ef79866882ef76fbb32b98a5ed59d948be4365068dacad8b7915c7577ac"
+    },
+    "graphics-help.txt": {
+      "bytes": 862,
+      "sha256": "bae1ea3504c73395adc5b687971e89d41fca76e59a34e7779ef6662b5fea1f10"
+    },
+    "SFX-Stock-Graphics-Artwork.zip": {
+      "bytes": 681455,
+      "sha256": "9373595381b30178a14109eda99bf286e3b2ef04bbc62141d347dc61d27ce5cc"
     }
   }
 }

@@ -13,7 +13,7 @@
 namespace sfx::application {
 namespace {
 
-constexpr std::array<std::string_view, 45> kKeys{
+constexpr std::array<std::string_view, 49> kKeys{
     "format_version",
     "configuration_revision",
     "bbs_name",
@@ -46,6 +46,8 @@ constexpr std::array<std::string_view, 45> kKeys{
     "event_sounds",
     "legacy_message_pipe_colors",
     "finger_enabled", "finger_port",
+    "quick_logon",
+    "offer_igs", "offer_big", "offer_apc",
 };
 
 bool bounded_text(
@@ -310,7 +312,7 @@ OperationalConfigurationParseResult parse_operational_configuration(
 
     const auto version = parse_decimal<std::uint32_t>(fields["format_version"]);
     // Exact older documents receive approved defaults in memory. Mixed or
-    // incomplete versions fail closed; the next save writes canonical v14.
+    // incomplete versions fail closed; the next save writes the current format.
     const bool previous_version = version && *version == 1U;
     const bool prior_registration = version && (*version == 1U || *version == 2U);
     const bool prior_hostname = version && *version >= 1U && *version <= 3U;
@@ -324,11 +326,20 @@ OperationalConfigurationParseResult parse_operational_configuration(
     const bool prior_sounds = version && *version >= 1U && *version <= 11U;
     const bool prior_pipe_mode = version && *version >= 1U && *version <= 12U;
     const bool prior_finger = version && *version >= 1U && *version <= 13U;
+    const bool prior_quick_logon = version && *version >= 1U && *version <= 14U;
+    const bool prior_graphics_choices = version && *version >= 1U && *version <= 15U;
+    if (prior_graphics_choices &&
+        (fields.count("offer_igs") || fields.count("offer_big") || fields.count("offer_apc"))) {
+        add_error(result.validation,"document","mixed_version");return result;
+    }
     const std::size_t expected_fields = previous_version ? 12U :
         prior_registration ? 15U : prior_hostname ? 16U :
         prior_revision ? 17U : prior_limits ? 18U : prior_afk ? 21U : prior_botgate ? 22U :
         prior_login_afk ? 35U : prior_menus ? 36U : prior_footer ? 41U : prior_sounds ? 42U :
-        prior_pipe_mode ? 43U : prior_finger ? 44U : kKeys.size() + 1U;
+        prior_pipe_mode ? 43U : prior_finger ? 44U : prior_quick_logon ? 46U : prior_graphics_choices ? 47U : kKeys.size() + 1U;
+    if (prior_quick_logon && fields.count("quick_logon")) {
+        add_error(result.validation,"document","mixed_version");return result;
+    }
     if (prior_finger && (fields.count("finger_enabled") || fields.count("finger_port"))) {
         add_error(result.validation,"document","mixed_version");return result;
     }
@@ -378,7 +389,7 @@ OperationalConfigurationParseResult parse_operational_configuration(
         add_error(result.validation, "document", "invalid_scalar");
         return result;
     }
-    value.format_version = prior_finger ? kOperationalConfigurationFormatVersion : *version;
+    value.format_version = prior_graphics_choices ? kOperationalConfigurationFormatVersion : *version;
     if(!prior_sounds) {
         const auto& packed=fields["event_sounds"];std::size_t start{};
         const auto digit=[](char c)->int {return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
@@ -423,6 +434,26 @@ OperationalConfigurationParseResult parse_operational_configuration(
         const auto legacy=parse_bool(fields["legacy_message_pipe_colors"]);
         if(!legacy){add_error(result.validation,"legacy_message_pipe_colors","invalid_scalar");return result;}
         value.menus.legacy_message_pipe_colors=*legacy;
+    }
+    if (!prior_quick_logon) {
+        const auto quick_logon = parse_bool(fields["quick_logon"]);
+        if (!quick_logon) {
+            add_error(result.validation,"quick_logon","invalid_scalar");
+            return result;
+        }
+        value.menus.quick_logon = *quick_logon;
+    }
+    if (!prior_graphics_choices) {
+        const auto igs = parse_bool(fields["offer_igs"]);
+        const auto big = parse_bool(fields["offer_big"]);
+        const auto apc = parse_bool(fields["offer_apc"]);
+        if (!igs || !big || !apc) {
+            add_error(result.validation,"graphics_choices","invalid_scalar");
+            return result;
+        }
+        value.menus.offer_igs = *igs;
+        value.menus.offer_big = *big;
+        value.menus.offer_apc = *apc;
     }
     if (!prior_login_afk) {
         const auto seconds=parse_decimal<std::uint16_t>(fields["login_afk_seconds"]);
@@ -564,6 +595,10 @@ std::string serialize_operational_configuration(
     output += "menu_selected_background="+std::to_string(configuration.menus.selected_background)+"\n";
     output += configuration.menus.compact_footer ? "menu_footer=sfx_new\n" : "menu_footer=sf_original\n";
     output += configuration.menus.legacy_message_pipe_colors ? "legacy_message_pipe_colors=true\n" : "legacy_message_pipe_colors=false\n";
+    output += configuration.menus.quick_logon ? "quick_logon=true\n" : "quick_logon=false\n";
+    output += configuration.menus.offer_igs ? "offer_igs=true\n" : "offer_igs=false\n";
+    output += configuration.menus.offer_big ? "offer_big=true\n" : "offer_big=false\n";
+    output += configuration.menus.offer_apc ? "offer_apc=true\n" : "offer_apc=false\n";
     output += "event_sounds=";
     for(std::size_t i=0;i<kSoundEventCount;++i) {
         if(i)output+=',';

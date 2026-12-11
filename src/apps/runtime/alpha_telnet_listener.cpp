@@ -1,4 +1,5 @@
 #include "netmail_center.hpp"
+#include "sfx/application/graphics_options.hpp"
 #include "sfx/platform/win32/portable_file_bindings.hpp"
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -362,7 +363,7 @@ public:
     make_phase3a_configuration(
         const application::OperationalConfiguration& candidate) {
         return make_caller_configuration(storage, candidate, sysop_display_name(),
-            SFX_PRODUCT_RUNTIME_VERSION);
+            SFX_PRODUCT_RUNTIME_VERSION, true);
     }
 
     struct Connection;
@@ -992,7 +993,8 @@ public:
               // Capture current authoritative identity for each new caller;
               // a System Sysop reassignment is not a SFX.conf change.
               configuration_snapshot(service.make_phase3a_configuration(service.configuration)),
-              time_context(service.time_context), durable(service.durable), alpha_displays(service.database_path.parent_path().parent_path()),
+              time_context(service.time_context), durable(service.durable),
+              alpha_displays(service.database_path.parent_path().parent_path(), /*legacy_jxl=*/false),
               revocation_checkpoint(service.revocations.checkpoint()),
               login_afk_seconds(service.configuration.login_afk_seconds),
               hostname_subscription(subscribe_alpha_hostname(service.hostname_lifetime,
@@ -1315,11 +1317,24 @@ public:
             (void)ending.present_display({"caller.sfasleep",&program,{false,24}});
         }
 
+        struct ApcArtwork {
+            std::string bytes;
+        };
         struct SessionArtwork {
             std::string name;
-            std::variant<IgsArtwork,BigArtwork> artwork;
+            std::variant<IgsArtwork,BigArtwork,ApcArtwork> artwork;
             std::optional<std::int64_t> modified;
         };
+
+        application::GraphicsPickerOptions graphics_picker_options() {
+            std::lock_guard<std::mutex> lock(owner.state_mutex);
+            const auto& menus = owner.configuration.menus;
+            return {menus.offer_igs,menus.offer_big,menus.offer_apc};
+        }
+
+        application::GraphicsHelpDocument graphics_help_document() const {
+            return read_graphics_help(igs_display_root());
+        }
 
         std::filesystem::path igs_display_root() const {
             return owner.database_path.parent_path().parent_path()/"Display";
@@ -1348,14 +1363,51 @@ public:
             return {};
         }
 
+        std::filesystem::path jxl_cache_root() const {
+            return igs_display_root().parent_path()/"Work";
+        }
+
+        template<class Visit>
+        std::optional<bool> visit_apc_artwork(application::ITrustedDisplayAssetReader& reader,
+            const std::string& name,std::optional<unsigned> bulletin_number,const Visit& visit,bool prepare) {
+            using namespace application;
+            auto leaf=name;
+            leaf.replace(leaf.size()-3,3,".JXL");
+            auto image=reader.read_asset(leaf,maximum_jxl_source_bytes);
+            if(image.code==TrustedDisplayAssetReadCode::available && valid_jxl_display(image.bytes))
+                if(const auto shown=visit(SessionArtwork{leaf,ApcArtwork{std::move(image.bytes)},image.modified_utc_100ns}))
+                    return shown;
+            if (!igs_stream->apc_preferred())return {};
+            leaf.replace(leaf.size()-4,4,".PNG");
+            image=reader.read_asset(leaf,maximum_apc_png_bytes);
+            if(image.code==TrustedDisplayAssetReadCode::available) {
+                auto encoded=fit_png_for_apc(image.bytes,jxl_cache_root());
+                if(!encoded.empty())
+                    if(const auto shown=visit(SessionArtwork{leaf,ApcArtwork{std::move(encoded)},image.modified_utc_100ns}))
+                        return shown;
+            }
+            if(bulletin_number && igs_stream->apc_preferred()) {
+                const auto jxl_configuration=igs_display_root().parent_path()/"Config"/"jxl.ini";
+                if(auto jpeg=read_apc_bulletin_jpeg(reader,*bulletin_number,jxl_cache_root(),jxl_configuration,prepare)) {
+                    ApcArtwork art;
+                    if(prepare)art.bytes=std::move(jpeg->program.operations.front().bytes);
+                    leaf.replace(leaf.size()-4,4,".JPG");
+                    return visit(SessionArtwork{std::move(leaf),std::move(art),jpeg->modified});
+                }
+            }
+            return {};
+        }
+
         template<class Visit>
         std::optional<bool> visit_artwork(application::ITrustedDisplayAssetReader& reader,
-            const std::string& name,const Visit& visit) {
+            const std::string& name,const Visit& visit,std::optional<unsigned> bulletin_number={},bool prepare=true) {
+            if(igs_stream->apc_preferred())
+                if(const auto shown=visit_apc_artwork(reader,name,bulletin_number,visit,prepare))return shown;
             if(igs_stream->big_preferred()) {
                 if(const auto big=read_artwork(reader,name,true))
                     if(const auto shown=visit(*big))return shown;
             }
-            if(igs_stream->artwork_preferred()) {
+            if(igs_stream->artwork_preferred() && (bulletin_number || !igs_stream->apc_selected())) {
                 if(const auto igs=read_artwork(reader,name,false))return visit(*igs);
             }
             return {};
@@ -1363,22 +1415,26 @@ public:
 
         template<class Visit>
         std::optional<bool> visit_display_artwork(application::ITrustedDisplayAssetReader& reader,
-            const application::TrustedDisplaySelectionRequest& selection,const Visit& visit) {
+            const application::TrustedDisplaySelectionRequest& selection,const Visit& visit,bool prepare=true) {
             using namespace application;
             if (!igs_stream || !igs_stream->artwork_preferred())return {};
             const auto names=trusted_igs_display_names(selection);
             if (names.generic.empty())return {};
+            const auto bulletin=selection.identity==TrustedDisplayIdentity::bulletin_page ?
+                std::optional<unsigned>{selection.bulletin_number} : std::nullopt;
             if(!names.exact.empty()) {
-                if(const auto shown=visit_artwork(reader,names.exact,visit))return shown;
+                if(const auto shown=visit_artwork(reader,names.exact,visit,bulletin,prepare))return shown;
                 TrustedDisplaySelector selector(reader);
                 const auto existing=selector.select(selection);
                 if(existing.available() && existing.program->exact_security_match)return {};
             }
-            return visit_artwork(reader,names.generic,visit);
+            return visit_artwork(reader,names.generic,visit,bulletin,prepare);
         }
 
         std::optional<bool> show_artwork(const SessionArtwork& selected,
             const std::vector<std::string>& footer,std::optional<unsigned> igs_effect={}) {
+            if(const auto* image=std::get_if<ApcArtwork>(&selected.artwork))
+                return igs_stream->screen_apc(image->bytes,footer,selected.name);
             if(const auto* big=std::get_if<BigArtwork>(&selected.artwork))
                 return igs_stream->screen(*big,footer,selected.name);
             return igs_stream->screen(std::get<IgsArtwork>(selected.artwork),footer,selected.name,igs_effect);
@@ -1391,7 +1447,7 @@ public:
             const auto reader=open_native_display_reader(igs_display_root());
             if(!reader)return {};
             return visit_display_artwork(*reader,selection,[&](const SessionArtwork& selected){
-                if(std::holds_alternative<BigArtwork>(selected.artwork))return show_artwork(selected,footer);
+                if(!std::holds_alternative<IgsArtwork>(selected.artwork))return show_artwork(selected,footer);
                 const auto cue=reader->read_asset(selected.name.substr(0,selected.name.size()-3)+".SND",64);
                 std::optional<unsigned> effect;
                 if (cue.code==TrustedDisplayAssetReadCode::available) {
@@ -1473,7 +1529,13 @@ public:
                 return action!=CallerInactivity::Action::warn || warn();
             };
             MenuModalStream modal_stream(stream,modal_tick,[&]{inactivity.keyboard(GetTickCount64());dismiss_notifications();});
-            StreamCallerTerminal terminal(modal_stream,{SecretInputEchoMode::masked,7,11,&caller_text_color});
+            StreamCallerTerminalOptions menu_terminal_options{
+                SecretInputEchoMode::masked,7,11,&caller_text_color};
+            menu_terminal_options.igs_choice=[&](bool requested){igs_stream->choose(requested);};
+            menu_terminal_options.big_choice=[&]{igs_stream->choose_big();};
+            menu_terminal_options.apc_choice=[&](bool supported){igs_stream->choose_apc(supported);};
+            menu_terminal_options.graphics_help=[&]{return graphics_help_document();};
+            StreamCallerTerminal terminal(modal_stream,std::move(menu_terminal_options));
             const auto message_actor=[&]() -> std::optional<MessageActor> {
                 if(!refresh())return {};
                 const auto account=owner.storage.find_account_by_id(ready->account_id);const auto policy=owner.storage.security_policy();
@@ -1757,7 +1819,7 @@ public:
                 if(reader)visit_display_artwork(*reader,request,[&](const SessionArtwork& selected){
                     info=IgsDisplayInfo{selected.modified};
                     return true;
-                });
+                },false);
                 return info;
             };
             ports.show_igs_page=[&](const auto& request,bool acknowledge)->std::optional<bool>{
@@ -1770,6 +1832,14 @@ public:
                 return platform::win32::open_vault_directory(vault_root, route);
             };
             ports.vault_supports_jxl=[&]{return terminal.supports_jxl();};
+            ports.vault_apc_selected=[&]{return igs_stream->apc_selected();};
+            ports.vault_apc=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+                if(!igs_stream->apc_preferred() || !refresh())return {};
+                const auto png=file.size()>4 && _stricmp(std::string(file.substr(file.size()-4)).c_str(),".png")==0;
+                if(!png)return igs_stream->screen_apc(bytes,{std::string(footer)},file);
+                const auto encoded=fit_png_for_apc(bytes,jxl_cache_root());
+                return igs_stream->screen_apc(encoded,{std::string(footer)},file);
+            };
             ports.vault_display=[&](const TerminalDisplayPresentationRequest& request) {
                 return terminal.present_display(request);
             };
@@ -1789,22 +1859,31 @@ public:
                 }
                 return igs_stream->screen(*art,{std::string(footer)},file,true);
             };
+            ports.vault_direct_graphics=[&](std::string_view file,std::string_view bytes,
+                std::string_view footer)->std::optional<bool> {
+                if(!igs_stream || !refresh())return {};
+                const auto extension=std::string(file.substr(file.find_last_of('.')));
+                const std::vector<std::string> rows{std::string(footer)};
+                if(_stricmp(extension.c_str(),".ig")==0) {
+                    const auto art=igs_visual_commands(bytes);
+                    return art?igs_stream->screen(*art,rows,file,{},true):std::nullopt;
+                }
+                if(_stricmp(extension.c_str(),".big")==0) {
+                    const auto art=big_visual_commands(bytes);
+                    return art?igs_stream->screen(*art,rows,file,true,true):std::nullopt;
+                }
+                if(!terminal.supports_jxl())return {};
+                if(_stricmp(extension.c_str(),".png")==0) {
+                    const auto encoded=fit_png_for_apc(bytes,jxl_cache_root());
+                    return igs_stream->screen_apc(encoded,rows,file,true);
+                }
+                return igs_stream->screen_apc(bytes,rows,file,true);
+            };
             ports.login_thoughts_file=[&]() -> std::string {
                 const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
                 if (!reader) return {};
                 auto asset=reader->read_asset("thoughts.bbs",kMaximumTrustedDisplaySourceBytes);
                 return asset.code == TrustedDisplayAssetReadCode::available ? std::move(asset.bytes) : std::string{};
-            };
-            ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
-                const auto reader=open_native_display_reader(owner.database_path.parent_path().parent_path()/"Display");
-                return reader ? read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
-            };
-            ports.supports_sixel=[&]{return terminal.supports_sixel();};
-            ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
-                const auto board = owner.database_path.parent_path().parent_path();
-                const auto reader=open_native_display_reader(board/"Display");
-                return reader ? read_bulletin_jxl(*reader,number,terminal,columns,rows,
-                    ports.jxl_cache_directory,ports.jxl_configuration) : std::nullopt;
             };
             ports.display=[&](const TerminalDisplayProgram& program) {
                 const auto height=static_cast<std::uint16_t>(std::clamp<unsigned>(state->snapshot().terminal_rows-1U,10,24));
@@ -1852,18 +1931,16 @@ public:
                 if(action>=MenuAction::message_change && action<=MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
                 if(action>=MenuAction::qwk_download && action<=MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
                 if(action==MenuAction::graphics) {
-                    const auto selected=igs_stream->big_selected()?"BIG":
+                    const auto selected=igs_stream->apc_selected()?"APC":
+                        igs_stream->big_selected()?"BIG":igs_stream->preferred()?"IGS":
                         ready->graphics==GraphicsMode::ascii?"ASCII":"ANSI";
-                    const auto choice=terminal.read_key({"menu.graphics",
-                        "\r\nSelected for this call: "+std::string(selected)+
-                        "\r\n[A] ANSI  [B] ASCII  [D] BIG  [Q] Back\r\nGraphics: ",
-                        {'A','a','B','b','D','d','Q','q'},'Q'});
-                    if(!choice.has_key())return std::nullopt;
-                    const auto key=*choice.key;
-                    if (key=='Q' || key=='q')return std::string{};
-                    if(key=='D' || key=='d')igs_stream->choose_big();
-                    else igs_stream->choose(false);
-                    ready->graphics=key=='B' || key=='b'?GraphicsMode::ascii:GraphicsMode::ansi;
+                    const auto picker = make_graphics_picker(graphics_picker_options(),selected);
+                    const auto choice = read_graphics_options(terminal,picker.request);
+                    if (!valid_terminal_key_result(picker.request,choice) || !choice.has_key())return std::nullopt;
+                    if (*choice.key=='Q' || *choice.key=='q')return std::string{};
+                    const auto mode = picker.selected(*choice.key);
+                    if (apply_graphics_choice(terminal,mode)!=TerminalOutcome::completed)return std::nullopt;
+                    ready->graphics=mode==CallerGraphicsChoice::ascii?GraphicsMode::ascii:GraphicsMode::ansi;
                     return std::string{};
                 }
                 if(action==MenuAction::other_boards) {
@@ -2006,7 +2083,7 @@ public:
             };
             ports.safe_boundary=[&](std::string_view){return true;};
 #include "alpha_caller_doors.inc"
-            return run_menu_session(ports,MenuId::main,true);
+            return run_menu_session(ports,MenuId::main,!ready->quick_logon);
         }
 
         void serve() {
@@ -2044,7 +2121,10 @@ public:
                 else static_cast<AlphaTelnetStream&>(stream).enable_menu_polling();
                 igs_stream=std::make_unique<IgsRuntimeStream>(stream);
                 alpha_displays.preferred_igs=[&]{return igs_stream->artwork_preferred();};
-                alpha_displays.preferred_page_budget=[&]{return igs_stream->big_preferred()?big_welcome_budget:32768U;};
+                alpha_displays.preferred_page_budget=[&]{
+                    return igs_stream->apc_preferred()?application::maximum_jxl_source_bytes:
+                        igs_stream->big_preferred()?big_welcome_budget:32768U;
+                };
                 alpha_displays.show_igs_page=[&](const auto& request,bool acknowledge) {
                     return show_igs(request,acknowledge?std::vector<std::string>{"Press <ENTER> to continue."}:
                         std::vector<std::string>{});
@@ -2084,6 +2164,9 @@ public:
                 terminal_options.effective_style=&login_text_style;
                 terminal_options.igs_choice=[&](bool requested){igs_stream->choose(requested);};
                 terminal_options.big_choice=[&]{igs_stream->choose_big();};
+                terminal_options.apc_choice=[&](bool supported){igs_stream->choose_apc(supported);};
+                terminal_options.graphics_picker=[&]{return graphics_picker_options();};
+                terminal_options.graphics_help=[&]{return graphics_help_document();};
                 {
                     std::lock_guard<std::mutex> lock(owner.state_mutex);
                     terminal_options.text_color=owner.configuration.menus.text_color;

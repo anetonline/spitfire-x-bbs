@@ -22,6 +22,7 @@ import uuid
 LAYOUT_SCHEMA = 'linux-lowercase-v1'
 LAYOUT_MARKER = 'config/linux-layout.v1'
 STOCK_DISPLAY_CONFIGS = {'config/ansi-speed.ini', 'config/jxl.ini', 'config/door-catalog.json'}
+OPTIONAL_DISPLAY_FILES = {'display/graphics-help.txt', 'display/sfx-stock-graphics-artwork.zip'}
 LAYOUT_BYTES = b'SFX-LINUX-LAYOUT-1\nlinux-lowercase-v1\n'
 OWNED_ROOTS = {'bin', 'web', 'docs', 'display', 'doors', 'botgate', 'config', 'data',
                'files', 'ftn', 'logs', 'backup', 'work', 'node', 'management', 'games', 'service'}
@@ -576,7 +577,7 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
                                  new=row['sha256'], mode=0o700))
                 print('Updating the stock SFX Guess executable. Scores and settings are preserved.')
             continue
-        seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS or row['path'] == 'display/thoughts.zip'
+        seed_when_missing = row['path'] in STOCK_DISPLAY_CONFIGS | OPTIONAL_DISPLAY_FILES or row['path'] == 'display/thoughts.zip'
         if manifest['platform'] == 'freebsd-amd64' and row['path'] in (
                 'doors/newswire-x-rss/newswire-x-rss',
                 'doors/newswire-x-rss/config/newsfeeds.json', 'doors/newswire-x-rss/config/cacert.pem'):
@@ -584,6 +585,14 @@ def build_plan(package, root, manifest, manifest_file, upgrade):
         if upgrade and row['policy'] == 'fresh' and row['path'] not in refresh_menus and not seed_when_missing:
             continue
         target = root / rel
+        if upgrade and row['path'] in OPTIONAL_DISPLAY_FILES and (
+                target.parent.exists() or target.parent.is_symlink()):
+            checked_path(target.parent, directory=True)
+            existing = next((item for item in target.parent.iterdir()
+                             if item.name.casefold() == target.name.casefold()), None)
+            if existing is not None:
+                checked_path(existing)
+                continue
         checked_target(root, rel)
         if seed_when_missing and target.exists():
             continue

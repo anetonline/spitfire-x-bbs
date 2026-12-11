@@ -1,5 +1,7 @@
 #include "sfx/application/phase3a_workflow.hpp"
+#include "sfx/application/graphics_options.hpp"
 #include "sfx/application/admission_notices.hpp"
+#include "sfx/application/menu.hpp"
 
 #include <cctype>
 #include <algorithm>
@@ -13,6 +15,55 @@ namespace {
 
 constexpr std::size_t kRequiredFirstNameMaximum = kAccountNameMaximum - 2U;
 struct WorkflowSecretGuard{std::string& value;~WorkflowSecretGuard(){explicitly_erase_terminal_secret(value);}};
+
+TerminalKeyResult quick_logon_choice(ICallerTerminal& terminal, GraphicsMode graphics,
+    const MenuOperationalConfiguration& menus) {
+    constexpr std::string_view prompt = "Quick Logon: skip straight to the main menu? ";
+    TerminalKeyRequest request{"caller.quick_logon", std::string(prompt) + "[y/N] ", {'Y', 'N'}, 'N'};
+    if (graphics != GraphicsMode::ansi || !menus.lightbars_enabled)
+        return terminal.read_key(request);
+
+    request.prompt_visible = true;
+    request.navigation_keys = true;
+    bool selected_yes = false;
+    bool initial = true;
+    bool redraw = true;
+    for (;;) {
+        if (redraw) {
+            using Kind = TerminalDisplayOperationKind;
+            TerminalDisplayProgram display;
+            const auto add = [&](Kind kind, std::string bytes) {
+                display.output_byte_count += bytes.size();
+                display.operations.push_back({kind, std::move(bytes)});
+            };
+            const auto normal = menu_text_sgr(menus.text_color);
+            const auto selected = menu_text_sgr(menus.selected_foreground, menus.selected_background);
+            if (initial) {
+                add(Kind::ansi_sequence, normal);
+                add(Kind::cp437_text, std::string(prompt));
+                add(Kind::ansi_sequence, "\x1b[s");
+                initial = false;
+            } else {
+                add(Kind::ansi_sequence, "\x1b[u");
+            }
+            add(Kind::ansi_sequence, selected_yes ? normal : selected);
+            add(Kind::cp437_text, selected_yes ? "No " : "[No] ");
+            add(Kind::ansi_sequence, selected_yes ? selected : normal);
+            add(Kind::cp437_text, selected_yes ? "[Yes]" : "Yes");
+            add(Kind::ansi_sequence, menu_text_sgr(menus.input_color));
+            add(Kind::cp437_text, " ");
+            const auto outcome = terminal.present_display({"caller.quick_logon", &display});
+            if (outcome != TerminalOutcome::completed) return {outcome, {}};
+        }
+        request.default_key = selected_yes ? 'Y' : 'N';
+        const auto response = terminal.read_key(request);
+        if (response.navigation == TerminalNavigationKey::none) return response;
+        const bool next_yes = response.navigation == TerminalNavigationKey::right ||
+            (response.navigation != TerminalNavigationKey::left && selected_yes);
+        redraw = next_yes != selected_yes;
+        selected_yes = next_yes;
+    }
+}
 
 bool valid_local_timestamp(const std::string& value) noexcept {
     if (value.empty() || value.size() > 64U) return false;
@@ -560,7 +611,7 @@ private:
             identity.version_label +
             "\nIn memory of Mike Woltz and Spitfire BBS"
             "\nCopyright (C) 2026 Spitfire-X BBS Project\n\n";
-        const TrustedDisplaySelectionResult selected = dependencies_.displays.select(
+        auto selected = dependencies_.displays.select(
             {TrustedDisplayIdentity::sfprelog, GraphicsMode::ascii,
                 std::nullopt, display_context()});
         const bool valid_custom = selected.available() &&
@@ -568,9 +619,9 @@ private:
             selected.program->identity == TrustedDisplayIdentity::sfprelog &&
             selected.program->graphics == GraphicsMode::ascii &&
             valid_rendered_trusted_display_program(*selected.program);
+        auto& prelog = selected.program;
         if (valid_custom) {
-            auto prelog=*selected.program;
-            auto& program=prelog.terminal_program;
+            auto& program=prelog->terminal_program;
             // Keep authored content, but own the boundary: exactly one empty
             // row before the always-present hardcoded system message.
             while(!program.operations.empty()) {
@@ -587,38 +638,60 @@ private:
             }
             for(unsigned n=0;n<2;++n) program.operations.push_back({TerminalDisplayOperationKind::logical_newline,{}});
             program.output_byte_count+=4;
-            if (valid_rendered_trusted_display_program(prelog)) {
-              if (const auto stop = present_display_program(
-                    "prelogin.sfprelog", prelog);
-                stop.has_value()) {
-                return stop;
-              }
+            if (!valid_rendered_trusted_display_program(*prelog)) prelog.reset();
+        } else {
+            prelog.reset();
+        }
+        auto& terminal = dependencies_.terminal;
+        const auto show_prelogin = [&] {
+            if (prelog) {
+                const auto outcome = terminal.present_display({"prelogin.sfprelog", &prelog->terminal_program});
+                if (outcome != TerminalOutcome::completed) return outcome;
             }
+            return protocol_authentication_ ? TerminalOutcome::completed :
+                terminal.present({"prelogin.builtin", built_in});
+        };
+        if (const auto outcome = show_prelogin(); outcome != TerminalOutcome::completed)
+            return code_for_terminal(outcome);
+        const auto redraw_prelogin = [&] {
+            const auto outcome = terminal.clear_screen_for_graphics_redraw();
+            return outcome == TerminalOutcome::completed ? show_prelogin() : outcome;
+        };
+        if (const auto options = terminal.graphics_picker_options()) {
+            const auto picker = make_graphics_picker(*options);
+            const auto choice = read_graphics_options(terminal,picker.request,redraw_prelogin);
+            if (!valid_terminal_key_result(picker.request,choice) || !choice.has_key())
+                return code_for_terminal(choice.outcome);
+            const auto selected_mode = picker.selected(*choice.key);
+            const auto styled = apply_graphics_choice(terminal,selected_mode);
+            if (styled!=TerminalOutcome::completed) return code_for_terminal(styled);
+            graphics_ = selected_mode==CallerGraphicsChoice::ascii ? GraphicsMode::ascii : GraphicsMode::ansi;
+        } else {
+            const bool offer_igs = dependencies_.terminal.offers_igs_choice();
+            const bool offer_big = dependencies_.terminal.offers_big_choice();
+            const bool offer_apc = dependencies_.terminal.offers_apc_choice();
+            const TerminalKeyRequest request = offer_apc ? TerminalKeyRequest{"prelogin.graphics",
+                graphics_options_prompt, {'1','2','3','4','?'},'1'} : offer_big ? TerminalKeyRequest{"prelogin.graphics",
+                "Do you want [1] ANSI, [2] ASCII, [3] BIG Graphics?\n\nYour choice [1/2/3] (Enter = ANSI) > ",
+                {'1','2','3'},'1'} : offer_igs ? TerminalKeyRequest{"prelogin.graphics",
+                "Do you want [A] ANSI, [B] ASCII or [C] IGS Graphics?\n\nYour choice [A/B/C] (Enter = ANSI) > ",
+                {'A','a','B','b','C','c','Y','y','N','n'},'A'} : TerminalKeyRequest{"prelogin.graphics",
+                "Do you want ANSI COLOR GRAPHICS? [Y/n] ",
+                {'Y', 'y', 'N', 'n'}, 'Y'};
+            const TerminalKeyResult graphics = offer_apc ? read_graphics_options(terminal, request, redraw_prelogin) :
+                terminal.read_key(request);
+            if (!valid_terminal_key_result(request, graphics) || !graphics.has_key())
+                return code_for_terminal(graphics.outcome);
+            const char key = *graphics.key;
+            dependencies_.terminal.choose_igs(!offer_big && offer_igs && (key == 'C' || key == 'c'));
+            if (offer_big && key == '3') dependencies_.terminal.choose_big();
+            const bool ascii = (offer_big || offer_apc) ? key == '2' : key == 'N' || key == 'n' || key == 'B' || key == 'b';
+            graphics_ = ascii ? GraphicsMode::ascii : GraphicsMode::ansi;
+            const auto styled = dependencies_.terminal.set_text_style(graphics_ == GraphicsMode::ansi
+                ? TerminalTextStyle::ogsf_ansi : TerminalTextStyle::plain);
+            if (styled != TerminalOutcome::completed) return code_for_terminal(styled);
+            if (offer_apc && key == '4') dependencies_.terminal.choose_apc();
         }
-        if (const auto stop = present("prelogin.builtin", built_in);
-            stop.has_value()) {
-            return stop;
-        }
-        const bool offer_igs = dependencies_.terminal.offers_igs_choice();
-        const bool offer_big = dependencies_.terminal.offers_big_choice();
-        const TerminalKeyRequest request = offer_big ? TerminalKeyRequest{"prelogin.graphics",
-            "Do you want [1] ANSI, [2] ASCII, [3] BIG Graphics?\n\nYour choice [1/2/3] (Enter = ANSI) > ",
-            {'1','2','3'},'1'} : offer_igs ? TerminalKeyRequest{"prelogin.graphics",
-            "Do you want [A] ANSI, [B] ASCII or [C] IGS Graphics?\n\nYour choice [A/B/C] (Enter = ANSI) > ",
-            {'A','a','B','b','C','c','Y','y','N','n'},'A'} : TerminalKeyRequest{"prelogin.graphics",
-            "Do you want ANSI COLOR GRAPHICS? [Y/n] ",
-            {'Y', 'y', 'N', 'n'}, 'Y'};
-        const TerminalKeyResult graphics = dependencies_.terminal.read_key(request);
-        if (!valid_terminal_key_result(request, graphics) || !graphics.has_key())
-            return code_for_terminal(graphics.outcome);
-        const char key = *graphics.key;
-        dependencies_.terminal.choose_igs(!offer_big && offer_igs && (key == 'C' || key == 'c'));
-        if (offer_big && key == '3') dependencies_.terminal.choose_big();
-        const bool ascii = offer_big ? key == '2' : key == 'N' || key == 'n' || key == 'B' || key == 'b';
-        graphics_ = ascii ? GraphicsMode::ascii : GraphicsMode::ansi;
-        const auto styled = dependencies_.terminal.set_text_style(graphics_ == GraphicsMode::ansi
-            ? TerminalTextStyle::ogsf_ansi : TerminalTextStyle::plain);
-        if (styled != TerminalOutcome::completed) return code_for_terminal(styled);
         const auto identification=shaded_block_heading("Identification required", graphics_);
         const auto heading=dependencies_.terminal.present_display({"prelogin.identification",&identification});
         if(heading!=TerminalOutcome::completed) return code_for_terminal(heading);
@@ -1476,25 +1549,27 @@ private:
                 ? finish_after_generic(*stop)
                 : finish(*stop);
         }
-        if (const auto stop = present(
-                "caller.continue.prompt", "Press <ENTER> to continue.");
-            stop.has_value()) {
-            return finish(*stop);
+        bool quick_logon = false;
+        const auto& quick_menu = configuration_.quick_logon_menu();
+        if (quick_menu && pre_commit_statistics.last_successful_login_utc_seconds) {
+            const auto choice = quick_logon_choice(dependencies_.terminal, graphics_, *quick_menu);
+            if (!choice.has_key()) return finish(code_for_terminal(choice.outcome));
+            quick_logon = choice.key == 'Y';
+        } else {
+            if (const auto stop = present(
+                    "caller.continue.prompt", "Press <ENTER> to continue.");
+                stop.has_value()) return finish(*stop);
+            const auto paused = dependencies_.terminal.pause({"caller.continue"});
+            if (paused != TerminalOutcome::completed) return finish(code_for_terminal(paused));
         }
-        const TerminalOutcome paused = dependencies_.terminal.pause(
-            {"caller.continue"});
-        if (paused != TerminalOutcome::completed) {
-            return finish(code_for_terminal(paused));
+        if (!quick_logon) {
+            if (const auto stop = present_optional_display(
+                    TrustedDisplayIdentity::welcome1, graphics_, "caller.welcomes");
+                stop.has_value()) return finish(*stop);
+            if (const auto stop = present_optional_display(
+                    TrustedDisplayIdentity::all, graphics_, "caller.all",std::nullopt,&account);
+                stop.has_value()) return finish(*stop);
         }
-
-        // Numbered welcomes are post-authentication screens, after the caller
-        // has read and acknowledged the greeting/statistics, before the menu.
-        if (const auto stop = present_optional_display(
-                TrustedDisplayIdentity::welcome1, graphics_, "caller.welcomes");
-            stop.has_value()) return finish(*stop);
-        if (const auto stop = present_optional_display(
-                TrustedDisplayIdentity::all, graphics_, "caller.all",std::nullopt,&account);
-            stop.has_value()) return finish(*stop);
 
         AuthenticatedCallerReady ready;
         ready.account_id = account.account_id;
@@ -1505,6 +1580,7 @@ private:
         ready.graphics = graphics_;
         ready.display_name = *account.display_name;
         ready.previous_login_utc=pre_commit_statistics.last_successful_login_utc_seconds;
+        ready.quick_logon=quick_logon;
         ready.durable_cleanup = std::move(durable_cleanup_);
         ready.admission_lease.emplace(std::move(*lease_owner_));
         lease_owner_.reset();

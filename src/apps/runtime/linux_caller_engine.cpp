@@ -1,6 +1,7 @@
 #include "netmail_center.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
 #include "linux_caller_engine.hpp"
+#include "sfx/application/graphics_options.hpp"
 #include "sfx/platform/linux/trusted_display_asset_reader.hpp"
 #include "linux_hostname_lookup.hpp"
 #include "../product_version.h"
@@ -283,7 +284,7 @@ public:
             const auto sysop=database().find_account_by_id(*first.value->staged_sysop_account_id);
             if(!sysop||!sysop.value||!sysop.value->display_name)throw std::runtime_error("sysop_name_unavailable");
             sysop_name=*sysop.value->display_name;
-            caller_config=make_caller_configuration(database(),config,sysop_name,SFX_PRODUCT_RUNTIME_VERSION);if(!caller_config)throw std::runtime_error("caller_policy_unpublished");
+            caller_config=make_caller_configuration(database(),config,sysop_name,SFX_PRODUCT_RUNTIME_VERSION,true);if(!caller_config)throw std::runtime_error("caller_policy_unpublished");
             const auto chat_configuration=database().chat_configuration({true,{}});
             if(!chat_configuration||!chat_configuration.value||!chat.configure(*chat_configuration.value))throw std::runtime_error("chat_configuration_unavailable");
             const auto owner=std::to_wstring(geteuid());
@@ -396,7 +397,7 @@ public:
             const auto source=assignment->snapshot().source_ip;
             core::Session session("linux-"+std::to_string(assignment->identity().generation),*core::NodeNumber::create(assignment->identity().node),
                 {ssh?core::TransportKind::ssh:core::TransportKind::telnet,source,{},""});
-            AlphaTrustedDisplays displays(root);
+            AlphaTrustedDisplays displays(root, /*legacy_jxl=*/false);
             UnixIgsDisplays igs(root/"display",[&](app::AttentionKind kind,const auto& file,std::string reason,std::uint64_t revision){
                 journal->problem(kind,file,std::move(reason),revision);
             });
@@ -406,6 +407,10 @@ public:
             const auto policy_snapshot=std::atomic_load(&caller_config);if(!policy_snapshot)throw std::runtime_error("caller_policy_unavailable");
             LinuxCallerSessionPorts ports{dependencies,*policy_snapshot,session,{source,caller->log_context.correlation_id,{}},assignment->cancellation,
                 assignment->stopping,caller->settings->ssh,{},config.login_afk_seconds,{},{},{},{},{},{},{}};
+            ports.terminal_options.graphics_picker=[this]{return graphics_picker_options();};
+            ports.terminal_options.graphics_help=[this]{return read_graphics_help(root/"display");};
+            ports.terminal_options.text_color=config.menus.text_color;
+            ports.terminal_options.input_color=config.menus.input_color;
             ports.authorize_ready=[&](const auto& ready){
                 const bool sysop=ready.security_level>=policy_snapshot->security_policy().sysop_security_threshold;
                 if(!registry->publish(assignment->identity(),ready.account_id,ready.durable_session_id,sysop))return false;
@@ -442,6 +447,12 @@ public:
         if(!clean){std::lock_guard<std::mutex> lock(failed_mutex);failed_callers.push_back(std::move(caller));}
         return registry->forget(assignment->identity(),clean)&&clean;
     }
+    app::GraphicsPickerOptions graphics_picker_options() const {
+        const auto active=std::atomic_load(&live_settings);
+        const auto& menus=active->configuration.menus;
+        return {menus.offer_igs,menus.offer_big,menus.offer_apc};
+    }
+
     bool menus(Caller& caller,app::AuthenticatedCallerReady& ready,app::IInteractiveSessionByteStream& stream,
         bool ssh,[[maybe_unused]] int socket,AlphaTrustedDisplays& displays,UnixIgsDisplays& igs){
         auto config=caller.settings->configuration;const auto& local=caller.settings->local;const auto& zone=caller.settings->zone;
@@ -449,7 +460,13 @@ public:
         caller.log_context.account_id=ready.account_id;caller.log_context.caller=ready.display_name;caller.log_context.durable_session_id=ready.durable_session_id;
         caller.log(app::OperationalKind::authenticated); // The journal emits the typed login sound once.
         MenuModalStream guarded(igs.stream(),[&]{return caller.tick();},[&]{caller.keyboard();});
-        app::StreamCallerTerminal terminal(guarded,{app::SecretInputEchoMode::masked,config.menus.text_color,config.menus.input_color,&caller.caller_color});
+        app::StreamCallerTerminalOptions terminal_options{
+            app::SecretInputEchoMode::masked,config.menus.text_color,config.menus.input_color,&caller.caller_color};
+        terminal_options.igs_choice=[&](bool requested){igs.stream().choose(requested);};
+        terminal_options.big_choice=[&]{igs.stream().choose_big();};
+        terminal_options.apc_choice=[&](bool supported){igs.stream().choose_apc(supported);};
+        terminal_options.graphics_help=[this]{return read_graphics_help(root/"display");};
+        app::StreamCallerTerminal terminal(guarded,std::move(terminal_options));
         (void)terminal.set_text_style(ready.graphics==app::GraphicsMode::ansi?app::TerminalTextStyle::ogsf_ansi:app::TerminalTextStyle::plain);
         const auto message_actor=[&]() -> std::optional<app::MessageActor>{
             if(!caller.tick()||!caller.refresh_access())return {};
@@ -593,6 +610,15 @@ public:
             if(!caller.tick())return false;
             return igs.present_igs_page(request,terminal,acknowledge);
         };
+        ports.vault_apc_selected=[&]{return igs.stream().apc_selected();};
+        ports.vault_apc=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+            if(!caller.tick())return false;
+            return igs.vault_apc(file,bytes,footer);
+        };
+        ports.vault_direct_graphics=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
+            if(!caller.tick())return false;
+            return igs.vault_direct(file,bytes,footer,terminal);
+        };
         ports.vault_igs=[&](std::string_view file,std::string_view bytes,std::string_view footer)->std::optional<bool>{
             if(!caller.tick())return false;
             return igs.vault_igs(file,bytes,footer);
@@ -615,16 +641,6 @@ public:
             if (!reader) return {};
             auto asset=reader->read_asset("thoughts.bbs",app::kMaximumTrustedDisplaySourceBytes);
             return asset.code == app::TrustedDisplayAssetReadCode::available ? std::move(asset.bytes) : std::string{};
-        };
-        ports.bulletin_image=[&](unsigned number,unsigned columns,unsigned rows,bool prepare){
-            const auto reader=open_native_display_reader(root/"display");
-            return reader ? app::read_bulletin_image(*reader,number,columns,rows,prepare) : std::nullopt;
-        };
-        ports.supports_sixel=[&]{return terminal.supports_sixel();};
-        ports.bulletin_jxl=[&](unsigned number,unsigned columns,unsigned rows){
-            const auto reader=open_native_display_reader(root/"display");
-            return reader ? app::read_bulletin_jxl(*reader,number,terminal,columns,rows,
-                ports.jxl_cache_directory,ports.jxl_configuration) : std::nullopt;
         };
         ports.display=[&](const auto& program){
             const auto rows=assignment->snapshot().terminal_rows;
@@ -687,17 +703,16 @@ public:
             if(action>=app::MenuAction::qwk_download&&action<=app::MenuAction::qwk_pointers){message_terminal.menu_boundary();return offline.action(action);}
             if(action>=app::MenuAction::message_change&&action<=app::MenuAction::comment_sysop){message_terminal.menu_boundary();return messages.action(action);}
             if(action==app::MenuAction::graphics){
-                const auto selected=igs.stream().big_selected()?"BIG":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
-                const auto choice=terminal.read_key({"menu.graphics",
-                    "\r\nSelected for this call: "+std::string(selected)+
-                    "\r\n[A] ANSI  [B] ASCII  [D] BIG  [Q] Back\r\nGraphics: ",
-                    {'A','a','B','b','D','d','Q','q'},'Q'});
-                if(!choice.has_key())return {};
-                const auto key=*choice.key;
-                if(key=='Q'||key=='q')return std::string{};
-                igs.stream().choose(false);
-                if(key=='D'||key=='d')igs.stream().choose_big();
-                ready.graphics=key=='B'||key=='b'?app::GraphicsMode::ascii:app::GraphicsMode::ansi;
+                const auto& graphics=igs.stream();
+                const auto selected=graphics.apc_selected()?"APC":graphics.big_selected()?"BIG":
+                    graphics.preferred()?"IGS":ready.graphics==app::GraphicsMode::ascii?"ASCII":"ANSI";
+                const auto picker=app::make_graphics_picker(graphics_picker_options(),selected);
+                const auto choice=app::read_graphics_options(terminal,picker.request);
+                if(!app::valid_terminal_key_result(picker.request,choice) || !choice.has_key())return {};
+                if(*choice.key=='Q' || *choice.key=='q')return std::string{};
+                const auto mode=picker.selected(*choice.key);
+                if(app::apply_graphics_choice(terminal,mode)!=app::TerminalOutcome::completed)return {};
+                ready.graphics=mode==app::CallerGraphicsChoice::ascii?app::GraphicsMode::ascii:app::GraphicsMode::ansi;
                 return std::string{};
             }
             if(action==app::MenuAction::other_boards){
@@ -993,7 +1008,7 @@ public:
             struct Restore{app::DoorAutomaticEvent& event;~Restore(){event=app::DoorAutomaticEvent::none;}}restore{active_door_event};
             return app::run_door_events(doors,event);
         };
-        return app::run_menu_session(ports,app::MenuId::main,true);
+        return app::run_menu_session(ports,app::MenuId::main,!ready.quick_logon);
     }
 };
 LinuxCallerEngine::LinuxCallerEngine(std::filesystem::path root,LinuxRuntimeStore& store,app::IClock& clock,app::Identifier128 epoch,
@@ -1055,7 +1070,7 @@ bool LinuxCallerEngine::refresh_account_access(app::AccountId account){
     return impl_->refresh_account_access(account);
 }
 bool LinuxCallerEngine::refresh_security_policy(const app::OperationalConfiguration& candidate){
-    const auto snapshot=make_caller_configuration(impl_->database(),candidate,impl_->sysop_name,SFX_PRODUCT_RUNTIME_VERSION);if(!snapshot)return false;
+    const auto snapshot=make_caller_configuration(impl_->database(),candidate,impl_->sysop_name,SFX_PRODUCT_RUNTIME_VERSION,true);if(!snapshot)return false;
     std::atomic_store(&impl_->caller_config,snapshot);impl_->menu_configuration_revision=candidate.configuration_revision;
     if(impl_->registry)for(const auto account:impl_->registry->published_accounts())if(!refresh_account_access(account))return false;
     return true;
@@ -1067,7 +1082,7 @@ bool LinuxCallerEngine::reconfigure(const app::OperationalConfiguration& candida
         auto backend=current->ssh;
         if(candidate.ssh.enabled&&!backend){std::string diagnostic;backend=AlphaSshBackend::acquire(impl_->root,std::to_wstring(geteuid()),diagnostic);if(!backend)return false;}
         if(candidate.botgate.enabled&&!impl_->rules->snapshot()->ready)return false;
-        const auto policy=make_caller_configuration(impl_->database(),candidate,impl_->sysop_name,SFX_PRODUCT_RUNTIME_VERSION);if(!policy)return false;
+        const auto policy=make_caller_configuration(impl_->database(),candidate,impl_->sysop_name,SFX_PRODUCT_RUNTIME_VERSION,true);if(!policy)return false;
         auto prepared=std::make_shared<const Impl::LiveSettings>(candidate,impl_->clock,std::move(backend));
         auto hostname=std::atomic_load(&impl_->hostname_lookup);
         if(candidate.hostname_lookup!=current->configuration.hostname_lookup)hostname=std::make_shared<LinuxHostnameLookup>(impl_->root,candidate.hostname_lookup);

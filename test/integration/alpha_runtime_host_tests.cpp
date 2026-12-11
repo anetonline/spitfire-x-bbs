@@ -218,10 +218,10 @@ void qualify_real_telnet_login(
     const std::uint16_t port) {
     const SOCKET client = connect_loopback(port);
     auto banner = receive_until(client,
-        "Your choice [1/2/3] (Enter = ANSI) > ");
-    const std::string exact_banner = "Your choice [1/2/3] (Enter = ANSI) > ";
+        "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
+    const std::string exact_banner = "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ";
     require(banner.find("Your Sysop is Alpha Sysop - You are on Node #1\r\n") == 12 &&
-            banner.find("\r\n\r\nDo you want [1] ANSI, [2] ASCII, [3] BIG Graphics?\r\n\r\n" + exact_banner) != std::string::npos &&
+            banner.find("\r\n\r\nDo you want [1] ANSI, [2] ASCII, [3] IGS, [4] BIG, [5] APC Graphics?\r\n\r\n" + exact_banner) != std::string::npos &&
             banner.find('\x1b') == std::string::npos,
         "accepted Row1 identity follows 12-byte Telnet negotiation including terminal-type request; blank row before ANSI question");
     const std::string negotiation_and_answer{"\xff\xfb\x01" "1\r", 5};
@@ -336,7 +336,7 @@ void qualify_real_telnet_login(
     require(!host.status().lifecycle.active_work.caller_sessions, "normal logoff completes cleanup before exact Node 1 banner reuse");
     const SOCKET second = connect_loopback(port);
     auto second_banner = receive_until(second,
-        "Your choice [1/2/3] (Enter = ANSI) > ");
+        "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     send_text(second, "2\r");
     auto ascii_first_name = receive_until(second, "Enter your first name: ");
     require(second_banner.find(exact_banner) != std::string::npos &&
@@ -357,7 +357,7 @@ void qualify_shutdown_with_idle_caller(
     const std::uint16_t port) {
     const SOCKET idle = connect_loopback(port);
     (void)receive_until(idle,
-        "Your choice [1/2/3] (Enter = ANSI) > ");
+        "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     const auto started = std::chrono::steady_clock::now();
     require(host.shutdown().code == app::LocalControlResponseCode::ok,
         "runtime checkpoints and stops orderly with an idle Telnet caller");
@@ -373,7 +373,7 @@ void qualify_disable_with_active_caller(
     runtime::AlphaRuntimeHost& host,
     const std::uint16_t port) {
     const SOCKET caller = connect_loopback(port);
-    (void)receive_until(caller, "Your choice [1/2/3] (Enter = ANSI) > ");
+    (void)receive_until(caller, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     const auto assigned = host.status();
     require(assigned.nodes[0].state == sfx::core::NodeState::connecting &&
             assigned.nodes[0].source_ip == "127.0.0.1",
@@ -600,7 +600,7 @@ void qualify_settings_activation_and_fallback() {
                 activated.bbs_name == "SFX Settings Updated QA",
             "successful activation publishes only the validated candidate settings");
         const SOCKET caller = connect_loopback(candidate_port);
-        const auto banner = receive_until(caller, "Your choice [1/2/3] (Enter = ANSI) > ");
+        const auto banner = receive_until(caller, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
         require(banner.find("SFX Settings Updated QA") == std::string::npos,
             "caller identity remains the locked Slice A banner after a Control Panel name update");
         shutdown(caller, SD_BOTH);
@@ -648,7 +648,7 @@ void qualify_settings_activation_and_fallback() {
                     win::ConfigurationFileState::missing,
             "failed activation leaves the last active file authoritative and removes the candidate");
         const SOCKET caller = connect_loopback(active_port);
-        (void)receive_until(caller, "Your choice [1/2/3] (Enter = ANSI) > ");
+        (void)receive_until(caller, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
         shutdown(caller, SD_BOTH);
         closesocket(caller);
         require(restarted.shutdown().code == app::LocalControlResponseCode::ok,
@@ -967,7 +967,7 @@ void qualify_exact_node_local_logon(const std::filesystem::path& root) {
         "second reservation against occupied exact node fails without fallback");
 
     const SOCKET local_client = connect_loopback(local.port);
-    const auto local_banner = receive_until(local_client, "Your choice [1/2/3] (Enter = ANSI) > ");
+    const auto local_banner = receive_until(local_client, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     require(local_banner.find("Your Sysop is Alpha Sysop - You are on Node #3\r\n") == 12,
         "one-use local endpoint enters the ordinary Telnet login on exact Node 3");
     const SOCKET second = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -983,7 +983,7 @@ void qualify_exact_node_local_logon(const std::filesystem::path& root) {
     closesocket(second);
 
     const SOCKET public_client = connect_loopback(public_port);
-    const auto public_banner = receive_until(public_client, "Your choice [1/2/3] (Enter = ANSI) > ");
+    const auto public_banner = receive_until(public_client, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     require(public_banner.find("Your Sysop is Alpha Sysop - You are on Node #1\r\n") == 12,
         "public admission remains lowest-free while exact Node 3 is occupied");
     closesocket(public_client);
@@ -1083,7 +1083,7 @@ void qualify_worker_and_assignment_boundaries() {
             require(disabled.code == app::LocalControlResponseCode::ok, "disable linearizes before pending accept");
             if (ssh) (void)receive_until(caller, "SSH-2.0-");
             else {
-                const auto question = receive_until(caller, "Your choice [1/2/3] (Enter = ANSI) > ");
+                const auto question = receive_until(caller, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
                 require(question.find("Your Sysop is Alpha Sysop - You are on Node #2\r\n") == 12 && question.find('\x1b') == std::string::npos,
                     "accepted Row1 identity identifies actual node 2 before the plain graphics question");
                 send_text(caller, "2\r");
@@ -1430,7 +1430,7 @@ void qualify_section3_controls(const std::filesystem::path& root) {
     if (started.code != app::LocalControlResponseCode::ok)
         throw std::runtime_error("installed controls start: " + started.diagnostic_code);
     const SOCKET first = connect_loopback(port);
-    (void)receive_until(first, "Your choice [1/2/3] (Enter = ANSI) > ");
+    (void)receive_until(first, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     auto state = host.status();
     const app::AlphaNodeCommandRequest captured{1, app::AlphaNodeCommandKind::disconnect,
         state.runtime_epoch, state.nodes[0].assignment_sequence};
@@ -1443,7 +1443,7 @@ void qualify_section3_controls(const std::filesystem::path& root) {
     require(host.status().nodes[0].enabled && host.status().nodes[0].state == sfx::core::NodeState::ready,
         "disconnect does not disable the node");
     const SOCKET replacement = connect_loopback(port);
-    (void)receive_until(replacement, "Your choice [1/2/3] (Enter = ANSI) > ");
+    (void)receive_until(replacement, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     require(host.command_node(captured).diagnostic_code == "caller_assignment_changed" &&
         host.status().lifecycle.active_work.caller_sessions == 1,
         "stale disconnect leaves replacement caller untouched");
@@ -1469,7 +1469,7 @@ void qualify_section3_controls(const std::filesystem::path& root) {
         app::LocalControlResponseCode::ok && host.status().state == app::AlphaRuntimePresentationState::ready,
         "cancel drain restores admission without dropping original caller");
     const SOCKET resumed = connect_loopback(port);
-    (void)receive_until(resumed, "Your choice [1/2/3] (Enter = ANSI) > ");
+    (void)receive_until(resumed, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
     require(host.status().lifecycle.active_work.caller_sessions == 2, "public caller admitted after cancellation");
     require(host.command_lifecycle({app::AlphaLifecycleCommandKind::begin_drain, 1}).code ==
         app::LocalControlResponseCode::ok, "short real drain starts");
@@ -1561,7 +1561,7 @@ void qualify_section3_drain_completion(const std::filesystem::path& root) {
         SOCKET caller = INVALID_SOCKET;
         if (mode != "idle") {
             caller = connect_loopback(host.status().telnet_port);
-            (void)receive_until(caller, "Your choice [1/2/3] (Enter = ANSI) > ");
+            (void)receive_until(caller, "Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
         }
         require(host.command_lifecycle({app::AlphaLifecycleCommandKind::begin_drain, 60}).code ==
             app::LocalControlResponseCode::ok, "begin idle/natural/escalation drain");
@@ -1624,7 +1624,7 @@ void qualify_section3_reporting(const std::filesystem::path& root) {
         cleared_audit=audit->event_id;
         idle();
         const SOCKET caller=connect_loopback(state.telnet_port);
-        (void)receive_until(caller,"Your choice [1/2/3] (Enter = ANSI) > ");
+        (void)receive_until(caller,"Your choice [1/2/3/4/5 or ? for help]\r\n(Enter = ANSI) > ");
         require(host.command_lifecycle({app::AlphaLifecycleCommandKind::begin_drain,60}).code==app::LocalControlResponseCode::ok &&
             host.command_lifecycle({app::AlphaLifecycleCommandKind::cancel_drain,0}).code==app::LocalControlResponseCode::ok,
             "held real caller exercises drain/cancel reporting without completing shutdown");

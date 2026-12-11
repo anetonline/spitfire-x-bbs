@@ -1331,6 +1331,9 @@ if(WIN32)
         list(APPEND SFX_STOCK_MENU_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/${base}.ans"
             "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/${base}.asc")
     endforeach()
+    list(APPEND SFX_STOCK_MENU_ASSETS
+        "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/graphics-help.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/SFX-Stock-Graphics-Artwork.zip")
     list(APPEND SFX_STOCK_MENU_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/bulletin.ans"
         "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/bulletin.asc" "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/bullet2.asc"
         "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/qwk.ans" "${CMAKE_CURRENT_SOURCE_DIR}/distribution/Display/qwk.asc"

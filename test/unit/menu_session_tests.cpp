@@ -95,8 +95,9 @@ public:
     }
 };
 
-void check_vault_igs() {
+void check_vault_igs(bool apc) {
     Fixture f("\r\x1b[C\x1b[D" "B3\r\x1b[C" "BQ", true);
+    f.ports.vault_apc_selected = [apc] { return apc; };
     f.ports.open_vault_directory = [](const auto&) { return std::make_unique<CaseSensitiveVault>(); };
     std::vector<std::pair<std::string, std::string>> igs;
     f.ports.vault_igs = [&](std::string_view name, std::string_view bytes, std::string_view)
@@ -120,7 +121,8 @@ void check_vault_igs() {
 }
 
 int main(){try {
-    check_vault_igs();
+    check_vault_igs(false);
+    check_vault_igs(true);
     for(bool ansi:{false,true})for(bool hotkey:{false,true}){
         Fixture f("",ansi);f.input=hotkey?"C/g\r":"C\r/g\r";f.state.preferences.preferences.hotkey=hotkey;
         unsigned entered{},chat_calls{},logoffs{};f.ports.menu_entered=[&](auto menu){if(menu==app::MenuId::chat)++entered;};

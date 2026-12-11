@@ -165,7 +165,8 @@ enum : UINT {
     IDC_BBS_SECURITY_TABS=1220,
     IDC_MENU_TEXT=1240, IDC_MENU_INPUT, IDC_MENU_BARS, IDC_MENU_FOREGROUND, IDC_MENU_BACKGROUND,
     IDC_MENU_SAVE, IDC_MENU_SELECT, IDC_MENU_FORMAT, IDC_MENU_LEVEL, IDC_MENU_SYSOP,
-    IDC_MENU_ARTWORK, IDC_MENU_REFRESH, IDC_MENU_FOLDER, IDC_MENU_FOOTER, IDC_MENU_PIPE_STYLE,
+    IDC_MENU_ARTWORK, IDC_MENU_REFRESH, IDC_MENU_FOLDER, IDC_MENU_FOOTER, IDC_MENU_PIPE_STYLE, IDC_MENU_QUICK_LOGON,
+    IDC_GRAPHICS_ANSI, IDC_GRAPHICS_ASCII, IDC_GRAPHICS_IGS, IDC_GRAPHICS_BIG, IDC_GRAPHICS_APC,
     IDC_OPENING_DATE=1280, IDC_OPENING_SAVE, IDC_OPENING_RELOAD,
     IDC_MESSAGE_GROUPS=1300,IDC_MESSAGE_ECHOES,IDC_MESSAGE_GROUP_NEXT,IDC_MESSAGE_ECHO_NEXT,IDC_MESSAGE_RELOAD,
     IDC_MESSAGE_NEW_GROUP,IDC_MESSAGE_NEW_ECHO,IDC_MESSAGE_NAME,IDC_MESSAGE_ORDER,IDC_MESSAGE_ACCESS,
@@ -513,6 +514,10 @@ struct State {
     HWND clam_detail{},clam_save{},clam_refresh{},clam_install{},clam_update{},clam_cancel{},clam_log{};
     install::Handle clam_maintenance;bool close_after_clam{};
     HWND menu_text{},menu_input{},menu_bars{},menu_foreground{},menu_background{},menu_save{},menu_footer{};
+    HWND menu_quick_logon{};
+    HWND menu_graphics_igs{};
+    HWND menu_graphics_big{};
+    HWND menu_graphics_apc{};
     HWND menu_pipe_style{};
     HWND menu_select{},menu_format{},menu_level{},menu_sysop{},menu_artwork{},menu_preview{},menu_detail{};
     app::ControlPanelTerminalSnapshot menu_screen;
@@ -936,6 +941,10 @@ void populate_controls(State& state) {
     SendMessageW(state.menu_text,CB_SETCURSEL,value.menus.text_color-1,0);
     SendMessageW(state.menu_input,CB_SETCURSEL,value.menus.input_color-1,0);
     Button_SetCheck(state.menu_bars,value.menus.lightbars_enabled?BST_CHECKED:BST_UNCHECKED);
+    Button_SetCheck(state.menu_quick_logon,value.menus.quick_logon?BST_CHECKED:BST_UNCHECKED);
+    Button_SetCheck(state.menu_graphics_igs,value.menus.offer_igs?BST_CHECKED:BST_UNCHECKED);
+    Button_SetCheck(state.menu_graphics_big,value.menus.offer_big?BST_CHECKED:BST_UNCHECKED);
+    Button_SetCheck(state.menu_graphics_apc,value.menus.offer_apc?BST_CHECKED:BST_UNCHECKED);
     SendMessageW(state.menu_foreground,CB_SETCURSEL,value.menus.selected_foreground,0);
     SendMessageW(state.menu_background,CB_SETCURSEL,value.menus.selected_background,0);
     SendMessageW(state.menu_footer,CB_SETCURSEL,value.menus.compact_footer?1:0,0);
@@ -1131,6 +1140,10 @@ std::optional<app::OperationalConfiguration> candidate_for_page(
         if(footer<0 || footer>1 || pipe_style<0 || pipe_style>1) return std::nullopt;
         candidate.menus.compact_footer=footer==1;
         candidate.menus.legacy_message_pipe_colors=pipe_style==1;
+        candidate.menus.quick_logon=Button_GetCheck(state.menu_quick_logon)==BST_CHECKED;
+        candidate.menus.offer_igs=Button_GetCheck(state.menu_graphics_igs)==BST_CHECKED;
+        candidate.menus.offer_big=Button_GetCheck(state.menu_graphics_big)==BST_CHECKED;
+        candidate.menus.offer_apc=Button_GetCheck(state.menu_graphics_apc)==BST_CHECKED;
     } else if (page == 0) {
         const auto bbs_name = wide_to_utf8(text(state.bbs_name));
         if (!bbs_name) return std::nullopt;

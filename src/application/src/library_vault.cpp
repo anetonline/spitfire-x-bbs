@@ -33,7 +33,7 @@ void prefer_jpeg_originals(std::vector<Entry>& entries) {
 bool eligible(const fs::path& name) {
     const auto ext = extension(name);
     return ext == ".ans" || ext == ".asc" || ext == ".txt" || ext == ".msg" || ext == ".ig" ||
-        ext == ".big" || ext == ".jxl" || jpeg_extension(ext);
+        ext == ".big" || ext == ".jxl" || ext == ".png" || jpeg_extension(ext);
 }
 } // namespace
 
@@ -176,10 +176,10 @@ ViewExit view_art(Screen& screen, const TerminalDisplayProgram* program, std::st
 }
 
 std::optional<ViewExit> view_graphics(Screen& screen,std::string_view file,std::string_view bytes,
-        FileNavigation navigation,bool big) {
-    const auto& show=big?screen.p.vault_big:screen.p.vault_igs;
+        FileNavigation navigation,std::size_t width,
+        const std::function<std::optional<bool>(std::string_view,std::string_view,std::string_view)>& show) {
     if(!screen.ansi || !show)return {};
-    const auto footer=navigation.footer(big?79:39);
+    const auto footer=navigation.footer(width);
     const auto shown=show(file,bytes,footer);
     if(!shown)return {};
     if(!*shown)return ViewExit::disconnected;
@@ -260,12 +260,15 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
     for(;;){
         auto dir = ports.open_vault_directory ? ports.open_vault_directory(route) : nullptr;
         auto entries = dir ? dir->list() : std::vector<Entry>{};
-        if(!ports.vault_igs || !ports.vault_big)entries.erase(std::remove_if(entries.begin(),entries.end(),[&](const auto& entry){
+        const bool apc=screen.ansi && ports.vault_apc_selected && ports.vault_apc_selected();
+        entries.erase(std::remove_if(entries.begin(),entries.end(),[&](const auto& entry){
             if(entry.directory)return false;
             const auto ext=extension(entry.name);
-            return (ext==".ig" && !ports.vault_igs) || (ext==".big" && !ports.vault_big);
+            return (ext==".ig" && !ports.vault_igs) ||
+                (ext==".big" && !ports.vault_big) ||
+                (ext==".png" && !apc && (!screen.ansi || !ports.vault_direct_graphics));
         }),entries.end());
-        prefer_jpeg_originals(entries);
+        if(!apc)prefer_jpeg_originals(entries);
         std::sort(entries.begin(),entries.end(),[](const Entry& a,const Entry& b){
             if(a.directory!=b.directory)return a.directory;
             auto al=lower_ascii(a.label),bl=lower_ascii(b.label);
@@ -334,12 +337,22 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                     const FileNavigation navigation{current!=entries.begin() && !(current-1)->directory,
                                                     current+1!=entries.end()};
                     std::optional<ViewExit> result;
+                    if (screen.ansi && ports.vault_direct_graphics &&
+                        (ext==".ig" || ext==".big" || ext==".png" || ext==".jxl")) {
+                        const auto artwork_limit=ext==".ig"?32768U:ext==".big"?65536U:
+                            ext==".png"?maximum_apc_png_bytes:maximum_jxl_source_bytes;
+                        if (const auto bytes=dir->read(current->name,artwork_limit))
+                            result=view_graphics(screen,current->name.u8string(),*bytes,navigation,
+                                ext==".ig"?39U:79U,ports.vault_direct_graphics);
+                    }
                     const auto companion_name = [&](const char* suffix) {
                         auto preferred = current->name;
                         preferred.replace_extension(suffix);
-                        const auto stem = current->name.stem();
+                        const auto stem = current->name.stem().u8string();
                         const auto match = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
-                            return !entry.directory && entry.name.stem() == stem && extension(entry.name) == suffix;
+                            if(entry.directory || extension(entry.name)!=suffix)return false;
+                            const auto candidate=entry.name.stem().u8string();
+                            return apc?lower_ascii(candidate)==lower_ascii(stem):candidate==stem;
                         });
                         if (match == entries.end()) return preferred;
                         const auto exact = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
@@ -347,22 +360,43 @@ bool run_library_vault(const MenuSessionPorts& ports,const MenuSessionSnapshot& 
                         });
                         return exact == entries.end() ? match->name : preferred;
                     };
-                    const auto try_graphics=[&](const char* suffix,bool big,std::size_t artwork_limit) {
-                        if(result || (ext!=".ans" && ext!=suffix))return;
+                    const bool apc_companion=apc && (ext==".jxl" || ext==".png" || ext==".ans" ||
+                        ext==".asc" || ext==".big" || ext==".ig" || jpeg_extension(ext));
+                    const auto try_graphics=[&](const char* suffix,std::size_t artwork_limit,std::size_t width,
+                        const auto& show) {
+                        if(result || !show || (!apc_companion && ext!=".ans" && ext!=suffix))return;
                         const auto companion=ext==suffix?current->name:companion_name(suffix);
                         if(const auto bytes=dir->read(companion,artwork_limit))
-                            result=view_graphics(screen,companion.u8string(),*bytes,navigation,big);
+                            result=view_graphics(screen,companion.u8string(),*bytes,navigation,width,show);
                     };
-                    if(ports.vault_big)try_graphics(".big",true,65536);
-                    if(ports.vault_igs)try_graphics(".ig",false,32768);
+                    if(apc_companion) {
+                        try_graphics(".jxl",maximum_jxl_source_bytes,79,ports.vault_apc);
+                        try_graphics(".png",maximum_apc_png_bytes,79,ports.vault_apc);
+                    }
+                    try_graphics(".big",65536,79,ports.vault_big);
+                    try_graphics(".ig",32768,39,ports.vault_igs);
                     if(!result) {
-                        const bool graphic=ext==".ig" || ext==".big";
+                        const bool graphic=ext==".ig" || ext==".big" || ext==".png" || (apc_companion && ext!=".ans");
                         auto fallback=*current;
                         if(graphic && screen.ansi)fallback.name=companion_name(".ans");
                         auto bytes=dir->read(fallback.name,limit);
-                        if(!bytes && graphic) {fallback=*current;bytes=std::string{};}
-                        if(!bytes) {notice="File unavailable.";break;}
-                        result=view(screen,fallback,std::move(*bytes),navigation);
+                        if(!bytes && apc_companion && graphic) {
+                            fallback.name=companion_name(".asc");
+                            bytes=dir->read(fallback.name,kMaximumTrustedDisplaySourceBytes);
+                            if(!bytes && jpeg_extension(ext)) {
+                                fallback=*current;
+                                bytes=dir->read(current->name,limit);
+                            }
+                        }
+                        if(!bytes && graphic) {
+                            if(apc_companion || ext==".png")
+                                result=view_art(screen,nullptr,"This artwork is unavailable on this connection.",navigation);
+                            else {fallback=*current;bytes=std::string{};}
+                        }
+                        if(!result) {
+                            if(!bytes) {notice="File unavailable.";break;}
+                            result=view(screen,fallback,std::move(*bytes),navigation);
+                        }
                     }
                     const auto action=*result;
                     if (action == ViewExit::next) { ++current; continue; }
