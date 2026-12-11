@@ -38,7 +38,6 @@ constexpr std::string_view helper_hash="02991f394251dff2bdee1c5892dfb165df038a12
 #endif
 void require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
 struct stat status(int fd){struct stat s{};require(fstat(fd,&s)==0,"file_transfer_stat");return s;}
-bool same(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
 std::string snapshot(int fd,std::size_t limit){
     require(host::private_regular_file(fd,limit),"file_transfer_private_object");const auto before=status(fd);
     std::string bytes(static_cast<std::size_t>(before.st_size),'\0');std::size_t at{};
@@ -48,7 +47,7 @@ std::string snapshot(int fd,std::size_t limit){
         require(n>0,"file_transfer_read");at+=static_cast<std::size_t>(n);
     }
     const auto after=status(fd);
-    require(same(before,after)&&before.st_size==after.st_size&&before.st_mtim.tv_sec==after.st_mtim.tv_sec&&
+    require(host::same_object(before,after)&&before.st_size==after.st_size&&before.st_mtim.tv_sec==after.st_mtim.tv_sec&&
         before.st_mtim.tv_nsec==after.st_mtim.tv_nsec&&before.st_ctim.tv_sec==after.st_ctim.tv_sec&&
         before.st_ctim.tv_nsec==after.st_ctim.tv_nsec,"file_transfer_object_changed");return bytes;
 }
@@ -85,7 +84,7 @@ struct Work {
         require(bool(directory)&&fsync(parent.get())==0,"file_transfer_work_open");bound=status(directory.get());
     }
     void verify()const{
-        struct stat named{};require(fstatat(parent.get(),name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0&&same(bound,named)&&
+        struct stat named{};require(fstatat(parent.get(),name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0&&host::same_object(bound,named)&&
             named.st_uid==geteuid()&&(named.st_mode&0777)==0700,"file_transfer_work_changed");
     }
     void confirm(){

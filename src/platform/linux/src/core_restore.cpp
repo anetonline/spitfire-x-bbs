@@ -1,5 +1,6 @@
 #include "sfx/platform/linux/core_restore.hpp"
 #include "sfx/platform/linux/private_files.hpp"
+#include "sfx/platform/linux/unix_native.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
 #include "sfx/platform/linux/portable_key_store.hpp"
 #include "sfx/platform/linux/installation_layout.hpp"
@@ -16,8 +17,7 @@ namespace sfx::platform::linux_host {
 namespace {
 namespace fs=std::filesystem;
 void require(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
-bool same(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
-bool stable(const struct stat& a,const struct stat& b){return same(a,b)&&a.st_size==b.st_size&&a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;}
+bool stable(const struct stat& a,const struct stat& b){return same_object(a,b)&&a.st_size==b.st_size&&a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;}
 std::string hex(const std::uint8_t* bytes,std::size_t length){std::string out;for(std::size_t i=0;i<length;++i){out+="0123456789ABCDEF"[bytes[i]>>4];out+="0123456789ABCDEF"[bytes[i]&15];}return out;}
 std::string hash(int fd,const archive::CancelCheck& cancel){
     crypto_hash_sha256_state state{};require(crypto_hash_sha256_init(&state)==0,"restore_hash_unavailable");std::array<unsigned char,65536> buffer{};off_t offset{};
@@ -43,11 +43,11 @@ struct LinuxCoreRestore::Impl {
     std::optional<application::FtnSerialState> prior_ftn;
     void verify(const archive::CancelCheck& cancel={})const{
         auto current=open_owned_directory(root);struct stat a{},b{};
-        require(fstat(current.get(),&a)==0&&same(a,root_stamp),"restore_installation_replaced");
+        require(fstat(current.get(),&a)==0&&same_object(a,root_stamp),"restore_installation_replaced");
         auto parent=open_owned_directory(source.parent_path(),false);
-        require(fstat(parent.get(),&a)==0&&fstat(parent_fd.get(),&b)==0&&same(a,b),"restore_archive_parent_replaced");
+        require(fstat(parent.get(),&a)==0&&fstat(parent_fd.get(),&b)==0&&same_object(a,b),"restore_archive_parent_replaced");
         require(fstat(archive_fd.get(),&a)==0&&stable(a,source_stamp)&&private_regular_file(archive_fd.get(),64ULL*1024*1024*1024),"restore_archive_changed");
-        require(fstatat(parent_fd.get(),source.filename().c_str(),&b,AT_SYMLINK_NOFOLLOW)==0&&same(a,b),"restore_archive_name_replaced");
+        require(fstatat(parent_fd.get(),source.filename().c_str(),&b,AT_SYMLINK_NOFOLLOW)==0&&same_object(a,b),"restore_archive_name_replaced");
         require(hash(archive_fd.get(),cancel)==digest,"restore_archive_digest_changed");
     }
     archive::Result protect(const fs::path& path,bool directory,bool live=true,bool executable=false)const{
@@ -56,7 +56,7 @@ struct LinuxCoreRestore::Impl {
             if(live){const auto role=relative.begin()->string();require(role=="config"||role=="data"||role=="display"||role=="doors"||role=="logs"||role=="botgate"||(ftn&&role=="ftn"),"restore_protection_unrelated_role");}
             auto file=relative_object(root_fd.get(),relative,directory);struct stat before{},after{};require(fstat(file.get(),&before)==0,"restore_protection_stat");
             require(fchmod(file.get(),directory||executable?0700:0600)==0&&fsync(file.get())==0,"restore_protection_flush");
-            auto named=relative_object(root_fd.get(),relative,directory);require(fstat(named.get(),&after)==0&&same(before,after)&&(after.st_mode&077)==0,"restore_protection_changed");
+            auto named=relative_object(root_fd.get(),relative,directory);require(fstat(named.get(),&after)==0&&same_object(before,after)&&(after.st_mode&077)==0,"restore_protection_changed");
             return {};
         }catch(const std::exception& e){return {archive::Error::publication_failed,e.what()};}
     }

@@ -1,3 +1,4 @@
+// Included by ftn_stored_scan.cpp, which supplies app, require and same_object (unix_native.hpp).
 // Only constructed after a parsed unsent Local/FileAttach request matches an
 // enabled owner-configured per-network source and an owned origin. Transport
 // spool directories are excluded before reaching this code.
@@ -26,9 +27,8 @@ public:
         if(managed_)map_->adopt_unregistered(path,fd,value,[&]{return !running_();});
     }
 };
-bool stored_same_object(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
 bool stored_same_stamp(const struct stat& a,const struct stat& b){
-    return stored_same_object(a,b)&&a.st_size==b.st_size&&a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&
+    return same_object(a,b)&&a.st_size==b.st_size&&a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&
         a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
 }
 struct StoredFile {
@@ -55,7 +55,7 @@ struct StoredFile {
     }
     void live()const{
         const auto current=open_owned_directory(directory.path(),false);struct stat parent_now{},named{},opened{};
-        require(fstat(current.get(),&parent_now)==0&&stored_same_object(parent_stamp,parent_now)&&
+        require(fstat(current.get(),&parent_now)==0&&same_object(parent_stamp,parent_now)&&
             fstat(handle.get(),&opened)==0&&stored_same_stamp(stamp,opened)&&opened.st_uid==geteuid()&&opened.st_nlink==1&&
             (opened.st_mode&022)==0&&fstatat(parent.get(),name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0&&stored_same_stamp(stamp,named),"ftn_msg_path_or_content_changed");
     }
@@ -63,7 +63,7 @@ struct StoredFile {
         live();map=std::move(bindings);StoredSourceBindings authorized(map,root,path,running);logical=authorized.existing(path,handle.get());
         app::FilePayloadIdentity payload{raw.size(),hash(raw),logical.volume,logical.file_id};
         authorized.checkpoint(path,handle.get(),payload);struct stat after{};
-        require(fstat(handle.get(),&after)==0&&stored_same_object(stamp,after)&&stamp.st_size==after.st_size&&
+        require(fstat(handle.get(),&after)==0&&same_object(stamp,after)&&stamp.st_size==after.st_size&&
             stamp.st_mtim.tv_sec==after.st_mtim.tv_sec&&stamp.st_mtim.tv_nsec==after.st_mtim.tv_nsec,"ftn_msg_binding_changed_content");
         stamp=after;live();identity=logical.volume+"/"+logical.file_id;
     }
@@ -84,7 +84,7 @@ struct StoredFile {
             const unsigned char sent[]{static_cast<unsigned char>(attributes),static_cast<unsigned char>(attributes>>8)};
             ssize_t count;do{count=pwrite(writer.get(),sent,2,186);}while(count<0&&errno==EINTR);
             require(count==2&&fsync(writer.get())==0,"ftn_msg_sent_mark_failed");
-            struct stat after{};require(fstat(handle.get(),&after)==0&&stored_same_object(stamp,after)&&stamp.st_size==after.st_size,"ftn_msg_sent_mark_changed_object");
+            struct stat after{};require(fstat(handle.get(),&after)==0&&same_object(stamp,after)&&stamp.st_size==after.st_size,"ftn_msg_sent_mark_changed_object");
             stamp=after;raw[186]=static_cast<char>(sent[0]);raw[187]=static_cast<char>(sent[1]);live();require(read_bytes()==raw,"ftn_msg_sent_mark_changed_content");
             map->checkpoint(path,handle.get(),{raw.size(),hash(raw),logical.volume,logical.file_id});
         }

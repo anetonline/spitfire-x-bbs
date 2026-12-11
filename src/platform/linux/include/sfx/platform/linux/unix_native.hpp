@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #if defined(__FreeBSD__)
 #include <sys/procctl.h>
 #else
@@ -46,5 +47,9 @@ inline int arm_parent_death_signal() noexcept {
 #else
     return ::prctl(PR_SET_PDEATHSIG, SIGKILL);
 #endif
+}
+
+inline bool same_object(const struct stat& a, const struct stat& b) noexcept {
+    return a.st_dev == b.st_dev && a.st_ino == b.st_ino;
 }
 }

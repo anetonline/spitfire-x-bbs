@@ -1,5 +1,6 @@
 #include "sfx/platform/linux/ftn_stored_scan.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
+#include "sfx/platform/linux/unix_native.hpp"
 #include "sfx/platform/linux/ftn_native_session.hpp"
 #include "sfx/application/ftn_stored_message.hpp"
 #include "sfx/application/ftn_mail.hpp"

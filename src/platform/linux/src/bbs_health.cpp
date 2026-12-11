@@ -1,5 +1,6 @@
 #include "sfx/platform/linux/bbs_health.hpp"
 #include "sfx/platform/linux/private_files.hpp"
+#include "sfx/platform/linux/unix_native.hpp"
 #include "sfx/platform/linux/portable_file_bindings.hpp"
 #include "sfx/platform/linux/portable_key_store.hpp"
 #include "sfx/platform/linux/ftn_secrets.hpp"
@@ -23,7 +24,6 @@ void add(BbsHealthReport& out,State state,std::string subject,std::string detail
     if(out.findings.size()<255)out.findings.push_back({state,std::move(subject),std::move(detail),std::move(next)});
     else if(out.findings.size()==255)out.findings.push_back({State::could_not_check,"Additional findings","The displayed finding limit was reached.","Address listed findings, then check again."});
 }
-bool same(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
 void save(BbsHealthReport& report,const fs::path& root){
     try{
         auto logs=open_owned_directory(root/"logs");const auto id=LinuxSecureIdentifierGenerator{}.generate();
@@ -81,7 +81,7 @@ BbsHealthReport run_bbs_health_check(const fs::path& root,const std::function<bo
         sqlite3_progress_handler(raw,1000,[](void* context){const auto& b=*static_cast<Budget*>(context);return int(std::chrono::steady_clock::now()>=b.end||(b.cancelled&&b.cancelled()));},&progress);
         struct Reset {sqlite3* db;~Reset(){sqlite3_progress_handler(db,0,nullptr,nullptr);}} reset{raw};
         require(sql::validate_sfx_shipping_database(raw,true),"health_database_validation_failed");budget();
-        struct stat after{},named{};require(fstat(database.get(),&after)==0&&fstatat(data.get(),"sfx.db",&named,AT_SYMLINK_NOFOLLOW)==0&&same(stamp,after)&&same(stamp,named)&&stamp.st_size==after.st_size&&stamp.st_mtim.tv_sec==after.st_mtim.tv_sec&&stamp.st_mtim.tv_nsec==after.st_mtim.tv_nsec&&stamp.st_ctim.tv_sec==after.st_ctim.tv_sec&&stamp.st_ctim.tv_nsec==after.st_ctim.tv_nsec,"health_database_changed");
+        struct stat after{},named{};require(fstat(database.get(),&after)==0&&fstatat(data.get(),"sfx.db",&named,AT_SYMLINK_NOFOLLOW)==0&&same_object(stamp,after)&&same_object(stamp,named)&&stamp.st_size==after.st_size&&stamp.st_mtim.tv_sec==after.st_mtim.tv_sec&&stamp.st_mtim.tv_nsec==after.st_mtim.tv_nsec&&stamp.st_ctim.tv_sec==after.st_ctim.tv_sec&&stamp.st_ctim.tv_nsec==after.st_ctim.tv_nsec,"health_database_changed");
         add(result,State::ok,"Database integrity","Supported schema, SQLite integrity and foreign-key references passed on a pinned immutable read-only database. This does not clear recovery guards.");
         sql::SqliteStatement holds(raw,
             "SELECT h.scope,h.findings,COALESCE(e.name,'') FROM sfx_message_integrity_holds h LEFT JOIN sfx_local_echoes e ON e.echo_id=h.scope ORDER BY h.scope LIMIT 256",
@@ -118,7 +118,7 @@ BbsHealthReport run_bbs_health_check(const fs::path& root,const std::function<bo
         add(result,!secrets_complete?State::could_not_check:bad_secrets?State::needs_attention:State::ok,"Saved connection credentials",!secrets_complete?"Not all saved connection settings could be inspected. No complete credential-readability claim is made.":bad_secrets?std::to_string(bad_secrets)+" saved values could not be read. Their encrypted originals remain unchanged.":"All configured saved connection values were readable. No passwords or keys are included.",!secrets_complete||bad_secrets?"Restore the matching board key/Config copy or review the affected connection settings.":"");
         add(result,State::ok,"Configured operations","No Doors, commands, network calls, FTN deliveries, message purges or file jobs were run or replayed.");
     }catch(...){add(result,State::could_not_check,"Remaining board checks","A required read or schema check failed, was cancelled, or exceeded its time budget. No repair was attempted.","Preserve this board and review its files and matching recovery copy before retrying.");}
-    try{auto current=open_owned_directory(root);struct stat now{};require(fstat(current.get(),&now)==0&&same(now,root_stamp),"health_root_changed");save(result,root);}
+    try{auto current=open_owned_directory(root);struct stat now{};require(fstat(current.get(),&now)==0&&same_object(now,root_stamp),"health_root_changed");save(result,root);}
     catch(...){add(result,State::could_not_check,"Saved report","The original installation path changed or became unavailable. No report path is claimed.");}
     return result;
 }
