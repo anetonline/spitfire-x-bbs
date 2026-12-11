@@ -30,7 +30,18 @@ jobs:
           python3 -B test/apps/linux_installer_restore_docs_tests.py
           python3 -B test/apps/sysop_docs_manifest_tests.py
       - name: Configure
-        run: cmake --preset linux-gcc
+        shell: bash
+        run: |
+          # Older GCC warns when the empty bulletin optional is copied.
+          # Keep that diagnostic visible and continue the full CTest build.
+          diagnostic_file="$RUNNER_TEMP/sfx-gcc-diagnostics.cmake"
+          cat > "$diagnostic_file" <<'CMAKE'
+          if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
+            cmake_language(DEFER CALL set_property SOURCE src/apps/runtime/linux_caller_engine.cpp
+              APPEND PROPERTY COMPILE_OPTIONS -Wno-error=maybe-uninitialized)
+          endif()
+          CMAKE
+          cmake --preset linux-gcc -DCMAKE_PROJECT_INCLUDE="$diagnostic_file"
       - name: Build applications and tests
         run: cmake --build --preset linux-gcc --parallel 4 -- -k 0
       - name: Run the full CTest suite
