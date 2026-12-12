@@ -33,6 +33,11 @@ application::FtnHeldControlRequest web_ftn_held_action(const Json& j){
   keys(j,{"kind","operation","ingress","previous","revision","review"});app::FtnTicRetryRequest q;q.operation=id(j.at("operation"));q.ingress=id(j.at("ingress"));q.previous_request=id(j.at("previous"),true);q.configuration_revision=number(j.at("revision"));q.review=hex<32>(j.at("review"));result=q;
  }else throw std::runtime_error("ftn_held_action_invalid");valid(result);return result;
 }
+std::pair<application::Identifier128,std::int64_t> web_ftn_missing_original(const Json& j){
+ keys(j,{"ingress","revision"});
+ const auto revision=number(j.at("revision"));require(revision>0);
+ return {id(j.at("ingress")),revision};
+}
 nlohmann::json web_ftn_held_reply(const app::FtnHeldControlResponse& response){
  const auto code=response.code;Json out={{"ok",code==app::FtnConfigurationCode::ok},{"unconfirmed",code==app::FtnConfigurationCode::unavailable},{"busy",code==app::FtnConfigurationCode::busy},{"kind","none"}};
  if(code!=app::FtnConfigurationCode::ok)return out;

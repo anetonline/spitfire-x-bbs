@@ -65,6 +65,9 @@ public:
     void reconcile_recorded_move(const std::filesystem::path& from,const std::filesystem::path& to,
         const application::FilePayloadIdentity&);
     void reconcile_recorded_removal(const std::filesystem::path&,const application::FilePayloadIdentity&);
+    void acknowledge_missing_ftn_original(const std::filesystem::path& original,
+        const std::filesystem::path& alternate,const application::FilePayloadIdentity&,
+        const std::function<void()>& commit);
 private:
     struct Impl;explicit LinuxFilePayloadBindings(std::unique_ptr<Impl>);
     std::unique_ptr<Impl> impl_;

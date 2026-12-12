@@ -1,7 +1,6 @@
-set(SFX_DATE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/date/3.0.5")
-set(SFX_TZDATA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tzdata/2026f")
+set(SFX_CCTZ_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cctz/2.5")
 set(SFX_CLDR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cldr/48")
-foreach(root IN ITEMS "${SFX_DATE_ROOT}" "${SFX_TZDATA_ROOT}" "${SFX_CLDR_ROOT}")
+foreach(root IN ITEMS "${SFX_CCTZ_ROOT}" "${SFX_CLDR_ROOT}")
     file(READ "${root}/SOURCE.json" manifest)
     string(JSON count LENGTH "${manifest}" files)
     math(EXPR last "${count}-1")
@@ -14,11 +13,28 @@ foreach(root IN ITEMS "${SFX_DATE_ROOT}" "${SFX_TZDATA_ROOT}" "${SFX_CLDR_ROOT}"
         endif()
     endforeach()
 endforeach()
-# Compile only the private text-rule reader. No curl, remote API, download,
-# install command, host database mutation or process-wide TZ environment use.
-add_library(sfx_date_tz STATIC "${SFX_DATE_ROOT}/source/src/tz.cpp")
-target_include_directories(sfx_date_tz SYSTEM PUBLIC "${SFX_DATE_ROOT}/source/include")
-target_compile_definitions(sfx_date_tz PUBLIC USE_OS_TZDB=0 HAS_REMOTE_API=0 AUTO_DOWNLOAD=0)
-target_compile_features(sfx_date_tz PUBLIC cxx_std_17)
-target_link_libraries(sfx_date_tz PUBLIC Threads::Threads)
-set_target_properties(sfx_date_tz PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Use an installed CCTZ when provided by the build host. The pinned static
+# copy keeps isolated source builds and standalone packages self-contained.
+option(SFX_PREFER_SYSTEM_CCTZ "Use an installed CCTZ package when available" ON)
+if(SFX_PREFER_SYSTEM_CCTZ)
+    find_package(cctz 2.5 CONFIG QUIET)
+endif()
+if(NOT TARGET cctz::cctz)
+    set(cctz_source "${SFX_CCTZ_ROOT}/source")
+    add_library(sfx_cctz STATIC
+        "${cctz_source}/src/civil_time_detail.cc"
+        "${cctz_source}/src/time_zone_fixed.cc"
+        "${cctz_source}/src/time_zone_format.cc"
+        "${cctz_source}/src/time_zone_if.cc"
+        "${cctz_source}/src/time_zone_impl.cc"
+        "${cctz_source}/src/time_zone_info.cc"
+        "${cctz_source}/src/time_zone_libc.cc"
+        "${cctz_source}/src/time_zone_lookup.cc"
+        "${cctz_source}/src/time_zone_posix.cc"
+        "${cctz_source}/src/zone_info_source.cc")
+    target_include_directories(sfx_cctz SYSTEM PUBLIC "${cctz_source}/include")
+    target_compile_features(sfx_cctz PUBLIC cxx_std_17)
+    target_link_libraries(sfx_cctz PUBLIC Threads::Threads)
+    set_target_properties(sfx_cctz PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(cctz::cctz ALIAS sfx_cctz)
+endif()

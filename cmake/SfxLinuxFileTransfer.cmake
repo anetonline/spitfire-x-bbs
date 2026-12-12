@@ -1,6 +1,6 @@
 # Separate GPL helper. No SFX library links; keep corresponding source and
 # inherited notices with its distribution companion.
-set(sfx_file_helper_root "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfx_file_transfer_linux/20261108")
+set(sfx_file_helper_root "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfx_file_transfer/20261108")
 set(sfx_file_helper_dirs src/sbbs3 src/xpdev src/hash src/smblib)
 set(sfx_file_helper_names sfx_linux_main xmodem zmodem nopen date_str telnet
     crc16 crc32 datewrap dirwrap filewrap genwrap ini_file netwrap os_info sockwrap
@@ -16,14 +16,14 @@ foreach(name IN LISTS sfx_file_helper_names)
         endif()
     endforeach()
     if(NOT found)
-        message(FATAL_ERROR "Pinned Linux file helper source missing: ${name}")
+        message(FATAL_ERROR "Pinned SEXYZ file helper source missing: ${name}")
     endif()
 endforeach()
 set(sfx_general_file_sources ${sfx_file_helper_sources})
 if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     list(REMOVE_ITEM sfx_general_file_sources "${sfx_file_helper_root}/source/src/sbbs3/sfx_linux_main.c")
     list(APPEND sfx_general_file_sources
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfx_file_transfer_freebsd/20261203/sfx_freebsd_main.c")
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfx_file_transfer/20261203/sfx_freebsd_main.c")
 endif()
 add_executable(SFXFileTransfer ${sfx_general_file_sources})
 if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
@@ -48,7 +48,7 @@ set(sfx_qwk_helper_sources ${sfx_file_helper_sources})
 list(REMOVE_ITEM sfx_qwk_helper_sources "${sfx_file_helper_root}/source/src/sbbs3/sfx_linux_main.c")
 if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     list(APPEND sfx_qwk_helper_sources
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfx_file_transfer_freebsd/20261203/sfx_freebsd_qwk_main.c")
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfx_file_transfer/20261203/sfx_freebsd_qwk_main.c")
 else()
     list(APPEND sfx_qwk_helper_sources "${sfx_file_helper_root}/source/src/sbbs3/sfx_linux_qwk_main.c")
 endif()

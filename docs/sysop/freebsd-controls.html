@@ -45,6 +45,10 @@
  <p>The Control Panel listens on FreeBSD's loopback address. To open it on another computer, forward the same port shown in the launcher URL. Replace <code>PORT</code>, <code>ACCOUNT</code> and <code>HOST</code> with your values.</p>
  <pre><code>ssh -N -L 127.0.0.1:PORT:127.0.0.1:PORT ACCOUNT@HOST</code></pre>
  <p>Keep the tunnel open and paste the complete one-time URL into your browser. Caller Telnet and SSH use their own ports.</p>
+ <h2 id="source">Build and stage from source</h2>
+ <p>Open <code>distribution/freebsd/BUILDING.txt</code> in the source tree for the normal CMake build and release inputs. A packager can stage the files under one chosen prefix.</p>
+ <pre><code>DESTDIR="$PWD/stage" cmake --install build --prefix /opt/spitfire-x</code></pre>
+ <p>This stages the tree beneath <code>stage/opt/spitfire-x</code>. Use the <a href="#install">first-run setup</a> for a fresh board and the <a href="#upgrade">upgrade flow</a> for an existing board.</p>
  <h2 id="upgrade">Upgrade an existing FreeBSD board</h2>
  <p>Stop callers and close management before the update. Run these commands from the extracted newer FreeBSD package. Use your installed path if it differs.</p>
  <pre><code>"$HOME/sfx-freebsd/spitfire-x" --stop-management

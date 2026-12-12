@@ -18,7 +18,7 @@ From this folder:
 The two executable files are in build/. They are launched by SFX for an
 already-authorized caller transfer, not as standalone public services.
 
-Read third_party/sfx_file_transfer_linux/20261108/NOTICES.md, the licenses
+Read third_party/sfx_file_transfer/20261108/NOTICES.md, the licenses
 folder there, and LINUX_CHANGES.txt for original credits, license terms and
 the Linux changes. Source comments and original notices are retained.
 MANIFEST.json binds every file in this companion to its SHA-256 checksum.

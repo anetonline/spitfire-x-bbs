@@ -1,5 +1,6 @@
 #include <sodium.h>
 #include "sfx/platform/linux/ftn_native_custody.hpp"
+#include "sfx/platform/linux/portable_file_bindings.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <cerrno>

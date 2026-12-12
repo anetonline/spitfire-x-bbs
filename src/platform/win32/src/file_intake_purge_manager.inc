@@ -43,6 +43,8 @@ NativeFileOperationOutcome WindowsFileManager::purge_held_intake(const app::File
         if(boundary_)boundary_(FileManagerBoundary::after_staging_purge);
         if(placed){placed->remove_exact();placed.reset();}
         ins::require(staging.absent(r.stage_key)&&(!placed_directory||placed_directory->absent(app::file_intake_payload_name(r))),"file_purge_absence_unconfirmed");
+        if(request.staging)reconcile_portable_held_purge(installation_,owner_,staging.path()/r.stage_key,*request.staging);
+        if(request.placed)reconcile_portable_held_purge(installation_,owner_,placed_directory->path()/app::file_intake_payload_name(r),*request.placed);
         if(boundary_)boundary_(FileManagerBoundary::before_commit);
         ins::require(storage_.finish_file_intake_purge(actor_,request).succeeded(),"file_purge_completion_unconfirmed");
         return {true,false,true,{},"Explicit Sysop purge completed. No scan result or upload credit added."};

@@ -48,6 +48,8 @@ FtnRetentionPageResult process_ftn_retention_page(application::IFtnMailStorage& 
             auto sealed=probe->seal(*prepared.value);
             const auto executed=storage.execute_ftn_expiry(owner,sealed);
             if(executed){++result.removed;if(!probe->record_confirmed_removal(sealed))result.reason="ftn_retention_identity_snapshot_pending";}
+            // Windows holds the original by handle in place. POSIX captures it
+            // under a temporary name and restores that name on a denied expiry.
             else {result.reason="ftn_retention_expiry_held";if(executed.code==app::StorageErrorCode::io)break;}
         }catch(const std::exception&){
             // Local paths/exception details are not owner status text. A

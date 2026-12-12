@@ -1,5 +1,7 @@
 #include "sfx/platform/win32/file_manager.hpp"
 #include "sfx/platform/win32/installation_security.hpp"
+#include "sfx/platform/win32/portable_file_bindings.hpp"
+#include "sfx/platform/win32/portable_key_store.hpp"
 #include "sfx/adapters/storage/sqlite_storage.hpp"
 #include "sfx/test/storage_fakes.hpp"
 #include "sqlite_internal.hpp"
@@ -34,8 +36,78 @@ std::string diz_zip(){
     const std::string body="\r\n\x1b[31mUseful DIZ title\x1b[0m\r\nExtended DIZ text.\r\n";auto* entry=archive_entry_new();archive_entry_set_pathname(entry,"FILE_ID.DIZ");archive_entry_set_filetype(entry,AE_IFREG);archive_entry_set_size(entry,static_cast<la_int64_t>(body.size()));
     const auto header=archive_write_header(writer.get(),entry);archive_entry_free(entry);if(header!=ARCHIVE_OK||archive_write_data(writer.get(),body.data(),body.size())!=static_cast<la_ssize_t>(body.size())||archive_write_close(writer.get())!=ARCHIVE_OK)throw std::runtime_error("DIZ fixture write");return bytes;
 }
+
+int restart_held_purge(const std::filesystem::path& root,std::string_view phase){
+    const bool prepare=phase=="prepare-purge-restart";
+    check(prepare||phase=="finish-purge-restart","known purge test phase");
+    const auto owner_sid=ins::operator_sid();
+    const auto descriptor=ins::mutable_descriptor(owner_sid);
+    if(prepare){
+        check(!std::filesystem::exists(root),"fresh isolated purge fixture required");
+        for(const auto& path:{root,root/L"Config",root/L"Files",root/L"FTN",root/L"Data",
+            root/L"Data"/L"FileIntake",root/L"Data"/L"FileRemoved"})
+            ins::create_directory(path,descriptor.get());
+        check(bool(native::create_portable_board_key(root,owner_sid)),"initialize isolated portable board key");
+    }else{
+        check(native::configure_portable_file_bindings(root).state==native::PortableFileBindingState::ready,
+            "new process reopens saved portable snapshot");
+    }
+    sfx::test::FakeStoragePathPolicy paths;
+    storage::SqliteStorageSettings settings;settings.data_directory=root/L"Data";settings.utc_now=[]{return std::int64_t{1792248000};};
+    storage::SqliteStorage db(settings,paths);
+    check(db.start().succeeded(),"open isolated purge database");
+    const app::FileConfigurationActor owner{true,{}};
+    const app::FileActor caller{id(2),2,1,1};
+    const auto operation=id(41);
+    const auto staging=native::FilePayloadDirectory::private_store(root/L"Data"/L"FileIntake",owner_sid);
+    if(prepare){
+        check(db.shutdown().succeeded(),"close before fixture seed");
+        seed(settings.data_directory/L"SFX.DB");
+        check(db.start().succeeded(),"reopen fixture with synthetic actors");
+        const auto begun=db.begin_file_intake(caller,{operation,{2},false,"2026-10-17"});
+        check(bool(begun),"create exact purge fixture receipt");
+        app::FileIntakeReceived received;
+        {
+            auto lease=staging.create(begun.value->stage_key,128);
+            check(db.bind_file_intake_object(caller,operation,false,lease.object_identity()).succeeded(),
+                "bind isolated staging identity");
+            const std::string text="held private payload";
+            lease.append(reinterpret_cast<const std::uint8_t*>(text.data()),text.size());
+            received.operation=operation;received.filename="restart-purge.txt";received.payload=lease.identity();
+            received.transfer_complete=true;received.scan={app::FileScanVerdict::error,{},"Synthetic scan error"};
+        }
+        check(db.record_file_intake(caller,received).succeeded()&&
+            db.resolve_file_intake(owner,operation,received.payload,false,"Explicit test HOLD").succeeded(),
+            "record exact held upload");
+        const auto baseline=native::refresh_portable_file_snapshot(root,owner_sid,true);
+        check(baseline.published&&baseline.recorded==1&&baseline.deferred==0,"save the active identity before purge");
+        native::WindowsFileManager manager(db,owner,root,owner_sid,[](auto boundary){
+            if(boundary==native::FileManagerBoundary::after_staging_purge)
+                throw std::runtime_error("interrupted after native removal");
+        });
+        const auto preview=manager.preview_intake_purge(operation);
+        check(preview&&preview->staging&&!manager.purge_held_intake(*preview).completed&&
+            staging.absent(begun.value->stage_key)&&!db.file_intake_purge(owner,operation).value->completed,
+            "delete payload but interrupt the purge before database commit and snapshot refresh");
+    }else{
+        native::WindowsFileManager manager(db,owner,root,owner_sid);
+        const auto preview=manager.preview_intake_purge(operation);
+        check(preview&&preview->staging&&manager.purge_held_intake(*preview).completed&&
+            manager.purge_held_intake(*preview).completed,"resume the same purge and replay the result");
+        const auto durable=native::configure_portable_file_bindings(root);
+        check(durable.state==native::PortableFileBindingState::ready&&durable.recorded==0&&durable.deferred==0,
+            "the old identity is already gone from the saved snapshot before any refresh");
+        const auto updated=native::refresh_portable_file_snapshot(root,owner_sid);
+        check(updated.published&&updated.recorded==0&&updated.deferred==0,
+            "resumed purge retires the old identity without leaving a stale deferred record");
+    }
+    check(db.shutdown().succeeded(),"close isolated purge database");
+    std::cout<<"PASS "<<phase<<" "<<checks<<" checks\n";
+    return 0;
+}
 }
 int main(int argc,char** argv){try{
+    if(argc==3)return restart_held_purge(std::filesystem::absolute(argv[1]),argv[2]);
     check(argc==2,"new isolated root required");const auto fixture=std::filesystem::absolute(argv[1]);check(!std::filesystem::exists(fixture),"never overwrite or reuse fixture");const auto root=fixture/L"Install";
     const auto sid=ins::operator_sid();const auto descriptor=ins::mutable_descriptor(sid);
     for(const auto& path:{fixture,root,fixture/L"Input",root/L"Files",root/L"Files"/L"General",root/L"Files"/L"Uploads",root/L"Files"/L"UploadToSysop",root/L"Data",root/L"Data"/L"FileRemoved",root/L"Data"/L"FileIntake"})ins::create_directory(path,descriptor.get());

@@ -6,17 +6,6 @@ std::string publication_manifest(const std::vector<app::FtnExternalPublication>&
         for(auto b:row.job.digest){result+="0123456789abcdef"[b>>4];result+="0123456789abcdef"[b&15];}result+='\n';
     }require(result.size()<=65536,"ftn_external_publication_too_large");return result;
 }
-void rename_owned(const std::filesystem::path& from,const std::filesystem::path& to,bool replace){
-    require(replace||!std::filesystem::exists(to),"ftn_external_publication_collision");
-#ifdef _WIN32
-    require(MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_WRITE_THROUGH|(replace?MOVEFILE_REPLACE_EXISTING:0))!=0,"ftn_external_publication_rename_failed");
-#else
-    // The caller holds this link's exclusive BSO busy file. Copy names are
-    // unique to its database-owned job; only this publisher writes this pool.
-    require(rename(from.c_str(),to.c_str())==0,"ftn_external_publication_rename_failed");
-#endif
-    flush_parent(to);
-}
 void copy_outbound(const std::filesystem::path& root,const app::FtnExternalPublication& row,const ReadOutbound& source,const std::function<bool()>& running){
     require(row.job.file.size<=app::kFtnTransferMaximumBytes,"ftn_external_copy_too_large");
     const auto destination=checked(root,row.copy_path,true);
@@ -40,14 +29,14 @@ void copy_outbound(const std::filesystem::path& root,const app::FtnExternalPubli
         app::FtnDigest digest{};crypto_hash_sha256_final(&hash,digest.data());
         require(total==row.job.file.size&&digest==row.job.digest,"ftn_external_source_changed");staged.flush();
     }
-    rename_owned(temporary,destination,false);
+    native::rename_owned(temporary,destination,false);
 }
 void replace_flow(const std::filesystem::path& root,const std::string& relative,const std::string& bytes,const app::Identifier128& claim){
     require(bytes.size()<=8*1024*1024,"ftn_external_flow_full");const auto target=checked(root,relative,true);
     const auto name=relative+".sfx-"+token(claim)+".tmp";const auto temporary=checked(root,name,true);
     if(std::filesystem::exists(temporary))require(read_small(root,name,8*1024*1024)==bytes,"ftn_external_flow_stage_conflict");
     else{File file(temporary,true);file.write(bytes);file.flush();}
-    rename_owned(temporary,target,true);
+    native::rename_owned(temporary,target,true);
 }
 void release_busy(const std::filesystem::path& root,const std::string& relative,const std::string& own){
     const auto path=checked(root,relative);
@@ -55,12 +44,7 @@ void release_busy(const std::filesystem::path& root,const std::string& relative,
     // A subsequent mailer's lock is never ours to delete after a committed
     // handoff. A missing/foreign lock cannot cause the batch to be re-exported.
     if(read_small(root,relative,4096)!=own)return;
-#ifdef _WIN32
-    require(DeleteFileW(path.c_str())!=0,"ftn_external_busy_release_failed");
-#else
-    require(unlink(path.c_str())==0,"ftn_external_busy_release_failed");
-#endif
-    flush_parent(path);
+    native::remove_busy(path);
 }
 }
 PublicationResult publish_handoff(const std::filesystem::path& root,app::IFtnMailStorage& storage,const std::vector<app::FtnExternalPublication>& batch,const ReadOutbound& source,const std::function<bool()>& running,const std::function<void(std::string_view)>& boundary){
