@@ -62,6 +62,7 @@ def stage(source, build, assets, output):
                                         mode=row['mode'], policy=row['policy'])))
     controls = {name: ordinary_file(source, 'distribution/linux/' + name).read_bytes()
                 for name in ('install.py', 'legacy-docs-rc12.json')}
+    controls['README.txt'] = next(data for _, data, row in plans if row['path'] == 'readme.txt')
     manifest = dict(format=1, version=mapping['version'], platform=mapping['platform'],
                     layout_schema=mapping['layout_schema'], files=[p[2] for p in plans])
     # Validate every source/build/asset before creating the output. A failed
