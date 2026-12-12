@@ -32,7 +32,6 @@ void require(bool value,const char* why){if(!value)throw std::runtime_error(why)
 // all outstanding leases in this process, including different installations.
 std::recursive_mutex operations;
 std::map<dev_t,std::uint64_t> reserved;
-bool same_object(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
 bool same_content_stamp(const struct stat& a,const struct stat& b){
     return same_object(a,b)&&a.st_size==b.st_size&&a.st_mtim.tv_sec==b.st_mtim.tv_sec&&
         a.st_mtim.tv_nsec==b.st_mtim.tv_nsec;

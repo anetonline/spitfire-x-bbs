@@ -1,5 +1,6 @@
 #include "linux_qwk_reply_spool.hpp"
 #include "sfx/platform/linux/private_files.hpp"
+#include "sfx/platform/linux/unix_native.hpp"
 #include <sodium.h>
 #include <algorithm>
 #include <array>
@@ -18,10 +19,9 @@ constexpr std::array<std::size_t,9> maximums{255,255,app::kMessageSubjectCells,a
 std::array<const std::string*,9> fields(const app::QwkRecord& m){return {&m.from,&m.to,&m.subject,&m.body,&m.date,&m.time,&m.message_id,&m.in_reply_to,&m.when_written};}
 std::array<std::string*,9> fields(app::QwkRecord& m){return {&m.from,&m.to,&m.subject,&m.body,&m.date,&m.time,&m.message_id,&m.in_reply_to,&m.when_written};}
 void require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
-bool same_object(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
 bool private_directory(const struct stat& s){return S_ISDIR(s.st_mode)&&s.st_uid==geteuid()&&(s.st_mode&07777)==0700;}
 bool same_file(const struct stat& a,const struct stat& b){
-    return same_object(a,b)&&S_ISREG(b.st_mode)&&b.st_uid==geteuid()&&b.st_gid==a.st_gid&&
+    return host::same_object(a,b)&&S_ISREG(b.st_mode)&&b.st_uid==geteuid()&&b.st_gid==a.st_gid&&
         b.st_nlink==1&&(b.st_mode&07777)==0400&&a.st_size==b.st_size&&
         a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&
         a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
@@ -65,7 +65,7 @@ public:
             auto named_directory=host::open_owned_directory(job);struct stat current_directory{},held_directory{},current{},named{};
             if(!file||!directory||fstat(named_directory.get(),&current_directory)!=0||fstat(directory.get(),&held_directory)!=0||
                 !private_directory(current_directory)||!private_directory(held_directory)||
-                !same_object(directory_identity,current_directory)||!same_object(directory_identity,held_directory)||
+                !host::same_object(directory_identity,current_directory)||!host::same_object(directory_identity,held_directory)||
                 fstat(file.get(),&current)!=0||!same_file(identity,current)||
                 fstatat(directory.get(),"reply.spool",&named,AT_SYMLINK_NOFOLLOW)!=0||!same_file(identity,named))
                 return {app::StorageErrorCode::io,"sealed reply file or directory changed"};
@@ -121,7 +121,7 @@ application::StorageResult<std::shared_ptr<application::IQwkReplySource>> seal_l
         require(fstat(source->directory.get(),&source->directory_identity)==0&&private_directory(source->directory_identity),"reply_spool_private_directory");
         if(pinned_directory>=0){
             host::FileDescriptor duplicate(fcntl(pinned_directory,F_DUPFD_CLOEXEC,3));struct stat pinned{};
-            require(duplicate&&fstat(duplicate.get(),&pinned)==0&&private_directory(pinned)&&same_object(pinned,source->directory_identity),"reply_spool_host_directory_identity");
+            require(duplicate&&fstat(duplicate.get(),&pinned)==0&&private_directory(pinned)&&host::same_object(pinned,source->directory_identity),"reply_spool_host_directory_identity");
             source->directory=std::move(duplicate);
         }
         std::uint64_t field_bytes{};

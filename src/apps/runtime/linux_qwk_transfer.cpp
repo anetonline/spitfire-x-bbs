@@ -44,7 +44,6 @@ constexpr std::string_view helper_hash="cc5cabb21216fe4b99b2582560e89280bb785782
 #endif
 void require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
 struct stat status(int fd){struct stat s{};require(fstat(fd,&s)==0,"packet_stat");return s;}
-bool same(const struct stat& a,const struct stat& b){return a.st_dev==b.st_dev&&a.st_ino==b.st_ino;}
 std::string snapshot(int fd,std::size_t limit,const std::function<bool()>& cancelled={}){
     require(host::private_regular_file(fd,limit),"packet_private_object");const auto before=status(fd);
     std::string bytes(static_cast<std::size_t>(before.st_size),'\0');std::size_t at{};
@@ -55,7 +54,7 @@ std::string snapshot(int fd,std::size_t limit,const std::function<bool()>& cance
         require(n>0,"packet_read");at+=static_cast<std::size_t>(n);
     }
     const auto after=status(fd);
-    require(same(before,after)&&before.st_size==after.st_size&&before.st_mtim.tv_sec==after.st_mtim.tv_sec&&
+    require(host::same_object(before,after)&&before.st_size==after.st_size&&before.st_mtim.tv_sec==after.st_mtim.tv_sec&&
         before.st_mtim.tv_nsec==after.st_mtim.tv_nsec&&before.st_ctim.tv_sec==after.st_ctim.tv_sec&&
         before.st_ctim.tv_nsec==after.st_ctim.tv_nsec,"packet_object_changed");return bytes;
 }
@@ -111,7 +110,7 @@ bool close_except(const std::vector<int>& allowed,unsigned maximum)noexcept{
     return true;
 }
 bool unchanged(const struct stat& a,const struct stat& b){
-    return same(a,b)&&a.st_mode==b.st_mode&&a.st_uid==b.st_uid&&a.st_gid==b.st_gid&&b.st_nlink==1&&a.st_size==b.st_size&&
+    return host::same_object(a,b)&&a.st_mode==b.st_mode&&a.st_uid==b.st_uid&&a.st_gid==b.st_gid&&b.st_nlink==1&&a.st_size==b.st_size&&
         a.st_mtim.tv_sec==b.st_mtim.tv_sec&&a.st_mtim.tv_nsec==b.st_mtim.tv_nsec&&a.st_ctim.tv_sec==b.st_ctim.tv_sec&&a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
 }
 struct Work {
@@ -132,8 +131,8 @@ struct Work {
     }
     void verify()const{
         auto named_parent=host::open_owned_directory(path.parent_path());auto named_directory=host::open_owned_directory(path);
-        const auto current=status(named_directory.get());require(same(parent_identity,status(named_parent.get()))&&same(identity,current)&&
-            same(identity,status(directory.get()))&&(current.st_mode&07777)==0700,"packet_work_changed");
+        const auto current=status(named_directory.get());require(host::same_object(parent_identity,status(named_parent.get()))&&host::same_object(identity,current)&&
+            host::same_object(identity,status(directory.get()))&&(current.st_mode&07777)==0700,"packet_work_changed");
     }
     void exact_names(const std::set<std::string>& expected)const{
         verify();FD scan(openat(directory.get(),".",O_RDONLY|O_DIRECTORY|O_CLOEXEC));require(bool(scan),"packet_work_scan");
