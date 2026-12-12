@@ -1,3 +1,5 @@
+// Spitfire-X change: use std::end for the local character array bound.
+
 // Copyright 2016 Google Inc. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,6 +20,7 @@
 #include <cassert>
 #include <chrono>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 namespace cctz {
@@ -110,7 +113,7 @@ std::string FixedOffsetToName(const seconds& offset) {
   *ep++ = ':';
   ep = Format02d(ep, offset_seconds);
   *ep++ = '\0';
-  assert(ep == buf + sizeof(buf));
+  assert(ep == std::end(buf));
   return buf;
 }
 

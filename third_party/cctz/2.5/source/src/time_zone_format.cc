@@ -1,3 +1,5 @@
+// Spitfire-X change: use std::end for the local character array bound.
+
 // Copyright 2016 Google Inc. All Rights Reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -36,6 +38,7 @@
 #include <cstdint>
 #include <cstring>
 #include <ctime>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <vector>
@@ -335,7 +338,7 @@ std::string format(const std::string& format, const time_point<seconds>& tp,
 
   // Scratch buffer for internal conversions.
   char buf[3 + kDigits10_64];  // enough for longest conversion
-  char* const ep = buf + sizeof(buf);
+  char* const ep = std::end(buf);
   char* bp;  // works back from ep
 
   // Maintain three, disjoint subsequences that span format.

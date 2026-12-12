@@ -38,7 +38,9 @@
     },
     {
       "path": "source/src/time_zone_fixed.cc",
-      "sha256": "04df9f39fb900aa4e4924e6cc9a1076cda1ad60cfc3eb9950640f9a82c0e5724"
+      "sha256": "aebc14ee3a15742da0b6d876bbeea9452616040cc66b6096c444eea7a46ff2be",
+      "upstream_sha256": "04df9f39fb900aa4e4924e6cc9a1076cda1ad60cfc3eb9950640f9a82c0e5724",
+      "spitfire_x_change": "Use std::end for the local character array bound."
     },
     {
       "path": "source/src/time_zone_fixed.h",
@@ -46,7 +48,9 @@
     },
     {
       "path": "source/src/time_zone_format.cc",
-      "sha256": "b8bf9b7131e3f12793105a55e4b62f55cb90891199b505ea9bb99f283b084f4d"
+      "sha256": "657c97b13e80093a62a642952e4a2c29c3813853b059323b31024fb65877fa61",
+      "upstream_sha256": "b8bf9b7131e3f12793105a55e4b62f55cb90891199b505ea9bb99f283b084f4d",
+      "spitfire_x_change": "Use std::end for the local character array bound."
     },
     {
       "path": "source/src/time_zone_if.cc",
