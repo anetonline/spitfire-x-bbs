@@ -97,6 +97,12 @@ private:
     const IClock& clock_;
 };
 
+// Find the first eligible minute at or after the configured local time.
+std::optional<std::int64_t> next_bbs_calendar_run(
+    const BbsLocalTimeAdapters& local, std::int64_t after,
+    std::uint8_t hour, std::uint8_t minute,
+    std::optional<std::uint8_t> weekday, std::int64_t consumed) noexcept;
+
 struct Phase3aPrivateCompositionDependencies {
     ICallerNameClassificationPort& names;
     IPhase3aCredentialOperations& credentials;

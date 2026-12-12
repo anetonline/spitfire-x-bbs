@@ -405,4 +405,28 @@ void LinuxFilePayloadBindings::reconcile_recorded_removal(const fs::path& path,c
 std::size_t LinuxFilePayloadBindings::deferred_records()const{
     std::lock_guard<std::mutex> guard(impl_->mutex);impl_->live();return static_cast<std::size_t>(std::count_if(impl_->state.records.begin(),impl_->state.records.end(),[](const auto& record){return record.deferred;}));
 }
+void LinuxFilePayloadBindings::acknowledge_missing_ftn_original(const fs::path& original,const fs::path& alternate,
+    const app::FilePayloadIdentity& expected,const std::function<void()>& commit){
+    std::lock_guard<std::mutex> guard(impl_->mutex);
+    impl_->live();
+    const auto first=impl_->relative(original),second=impl_->relative(alternate);
+    const auto found=std::find_if(impl_->state.records.begin(),impl_->state.records.end(),[&](const auto& record){
+        return record.logical.volume==expected.volume&&record.logical.file_id==expected.file_id;
+    });
+    require(found!=impl_->state.records.end()&&(found->path==first||found->path==second)&&
+        found->bytes==expected.bytes&&found->digest==expected.sha256,"ftn_missing_original_map_unavailable");
+    const auto directory=open_owned_directory(original.parent_path());
+    struct stat named{};
+    require(fstatat(directory.get(),original.filename().c_str(),&named,AT_SYMLINK_NOFOLLOW)<0&&errno==ENOENT,
+        "ftn_missing_original_file_present");
+    require(fstatat(directory.get(),alternate.filename().c_str(),&named,AT_SYMLINK_NOFOLLOW)<0&&errno==ENOENT,
+        "ftn_missing_original_file_present");
+    commit();
+    if(!found->active&&!found->deferred)return;
+    const bool was_active=found->active,was_deferred=found->deferred;
+    found->active=false;
+    found->deferred=false;
+    try{impl_->save();}
+    catch(...){found->active=was_active;found->deferred=was_deferred;throw;}
+}
 }

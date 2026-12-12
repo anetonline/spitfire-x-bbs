@@ -168,6 +168,7 @@ public:
     application::FtnRuntimeResponse ftn_runtime(const application::FtnRuntimeRequest&);
     application::FtnRuntimeResponse ftn_runtime_checked(const application::FtnRuntimeRequest&,application::Identifier128,std::int64_t);
     application::FtnHeldControlResponse ftn_held(const application::FtnHeldControlRequest&);
+    std::string acknowledge_missing_ftn_original(application::Identifier128,std::int64_t revision);
     application::AlphaControlResponse configure_scheduler(const application::AlphaSchedulerSettingsRequest&,std::optional<std::uint32_t> retained={});
     LinuxScheduledJobSnapshot scheduled_job(std::string_view);
     std::uint64_t request_compaction();

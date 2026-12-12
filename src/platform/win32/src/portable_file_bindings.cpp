@@ -128,6 +128,35 @@ void record_portable_new_file(const fs::path& path,HANDLE file){
 void record_portable_removed_file(const fs::path& path,const application::FileObjectIdentity& logical){
     std::lock_guard<std::mutex> lock(context_mutex);if(active_context&&inside(path,active_context->snapshot.root)&&owned_relative(relative_under(path,active_context->snapshot.root)))removed_objects[active_context->snapshot.root].emplace(logical.volume,logical.file_id);
 }
+void reconcile_portable_held_purge(const fs::path& root,const std::wstring& owner,const fs::path& path,
+    const application::FilePayloadIdentity& expected){
+    if(!inside(path,root))return;
+    const auto relative=relative_under(path,root);
+    if(!owned_relative(relative))return;
+    {
+        std::lock_guard<std::mutex> context_lock(context_mutex);
+        if(!active_context||!same(active_context->snapshot.root,root))return;
+    }
+    std::lock_guard<std::mutex> lock(publication_mutex);
+    const auto key=load_portable_board_key(root);
+    require(bool(key),"file_identity_board_key_unavailable");
+    auto snapshot=read_snapshot(root,*key.value);
+    const auto actual=root_identity(root);
+    require(snapshot&&same(snapshot->root,root)&&snapshot->volume==actual.first&&snapshot->root_id==actual.second,
+        "file_purge_identity_snapshot_unavailable");
+    const auto entry=std::find_if(snapshot->records.begin(),snapshot->records.end(),[&](const auto& record){
+        return record.logical_volume==expected.volume&&record.logical_id==expected.file_id;
+    });
+    if(entry==snapshot->records.end())return;
+    // A snapshot can predate the final received bytes. Native deletion and
+    // the prepared purge both bind the same logical ID at the same owned path.
+    require(same(normalized(fs::u8path(entry->relative)),relative),"file_purge_identity_path_changed");
+    const auto pins=pin_path(root,relative);
+    require(GetFileAttributesW(native(root/relative).c_str())==INVALID_FILE_ATTRIBUTES&&GetLastError()==ERROR_FILE_NOT_FOUND,
+        "file_purge_identity_absence_unconfirmed");
+    snapshot->records.erase(entry);
+    publish(root,owner,*snapshot,*key.value,{});
+}
 void retire_missing_ftn_file_identity(const fs::path& root,const std::wstring& owner,
     const application::FilePayloadIdentity& expected,const fs::path& original,
     const fs::path& alternate,bool acknowledged,const std::function<void()>& commit){

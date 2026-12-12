@@ -2319,6 +2319,7 @@ function ftnHeldData(){
   try{const raw=sessionStorage.getItem(draftKey+'-held');if(raw&&raw.length<8192){const saved=JSON.parse(raw);if(saved.pending&&['resolve','reprocess','tic'].includes(saved.pending.kind)&&/^[a-f0-9]{32}$/.test(saved.pending.operation)){h.pending=saved.pending;h.selected=typeof saved.selected==='string'?saved.selected:'';h.notice='An action is unconfirmed. Check Action Result reconciles that same recorded request; it never creates a new operation.';}for(const key of ['network','reason','find'])if(typeof saved.query?.[key]==='string'&&saved.query[key].length<=140)h.query[key]=saved.query[key];}}catch{h.notice='The saved Held Mail request could not be read. Check the original and its recorded decisions before taking another action.';}
   return h;
 }
+ftnHeldReasons.ftn_missing_collision_original_acknowledged='Missing original acknowledged';
 function ftnHeldRemember(){const h=ftnHeldData();try{sessionStorage.setItem(draftKey+'-held',JSON.stringify({pending:h.pending,selected:h.selected,query:h.query}));}catch{throw new Error('This tab could not retain the exact Held Mail request. Keep it open and use Check Action Result.');}}
 function ftnHeldButton(parent,id,label,action){const b=element('button',label);b.type='button';b.id=id;b.onclick=()=>ftnWork(action);parent.append(b);return b;}
 function ftnHeldField(key,label,value,choices){const l=element('label',label),input=document.createElement(choices?'select':'input');input.id='held-'+key;l.htmlFor=input.id;if(choices){for(const [v,name] of choices){const option=element('option',name);option.value=v;input.append(option);}}else{input.type='text';input.maxLength=140;}input.value=value;$('ftn-fields').append(l,input);return input;}
@@ -2369,7 +2370,13 @@ async function ftnHeldRender(){
       }
     }
     const retry=d.tic?.retry||d.retry;if(retry)$('ftn-fields').append(element('p','Last reviewed retry: '+(!retry.finished?'Queued / processing':retry.processed?'Processed':'Not processed')+(retry.reason?' ('+retry.reason+')':'')+'.'));
-    if(!d.recovery_required&&d.mode!==2&&!r.retry_pending&&(r.tic?r.state!==4:r.state===3&&r.message_original))ftnHeldButton($('ftn-fields'),'held-reprocess','Reprocess Original...',ftnHeldReprocess);
+    const acknowledged=r.reason==='ftn_missing_collision_original_acknowledged';
+    if(!acknowledged&&!d.recovery_required&&d.mode!==2&&!r.retry_pending&&(r.tic?r.state!==4:r.state===3&&r.message_original))ftnHeldButton($('ftn-fields'),'held-reprocess','Reprocess Original...',ftnHeldReprocess);
+    if(!r.tic&&r.message_original&&r.state===3&&!r.retry_pending&&d.mode!==1&&
+       (r.reason==='ftn_message_id_content_collision'||acknowledged)){
+      if(d.bbs_running)$('ftn-fields').append(element('p','Stop the BBS and reload Details to acknowledge a missing original.'));
+      else ftnHeldButton($('ftn-fields'),'held-acknowledge-missing',acknowledged?'Verify Missing Original Acknowledgment...':'Acknowledge Missing Original...',ftnHeldAcknowledgeMissing);
+    }
     ftnHeldButton($('ftn-fields'),'held-detail-reload','Reload Details',()=>ftnHeldDetail(r.ingress));
   }
   ftnHeldButton($('ftn-fields'),'held-check','Check Action Result',ftnHeldSubmit);$('ftn-result').textContent=h.notice;ftnControls();
@@ -2383,6 +2390,24 @@ async function ftnHeldReprocess(){
   const h=ftnHeldData(),d=h.detail,r=d?.rows[0];if(h.pending||!r||r.retry_pending||d.recovery_required||d.mode===2)return;
   if(!await ftnPrompt(d.tic?'Review Reprocess TIC':'Review Reprocess Original',['File: '+r.file+'; reason '+(ftnHeldReasons[r.reason]||r.reason)+'.',d.tic?'Retry the exact retained TIC and its original publication? Current credentials, permissions, original files and forwarding plan are checked again. Changed or missing objects stay held.':'Reprocess this exact retained original under current credentials, admission, mappings and recipient decisions? Already committed messages are not delivered twice.','This queues one reviewed attempt. It does not promise completion or send the original again.'],'Queue Reviewed Retry'))return;
   const token=await api('/api/ftn/held/token',{});h.pending={kind:d.tic?'tic':'reprocess',operation:token.operation,ingress:r.ingress,previous:(d.tic?.retry||d.retry)?.operation||'0'.repeat(32),revision:d.revision};if(d.tic)h.pending.review=d.tic.review;ftnHeldRemember();await ftnHeldSubmit();
+}
+async function ftnHeldAcknowledgeMissing(){
+  const h=ftnHeldData(),d=h.detail,r=d?.rows[0];if(h.pending||!r||d.bbs_running)return;
+  if(!await ftnPrompt('Acknowledge Missing Original',['File: '+r.file+'.','Confirm that you intend to close this held bundle if SFX verifies that its original is absent. The rejection receipt will be retained.'],'Acknowledge Missing Original'))return;
+  let result;
+  try{result=await api('/api/ftn/held/acknowledge-missing',{ingress:r.ingress,revision:d.revision});}
+  catch{h.notice='The result is unconfirmed. Reload Details to check the saved acknowledgment.';await ftnHeldRender();return;}
+  const reasons={
+    ftn_missing_original_bbs_running:'Stop the BBS and reload Details before acknowledging the missing original.',
+    ftn_missing_original_file_present:'SFX found a file at an original location. Review it before closing the record.',
+    ftn_missing_original_other_held_messages:'Other held messages in this bundle still need review.',
+    ftn_missing_original_receipt_still_needed:'A pending action or incomplete receipt still needs review.',
+    ftn_missing_original_review_changed:'The FTN settings changed. Reload Details and review the original again.'
+  };
+  await ftnHeldDetail(r.ingress);
+  h.notice=result.ok?'Missing original acknowledged. The rejection receipt was retained.':
+    reasons[result.reason]||'The acknowledgment could not be confirmed. Reload Details before taking another action.';
+  await ftnHeldRender();
 }
 async function ftnHeldSubmit(){
   const h=ftnHeldData();if(!h.pending)return;const request=structuredClone(h.pending);ftnHeldRemember();
@@ -2672,7 +2697,7 @@ function cpBinkpRender(){
   if(cpBinkpFollow){item=d.sessions.reduce((best,s)=>!best||(s.active&&!best.active)||(s.active===best.active&&BigInt(s.serial)>BigInt(best.serial))?s:best,null);cpBinkpSelected=item?.serial||'';}
   const select=$('cp-binkp-session');if(document.activeElement!==select){select.replaceChildren();const follow=element('option','Follow active session');follow.value='';select.append(follow);for(const s of d.sessions){const option=element('option','#'+s.serial+' '+s.network+(s.link?' / '+s.link:'')+' - '+(s.outbound?'Outbound':'Inbound')+' - '+(s.active?'Active':s.completed?'Completed':'Ended'));option.value=s.serial;select.append(option);}if(!cpBinkpFollow&&!item){const missing=element('option','Selected session is no longer retained');missing.value=cpBinkpSelected;select.append(missing);}select.value=cpBinkpFollow?'':cpBinkpSelected;}
   const transfers=element('div','','panel-grid');transfers.append(cpBinkpTransfer(item,true),cpBinkpTransfer(item,false));body.append(transfers);
-  if(item)body.append(cpObservationTable(['Session','Observation'],[['Configured peer address',item.peer_address||'Unconfigured peer'],['Configured endpoint',item.endpoint||'Unavailable'],['Peer verification',item.peer_verified?'Verified':'Not verified'],['Files sent / received',item.sent_files+' / '+item.received_files],['Bytes sent / received',item.sent_bytes+' / '+item.received_bytes],['Result',item.reason||'No result recorded yet']]));
+  if(item)body.append(cpObservationTable(['Session','Observation'],[['Configured peer address',item.peer_address||'Unconfigured peer'],['Configured endpoint',item.endpoint||'Unavailable'],['Peer verification',item.peer_verified?'Verified':'Not verified'],['Files sent / received',item.sent_files+' / '+item.received_files],['Last sent',item.last_sent?.name||'None yet'],['Last received',item.last_received?.name||'None yet'],['Bytes sent / received',item.sent_bytes+' / '+item.received_bytes],['Result',item.reason||'No result recorded yet']]));
   body.append(cpObservationTable(['Processing','Count'],[['Processed receipts',d.processed_receipts],['Held receipts',d.held_receipts],['Imported messages',d.imported_messages],['Replayed messages',d.replayed_messages],['Scanned messages',d.scanned_messages]].map(([label,value])=>[label,d.running?value:'Not running'])));
   if(!cpBinkpActivityPaused)$('cp-binkp-activity').textContent=d.activity.length?d.activity.map(a=>ftnHeldTime(a.utc,d.zone)+(a.session?'  #'+a.session:'')+'  '+a.network+(a.link?' / '+a.link:'')+'\n  '+a.message).join('\n'):'No current BinkP activity to show.';
   $('cp-binkp-activity-pause').textContent=cpBinkpActivityPaused?'Resume Activity':'Pause Activity';

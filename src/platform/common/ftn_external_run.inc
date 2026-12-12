@@ -3,15 +3,8 @@ std::string digest_hex(const app::FtnDigest& digest){std::string result;for(auto
 app::FtnDigest digest_text(std::string_view text){app::FtnDigest result{};crypto_hash_sha256(result.data(),reinterpret_cast<const unsigned char*>(text.data()),text.size());return result;}
 bool run_name(std::string_view run){return run.size()==32&&std::all_of(run.begin(),run.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');})&&run.find_first_not_of('0')!=run.npos;}
 struct ProfileErase {std::string& text;~ProfileErase(){if(!text.empty())sodium_memzero(text.data(),text.size());}};
-void private_profile_root(const std::filesystem::path& root){
-#ifdef _WIN32
-    require(win32::WindowsStorageDaclPolicy(win32::current_process_user_sid_string()).assess(root/"FTN",win32::StorageDaclObjectKind::directory).status.succeeded(),"ftn_external_ftn_folder_not_private");
-#else
-    struct stat state{};require(lstat((root/"ftn").c_str(),&state)==0&&S_ISDIR(state.st_mode)&&state.st_uid==geteuid()&&(state.st_mode&0077)==0,"ftn_external_ftn_folder_not_private");
-#endif
-}
 std::string read_secret_profile(const std::filesystem::path& root,std::string_view relative){
-    private_profile_root(root);File file(checked(root,relative),false,false,true);require(file.size()<=65536,"ftn_external_profile_too_large");
+    native::private_profile_root(root);File file(checked(root,relative),false,false,true);require(file.size()<=65536,"ftn_external_profile_too_large");
     std::string result;std::array<char,4096> buffer{};
     struct Erase {decltype(buffer)& bytes;~Erase(){sodium_memzero(bytes.data(),bytes.size());}} erase{buffer};
     for(;;){const auto count=file.read(buffer.data(),buffer.size());if(!count)break;require(count<=65536-result.size(),"ftn_external_profile_too_large");result.append(buffer.data(),count);}file.verify();return result;
@@ -19,7 +12,7 @@ std::string read_secret_profile(const std::filesystem::path& root,std::string_vi
 struct RunManifest {std::string profile_hash;std::vector<app::FtnAddress> protected_remote;app::FtnDigest digest;};
 std::string lower_leaf(std::string value){for(auto& c:value)if(c>='A'&&c<='Z')c=static_cast<char>(c+32);return value;}
 RunManifest read_run_manifest(const std::filesystem::path& root,std::string_view run){
-    private_profile_root(root);
+    native::private_profile_root(root);
     require(run_name(run),"ftn_external_run_invalid");const auto text=read_small(root,"FTN/External/Runs/"+std::string(run)+"/Manifest",65536);
     std::vector<std::string_view> lines;std::string_view rest=text;
     while(!rest.empty()){const auto end=rest.find('\n');require(end!=rest.npos&&lines.size()<1024,"ftn_external_run_manifest_invalid");lines.push_back(rest.substr(0,end));rest.remove_prefix(end+1);}
@@ -38,20 +31,14 @@ void verify_run_record(const std::filesystem::path& root,const app::FtnExternalR
 }
 }
 RunProfile prepare_run(const std::filesystem::path& root,std::string_view source_profile,std::string_view recorder){
-#ifdef _WIN32
-    // Sysop preparation creates the secret snapshot. An independently managed
-    // System mailer may use an already prepared run, but is not its owner.
-    require(win32::current_process_user_sid_string()!=L"S-1-5-18","ftn_external_prepare_requires_sysop_account");
-#endif
+    native::require_preparing_account();
     require(app::valid_ftn_external_path(recorder)&&recorder.find('/')!=0,"ftn_external_recorder_path_invalid");
     auto text=read_secret_profile(root,canonical_relative(source_profile));ProfileErase erase{text};auto profile=app::parse_ftn_external_profile(text,path_style);require(profile.has_value(),"ftn_external_profile_unsupported");ProfileErase erase_config{profile->configuration};
     for(const auto& network:profile->networks)for(const auto* leaf:{"Copies","Outbound","Journal"})(void)checked(root,app::ftn_external_root(network.code)+"/"+leaf+"/probe",true);
     for(const auto* leaf:{"Inbound/Secure","Inbound/Nonsecure","Temp","Records","Consumed","Runs"})(void)checked(root,std::string("FTN/External/")+leaf+"/probe",true);
     app::Identifier128 identifier;randombytes_buf(identifier.bytes.data(),identifier.bytes.size());require(identifier.valid(),"ftn_external_run_random_failed");const auto run=token(identifier);
-    const auto base="FTN/External/Runs/"+run;auto command=std::string(recorder);
-#ifdef _WIN32
-    std::string escaped;for(char c:command){if(c=='/')escaped+="\\\\";else escaped+=c;}command=std::move(escaped);
-#endif
+    const auto base="FTN/External/Runs/"+run;
+    const auto command = native::recorder_command(std::string(recorder));
     profile->configuration+="log \""+native_relative(base+"/binkd.log")+"\"\nloglevel 4\nconlog 0\nexec \"!"+command+" --record-run "+run+" *F *P *A*\" \""+native_relative("FTN/External/Inbound/probe").substr(0,native_relative("FTN/External/Inbound/probe").size()-5)+"*\"\n";
     const auto config=base+"/binkd.cfg";publish_once(root,config,profile->configuration);
     std::string manifest="SFX-BINKD-RUN-1\n"+run+"\n"+digest_hex(digest_text(profile->configuration))+"\n";

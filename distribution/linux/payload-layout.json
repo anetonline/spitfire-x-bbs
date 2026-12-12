@@ -155,90 +155,6 @@
       "case_exception": null
     },
     {
-      "source": "Bin/tzdata/africa",
-      "target": "bin/tzdata/africa",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/antarctica",
-      "target": "bin/tzdata/antarctica",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/asia",
-      "target": "bin/tzdata/asia",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/australasia",
-      "target": "bin/tzdata/australasia",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/backward",
-      "target": "bin/tzdata/backward",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/etcetera",
-      "target": "bin/tzdata/etcetera",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/europe",
-      "target": "bin/tzdata/europe",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/leapseconds",
-      "target": "bin/tzdata/leapseconds",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/LICENSE",
-      "target": "bin/tzdata/LICENSE",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/northamerica",
-      "target": "bin/tzdata/northamerica",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/southamerica",
-      "target": "bin/tzdata/southamerica",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
-      "source": "Bin/tzdata/version",
-      "target": "bin/tzdata/version",
-      "mode": "0644",
-      "policy": "always",
-      "case_exception": "canonical-iana-resource"
-    },
-    {
       "source": "Display/batch.ans",
       "target": "display/batch.ans",
       "mode": "0644",
@@ -3700,7 +3616,6 @@
     "Display/*": "distribution/Display/*",
     "Docs/Sysop/*": "docs/sysop/*",
     "Docs/ThirdParty/*": "distribution/ThirdParty/manifest.json; use distribution/linux/THIRD_PARTY.txt for the Linux summary",
-    "Bin/tzdata/*": "third_party/tzdata/2026f/data/*; preserve exact IANA relative names",
     "Bin/Tools/prepare_linux_dos.py": "scripts/prepare_linux_dos.py",
     "Bin/Tools/linux_dos_pop22_amd64.json": "scripts/linux_dos_pop22_amd64.json",
     "Docs/LINUX_DOS_DOORS.txt": "docs/LINUX_DOS_DOORS.txt",

@@ -40,6 +40,10 @@ Spitfire-X BBS [VERSION]
                                                                          Page 1
         -----------------------------------------------------------------------
         -+ SPITFIRE-X BULLETIN BOARD SYSTEM - SYSOP README +-
+
+        Fresh install and upgrade instructions follow in this README.
+        For source builds, open distribution/BUILDING.txt.
+
         -----------------------------------------------------------------------
 
         INTRODUCTION

@@ -175,15 +175,18 @@ private:
         if (!wire_ || !wire_->artwork_preferred())return {};
         const auto names=trusted_igs_display_names(selection);
         if (names.generic.empty())return {};
-        const auto bulletin=selection.identity==TrustedDisplayIdentity::bulletin_page ?
-            std::optional<unsigned>{selection.bulletin_number} : std::nullopt;
+        const auto show = [&](const std::string& name) {
+            if (selection.identity == TrustedDisplayIdentity::bulletin_page)
+                return visit_artwork(reader, name, visit, selection.bulletin_number, prepare);
+            return visit_artwork(reader, name, visit, std::nullopt, prepare);
+        };
         if(!names.exact.empty()) {
-            if(const auto shown=visit_artwork(reader,names.exact,visit,bulletin,prepare))return shown;
+            if (const auto shown = show(names.exact)) return shown;
             TrustedDisplaySelector selector(reader);
             const auto existing=selector.select(selection);
             if(existing.available() && existing.program->exact_security_match)return {};
         }
-        return visit_artwork(reader,names.generic,visit,bulletin,prepare);
+        return show(names.generic);
     }
 
     std::optional<bool> show_artwork(const SessionArtwork& selected,

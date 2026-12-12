@@ -8,7 +8,7 @@
                         ____      Personal Computers     ____
                            _______________________________
                              ____                    ____
-                               _____    1.0.0b24     ____
+                               _____    1.0.0b25     ____
                                  ___________________
 
 
@@ -19,12 +19,12 @@
                                Sysop Quick Start
                                   MIT License
                                    
-                         Linux AMD64 v1.0.0b24 Beta Release
+                         Linux AMD64 v1.0.0b25 Beta Release
 
 
 
                      ------------------------------------------
-                      >>> Release Date   December 5, 2026   <<<
+                      >>> Release Date   December 11, 2026  <<<
                      ------------------------------------------
 
 
@@ -79,6 +79,9 @@
         xdg-utils). Use section 6 only when connecting by SSH from another
         computer.
 
+        For an existing board, use the upgrade section below. For source
+        builds, open distribution/BUILDING.txt in the source archive.
+
         1.0 - FRESH INSTALL ON THE LINUX DESKTOP
         ----------------------------------------
 
@@ -92,8 +95,8 @@
         Linux desktop in your download folder, extract it once, then enter its
         versioned folder. For this release:
 
-            tar -xzf spitfire-x-1.0.0b24-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b24-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b25-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b25-linux-x86_64
             python3 install.py
 
              Keep two folders separate. The extracted versioned folder is
@@ -263,7 +266,7 @@
              Download the new single .tar.gz and compare its checksum with
         the SHA-256 published with the release:
 
-            sha256sum spitfire-x-1.0.0b24-linux-x86_64.tar.gz
+            sha256sum spitfire-x-1.0.0b25-linux-x86_64.tar.gz
 
              The installer takes its own verified snapshot of the board
         (see 5.3), but a second copy costs little. In the Control Panel,
@@ -288,8 +291,8 @@
         inside your board. Ask the new installer what it would do. --check
         reads your board and changes nothing:
 
-            tar -xzf spitfire-x-1.0.0b24-linux-x86_64.tar.gz
-            cd spitfire-x-1.0.0b24-linux-x86_64
+            tar -xzf spitfire-x-1.0.0b25-linux-x86_64.tar.gz
+            cd spitfire-x-1.0.0b25-linux-x86_64
             python3 install.py --prefix "$HOME/sfx" --check
 
              The report shows the installed and new versions, how many

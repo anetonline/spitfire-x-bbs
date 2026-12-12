@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "1.0.0b24",
+  "version": "1.0.0b25",
   "platform": "linux-amd64",
   "layout_schema": "linux-lowercase-v1",
   "files": [
@@ -122,90 +122,6 @@
       "policy": "always",
       "kind": "source",
       "input": "src/apps/linux_web/app.css"
-    },
-    {
-      "path": "bin/tzdata/africa",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/africa"
-    },
-    {
-      "path": "bin/tzdata/antarctica",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/antarctica"
-    },
-    {
-      "path": "bin/tzdata/asia",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/asia"
-    },
-    {
-      "path": "bin/tzdata/australasia",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/australasia"
-    },
-    {
-      "path": "bin/tzdata/backward",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/backward"
-    },
-    {
-      "path": "bin/tzdata/etcetera",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/etcetera"
-    },
-    {
-      "path": "bin/tzdata/europe",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/europe"
-    },
-    {
-      "path": "bin/tzdata/leapseconds",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/leapseconds"
-    },
-    {
-      "path": "bin/tzdata/LICENSE",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/LICENSE"
-    },
-    {
-      "path": "bin/tzdata/northamerica",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/northamerica"
-    },
-    {
-      "path": "bin/tzdata/southamerica",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/southamerica"
-    },
-    {
-      "path": "bin/tzdata/version",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "third_party/tzdata/2026f/data/version"
     },
     {
       "path": "display/batch.ans",
@@ -727,13 +643,6 @@
       "input": "distribution/ThirdParty/notices/curl-PROVENANCE.md"
     },
     {
-      "path": "docs/thirdparty/notices/date-license.txt",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "distribution/ThirdParty/notices/date-LICENSE.txt"
-    },
-    {
       "path": "docs/thirdparty/notices/libarchive-license.txt",
       "mode": "0644",
       "policy": "always",
@@ -760,13 +669,6 @@
       "policy": "always",
       "kind": "source",
       "input": "distribution/ThirdParty/notices/nlohmann-json-LICENSE.MIT"
-    },
-    {
-      "path": "docs/thirdparty/notices/tzdata-license.txt",
-      "mode": "0644",
-      "policy": "always",
-      "kind": "source",
-      "input": "distribution/ThirdParty/notices/tzdata-LICENSE.txt"
     },
     {
       "path": "docs/thirdparty/notices/zlib-license.txt",
@@ -1033,6 +935,13 @@
       "policy": "fresh",
       "kind": "source",
       "input": "distribution/Config/jxl.ini"
+    },
+    {
+      "path": "docs/thirdparty/notices/cctz-license.txt",
+      "mode": "0644",
+      "policy": "always",
+      "kind": "source",
+      "input": "third_party/cctz/2.5/source/LICENSE"
     }
   ]
 }

@@ -1,6 +1,7 @@
     api_get("/api/ftn/held",[&](const auto& request,auto& response){
         const auto query=rt::web::web_ftn_held_query(ftn_query(request,{{"ingress",""},{"after",""},{"offset","0"},{"network",""},{"reason",""},{"find",""}}));
         auto out=rt::web::web_ftn_held_reply(runtime.ftn_held(query));
+        out["bbs_running"]=runtime.bbs_owned();
         out["time_zone"]="";const auto current=runtime.configuration();
         if(current){const auto zone=host::LinuxBbsTimeZoneRuleProvider::create(current->active.bbs_time_zone);if(zone)out["time_zone"]=zone->iana_zone();}
         if(!query.ingress.valid()){
@@ -16,6 +17,11 @@
         json_response(response,rt::web::web_ftn_held_reply(runtime.ftn_held(query)));
     });
     api_post("/api/ftn/held/token",[&](const auto& request,auto& response){require_keys(parse(request,128),{});json_response(response,{{"operation",random_token().substr(0,32)}});});
+    api_post("/api/ftn/held/acknowledge-missing",[&](const auto& request,auto& response){
+        const auto [ingress,revision]=rt::web::web_ftn_missing_original(parse(request,256));
+        const auto reason=runtime.acknowledge_missing_ftn_original(ingress,revision);
+        json_response(response,{{"ok",reason.empty()},{"reason",reason}});
+    });
     api_post("/api/ftn/held/action",[&](const auto& request,auto& response){
         // The retained exact request can reconcile its durable receipt. Storage
         // owns idempotency, revision/CAS and current policy checks; no UI proof,

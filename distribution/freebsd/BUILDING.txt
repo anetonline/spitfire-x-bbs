@@ -1,40 +1,59 @@
-Build the FreeBSD package
-=========================
+Build or install Spitfire-X BBS on FreeBSD
+=========================================
 
-Build on FreeBSD 15.1 amd64 with the base Clang and OpenSSL, CMake, Ninja,
-and Python 3. Use an independent build directory. The b24 source package includes SFXGuessR2Source and FreeBSDStarterSources.
-Copy the exact Guess binary at StarterRuntime/freebsd/sfxguess32 and the
-FreeBSD NewsWire-X build into the starter directory under the names
-sfxguess32 and newswire-x-rss. The source package also provides the
-CMake projects for rebuilding the two Doors.
+Install an existing package
+---------------------------
+To install or upgrade a board from the FreeBSD amd64 release TAR, open
+README.txt at the top of the extracted folder. The guide is also available
+in the source tree as distribution/freebsd/README.txt and in the Sysop Wiki
+under FreeBSD install and controls.
 
-Configure and build the SFX runtime, Control Panel, and transfer helpers.
+Build the source
+----------------
+Use FreeBSD 15.1 amd64 with the base Clang and OpenSSL, CMake and GNU Make.
+Ninja is an optional generator. Python 3 runs the launcher and Sysop console.
 
-    cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DSFX_EXPERIMENTAL_FREEBSD_RUNTIME=ON -DSFX_USE_SYSTEM_OPENSSL=ON \
-      -DSFX_FREEBSD_STARTER_DIR=/absolute/path/to/starter-binaries
-    cmake --build out --target SFXRuntime SFXWeb SFXFileTransfer SFXQWKTransfer
+    mkdir build
+    cd build
+    cmake ..
+    cmake --build . -j8
 
-For the DOS bridge, build libDOSBox at commit
-27e1d4e7cad94602afbe0aef9a3f53d10db3159d with its FreeBSD CMake project.
-Collect its native libdosbox.so.2 and upstream COPYING in a separate DOS
-output directory. Build distribution/freebsd/dos-door-bridge.c with the
-matching public include directory and link the native libdosbox.so.2.
-Name the resulting program sfx-dos-door. Supply this directory to the
-stager with --dos-dir. The release source TAR includes the matching libDOSBox source.
+For a new tree with Ninja, use cmake -S . -B out -G Ninja from the source
+folder, then cmake --build out --parallel.
 
-Stage into an existing output parent. The stager checks replacement
-binary format, helper hashes, and each reused runtime asset against the
-pinned input list. The b24 build uses the published b23 Linux TAR
-with SHA-256 f7e82cc2c839133c03c0394dad8950b9a143ea97fd071da6cd573cc055ba27ad
-for those stock assets. The Sysop Wiki and configuration inputs come
-from the source checkout.
+The source build looks for an installed libsodium first. The bundled copy
+is used automatically if one is unavailable. Use
+-DSFX_PREFER_SYSTEM_LIBSODIUM=OFF to select the pinned static source for a
+standalone package. The board's configured time zone uses the host's
+zoneinfo files.
 
-    python3 distribution/freebsd/stage-package.py --build-dir out \
-      --starter-dir /absolute/path/to/starter-binaries \
-      --starter-source /absolute/path/to/FreeBSDStarterSources \
-      --linux-asset-tar /absolute/path/to/linux-package.tar.gz \
-      --output /absolute/path/to/output
+Stage a package
+---------------
+From the source folder, stage a self-contained tree with a chosen prefix.
 
-Start with a fresh fixture and check a real in-place upgrade before
-installing on a live board.
+    DESTDIR="$PWD/stage" cmake --install build --prefix /opt/spitfire-x
+
+The example stages files beneath stage/opt/spitfire-x. CMake installs the
+programs, launchers, standard displays, default configuration and Sysop
+Wiki. The install step stages files. Board initialization and existing-board
+upgrades have their own steps in the installation guide.
+
+Optional starter and DOS components
+-----------------------------------
+The corresponding SFX source package includes sources for SFX Guess, the
+FreeBSD starter doors and libDOSBox. Build the starter executables or take
+the matching Guess executable from StarterRuntime/freebsd/sfxguess32. Put
+sfxguess32 and newswire-x-rss in an input directory and pass it at configure
+time as -DSFX_FREEBSD_STARTER_DIR=/path/to/starter-binaries. Supply the
+FreeBSDStarterSources directory via -DSFX_FREEBSD_STARTER_SOURCE_DIR=...
+to include the NewsWire RSS configuration. SFX_FREEBSD_STOCK_ASSET_DIR
+accepts the matching supplemental release payload with docs/doors notices.
+
+Build libDOSBox at commit 27e1d4e7cad94602afbe0aef9a3f53d10db3159d and the
+matching distribution/freebsd/dos-door-bridge.c. Put sfx-dos-door,
+libdosbox.so.2 and COPYING in a directory and pass
+-DSFX_FREEBSD_DOS_DIR=/path/to/dos as a configure option to include them.
+
+To assemble the SFX release TAR and its upgrade manifest, run
+distribution/freebsd/stage-package.py --help. That workflow takes the
+checked Linux asset TAR and the matching FreeBSD starter and DOS inputs.

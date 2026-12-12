@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "distribution/windows/README.txt",
-      "sha256": "EBA8185CC5D163FE359C45DCDBDAB48A35C9035703EE3AF4D67D86435B7AD08E"
+      "sha256": "FD5DD6C4AA3DB9DC3B87FD9B5CEEAB0C2040D7F29C2657E0AC167AB884FDF047"
     },
     {
       "path": "docs/sysop/assets/search-index.js",
-      "sha256": "F86EDCA2DA15518C82DFC758BEC8050B9CA26AB737001F2D99973EA01B003F4F"
+      "sha256": "7FA13D8DEECC8F55358E4DAC81A174289925F0D9C55F898722C9A61D72FDC9B7"
     },
     {
       "path": "docs/sysop/assets/search.js",
@@ -26,7 +26,7 @@
     },
     {
       "path": "docs/sysop/customization-reference.html",
-      "sha256": "57AB10BF83D939A8F725871115EAE8C4A3F674E3DCE8E55D06F9D646329B33B6"
+      "sha256": "89C27FD8315634471DDCFE6A3F3F5D7F9501132685AAD1979001980A5B75DF79"
     },
     {
       "path": "docs/sysop/daily-operation.html",
@@ -50,15 +50,15 @@
     },
     {
       "path": "docs/sysop/freebsd-controls.html",
-      "sha256": "89BFA6E576B85BCF2E9B37E5B9009FC92489CB5F8679AC55EDA1820AC625C841"
+      "sha256": "91D53FBA877BB13E33AF6DF5A1BE8EB15C3E19B9A6C16B0B494467E99C4F2606"
     },
     {
       "path": "docs/sysop/ftn-networks.html",
-      "sha256": "3DE3E77574C83D3955BF78E04C33F71061E97A1D663AAA0EBCFE1522DA2D782B"
+      "sha256": "4073AAFCD7850815B0F7C17EEB0E530B4E37E22230DCEEE8BC214A11625647EC"
     },
     {
       "path": "docs/sysop/get-ready.html",
-      "sha256": "FCCCBAFE2DD83E80F95480B63A2632F9447F6F27A9293EC5BE9EFA2B7F9D01F9"
+      "sha256": "6F23D311510D7D36CEA837CC5EB09A1675981C3ADEB6FA3EB30BE5B509A0B9DC"
     },
     {
       "path": "docs/sysop/images/sfx-about-approved.png",
@@ -66,7 +66,7 @@
     },
     {
       "path": "docs/sysop/linux-controls.html",
-      "sha256": "113DE7787D74F6CC5B1080FE40AD3DFB00E4447CD32A3459DEA35CD9CE204D34"
+      "sha256": "318DEEDFF7FC60713B0DBA3C4FEC00C02A7769C1AD1C87733983666781A6106A"
     },
     {
       "path": "docs/sysop/linux-prerequisites.html",
@@ -74,7 +74,7 @@
     },
     {
       "path": "docs/sysop/maintenance-recovery.html",
-      "sha256": "A272F1074236AAC438336F72133DEF3DAEE1CE55F8AC869EC96C6B9B6899C396"
+      "sha256": "912D15C8D00545E78569552FA54E4EED00490444FEBCCB9D2D090B0052777FAF"
     },
     {
       "path": "docs/sysop/messages-mail.html",

@@ -863,6 +863,7 @@ bool AlphaRuntimeHost::activate_saved_configuration_locked(
     std::unique_lock<std::mutex> scheduler_lock(
         scheduler_mutex_, std::defer_lock);
     std::unique_ptr<application::RuntimeScheduler> rezoned_scheduler;
+    std::optional<std::array<std::unique_ptr<application::RuntimeScheduler>, 2>> rezoned_message_jobs;
     if (timezone_changed) {
         scheduler_lock.lock();
         if (!scheduler_) {
@@ -881,7 +882,8 @@ bool AlphaRuntimeHost::activate_saved_configuration_locked(
                     return platform::win32::next_bbs_daily_run(
                         selected_zone, after, hour, minute);
                 });
-            if (!rezoned_scheduler->recompute_next(now_utc_seconds())) {
+            rezoned_message_jobs = rezone_message_schedulers_locked(selected_zone);
+            if (!rezoned_message_jobs || !rezoned_scheduler->recompute_next(now_utc_seconds())) {
                 diagnostic = "scheduler_time_zone_recompute_failed";
                 return false;
             }
@@ -913,6 +915,7 @@ bool AlphaRuntimeHost::activate_saved_configuration_locked(
         if (timezone_changed) {
             if (ftn_engine_) ftn_engine_->set_bbs_time_zone(candidate.bbs_time_zone);
             scheduler_ = std::move(rezoned_scheduler);
+            message_schedulers_ = std::move(*rezoned_message_jobs);
             scheduler_diagnostic_ = "scheduler_ready";
             scheduler_wake_.notify_all();
         }
@@ -1696,6 +1699,7 @@ application::AlphaConfigurationUpdateResult AlphaRuntimeHost::update_configurati
     std::unique_lock<std::mutex> scheduler_lock(
         scheduler_mutex_, std::defer_lock);
     std::unique_ptr<application::RuntimeScheduler> rezoned_scheduler;
+    std::optional<std::array<std::unique_ptr<application::RuntimeScheduler>, 2>> rezoned_message_jobs;
     if (timezone_changed) {
         scheduler_lock.lock();
         if (!scheduler_) {
@@ -1715,7 +1719,8 @@ application::AlphaConfigurationUpdateResult AlphaRuntimeHost::update_configurati
                     return platform::win32::next_bbs_daily_run(
                         selected_zone, after, hour, minute);
                 });
-            if (!rezoned_scheduler->recompute_next(now_utc_seconds())) {
+            rezoned_message_jobs = rezone_message_schedulers_locked(selected_zone);
+            if (!rezoned_message_jobs || !rezoned_scheduler->recompute_next(now_utc_seconds())) {
                 return reject(LocalControlResponseCode::configuration_failure,
                     "scheduler_time_zone_recompute_failed",
                     "Refused - future Backup eligibility could not be calculated in the selected time zone");
@@ -1814,6 +1819,7 @@ application::AlphaConfigurationUpdateResult AlphaRuntimeHost::update_configurati
         if (timezone_changed) {
             if (ftn_engine_) ftn_engine_->set_bbs_time_zone(candidate.bbs_time_zone);
             scheduler_ = std::move(rezoned_scheduler);
+            message_schedulers_ = std::move(*rezoned_message_jobs);
             scheduler_diagnostic_ = "scheduler_ready";
             scheduler_wake_.notify_all();
         }

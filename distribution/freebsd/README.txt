@@ -1,5 +1,9 @@
 Spitfire-X BBS @VERSION@ for FreeBSD amd64
 
+This README covers the prebuilt FreeBSD package. For a source build or a
+package staging install, see distribution/freebsd/BUILDING.txt in the SFX
+source tree.
+
 Requirements
 Use FreeBSD 15.1 amd64, Python 3, and a private directory owned by your
 normal account on local UFS or a local ZFS dataset. SFX uses base OpenSSL.

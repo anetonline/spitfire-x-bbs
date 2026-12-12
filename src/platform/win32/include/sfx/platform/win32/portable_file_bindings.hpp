@@ -26,6 +26,10 @@ application::FileObjectIdentity portable_logical_file_identity(const std::filesy
 void record_portable_new_file(const std::filesystem::path&,HANDLE);
 // Called only after the owned pinned deletion and final absence are confirmed.
 void record_portable_removed_file(const std::filesystem::path&,const application::FileObjectIdentity&);
+// A prepared held-upload purge proves the expected object after a process
+// restart. Retire only its matching snapshot entry after confirming absence.
+void reconcile_portable_held_purge(const std::filesystem::path& root,const std::wstring& owner,
+    const std::filesystem::path& path,const application::FilePayloadIdentity&);
 std::filesystem::path resolve_portable_owned_path(const std::filesystem::path& current_root,const std::filesystem::path& configured);
 // Stable source spelling for SFX-owned path-derived durable FTN identities.
 // This is never a path to open; current access uses resolve_portable_owned_path.
